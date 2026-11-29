@@ -18,6 +18,7 @@ import { rulesFromConfig } from '../utils/ruleValues'
 import { invId } from '../utils/trace'
 import { useEnvScope } from './envScope'
 import { saveShopperCases } from '../data/shopperSample'
+import { caseApi } from '../api/shopperCases'
 import type {
   Access,
   AiInterviewCampaign,
@@ -355,6 +356,11 @@ async function decideShopperCaseAction(input: {
   toHr?: boolean
 }) {
   await latency(LATENCY_MS)
+  // 29 Nov: on the server, which also writes the audit line
+  if (apiEnabled) {
+    const { caseId, n, ...b } = input
+    return applyRecord(mock.MOCK_SHOPPER_CASES, await caseApi.decide(caseId, n, b))
+  }
   const c = mock.MOCK_SHOPPER_CASES.find((x) => x.id === input.caseId)
   if (!c) throw new Error('Shopper case not found')
   const line = c.proposedActions.find((p) => p.n === input.n)
@@ -399,6 +405,7 @@ async function decideShopperCaseAction(input: {
 /** 24 Nov (owner): the CX manager checks the evidence; approved, the case goes to its owner. Returned, it waits for more evidence. */
 async function reviewShopperCase(input: { caseId: string; approve: boolean; note?: string; by: string }) {
   await latency(LATENCY_MS)
+  if (apiEnabled) return applyRecord(mock.MOCK_SHOPPER_CASES, await caseApi.review(input.caseId, { approve: input.approve, note: input.note, by: input.by }))
   const c = mock.MOCK_SHOPPER_CASES.find((x) => x.id === input.caseId)
   if (!c) throw new Error('Shopper case not found')
   const nowIso = new Date().toISOString()
@@ -422,6 +429,7 @@ async function markShopperActionDone(input: { caseId: string; n: number; note: s
   await latency(LATENCY_MS)
   // 29 Nov (owner): nothing is closed without a comment (the HR officer says what HR did)
   if (!input.note?.trim()) throw new Error('A comment is required to mark an action done.')
+  if (apiEnabled) return applyRecord(mock.MOCK_SHOPPER_CASES, await caseApi.done(input.caseId, input.n, { note: input.note, by: input.by }))
   const c = mock.MOCK_SHOPPER_CASES.find((x) => x.id === input.caseId)
   if (!c) throw new Error('Shopper case not found')
   const line = c.proposedActions.find((p) => p.n === input.n)
@@ -445,6 +453,7 @@ async function markShopperActionDone(input: { caseId: string; n: number; note: s
 /** 24 Nov (owner): L&D plans a training the owner sent to it: the date and how (who attends, who gives it). */
 async function scheduleLdTraining(input: { caseId: string; n: number; date: string; note: string; by: string }) {
   await latency(LATENCY_MS)
+  if (apiEnabled) return applyRecord(mock.MOCK_SHOPPER_CASES, await caseApi.planLd(input.caseId, input.n, { date: input.date, note: input.note, by: input.by }))
   const c = mock.MOCK_SHOPPER_CASES.find((x) => x.id === input.caseId)
   if (!c) throw new Error('Shopper case not found')
   const line = c.proposedActions.find((p) => p.n === input.n)
@@ -460,6 +469,7 @@ async function scheduleLdTraining(input: { caseId: string; n: number; date: stri
 
 async function advanceShopperCase(input: { caseId: string; status: ShopperCase['status'] }) {
   await latency(LATENCY_MS)
+  if (apiEnabled) return applyRecord(mock.MOCK_SHOPPER_CASES, await caseApi.status(input.caseId, input.status))
   const c = mock.MOCK_SHOPPER_CASES.find((x) => x.id === input.caseId)
   if (!c) throw new Error('Shopper case not found')
   const nowIso = new Date().toISOString()

@@ -38,6 +38,11 @@ run('move corrective actions and investigations into the fix engine', () => {
       const kept = await api.get<CollectionDoc>(`/collections/${name}`).catch(() => undefined)
       if (!has && kept) await api.put(`/settings/${key}`, { value: kept.value, expectedVersion: 0, note: 'Moved from the screens (29 Nov)' })
     }
+    // 29 Nov: the mystery shopper cases (decisions, HR referrals and L&D plans kept) move to /ms/cases, once
+    const cases = await read('shopper-cases')
+    const onServerCases = (await api.get<unknown[]>('/ms/cases')).length
+    if (onServerCases === 0 && cases.length) await api.post('/ms/cases/import', { cases })
+    console.log(onServerCases === 0 ? `moved ${cases.length} mystery shopper cases` : `the server already held mystery shopper cases: nothing moved`)
     await signOutOfApi()
 
     // 29 Nov: custom roles saved by the Users screen move to /custom-roles, keeping their ids (people given them keep pointing at them).

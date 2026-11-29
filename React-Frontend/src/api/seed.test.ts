@@ -13,7 +13,7 @@ const run = env?.PSICX_SEED === '1' ? describe : describe.skip
 /** Kept by the HR roles only (the CX manager may not write them). */
 const HR = new Set(['hr-pool'])
 /** Owned by the fix engine: imported there, not saved as collections. */
-const ENGINE = new Set(['corrective-actions', 'investigations'])
+const ENGINE = new Set(['corrective-actions', 'investigations', 'shopper-cases'])
 
 async function put(name: string, value: unknown) {
   const current = await api.get<CollectionDoc>(`/collections/${name}`).catch((e: ApiError) => {
@@ -55,6 +55,10 @@ run('seed the database with the sample data', () => {
     }
     // corrective actions and investigations: into the fix engine, once (refused when it already holds some)
     await api.post('/fixes/import', { fixes: sample.MOCK_CORRECTIVE_ACTIONS, investigations: sample.MOCK_INVESTIGATIONS }).catch((e: ApiError) => {
+      if (e.status !== 409) throw e
+    })
+    // 29 Nov: the mystery shopper cases, onto /ms/cases once
+    await api.post('/ms/cases/import', { cases: sample.MOCK_SHOPPER_CASES }).catch((e: ApiError) => {
       if (e.status !== 409) throw e
     })
     await signOutOfApi()

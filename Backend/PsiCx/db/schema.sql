@@ -29,6 +29,10 @@ CREATE TABLE IF NOT EXISTS psi_investigations (id text PRIMARY KEY, grp text NOT
 CREATE INDEX IF NOT EXISTS ix_psi_investigations_grp ON psi_investigations (grp);
 CREATE INDEX IF NOT EXISTS ix_psi_investigations_seq ON psi_investigations (seq);
 COMMENT ON TABLE psi_investigations IS 'Investigations requested from a pattern';
+CREATE TABLE IF NOT EXISTS psi_shopper_cases (id text PRIMARY KEY, grp text NOT NULL DEFAULT '', seq bigserial, data jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS ix_psi_shopper_cases_grp ON psi_shopper_cases (grp);
+CREATE INDEX IF NOT EXISTS ix_psi_shopper_cases_seq ON psi_shopper_cases (seq);
+COMMENT ON TABLE psi_shopper_cases IS 'Mystery shopper cases and their workflow steps';
 CREATE TABLE IF NOT EXISTS psi_survey_responses (id text PRIMARY KEY, grp text NOT NULL DEFAULT '', seq bigserial, data jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS ix_psi_survey_responses_grp ON psi_survey_responses (grp);
 CREATE INDEX IF NOT EXISTS ix_psi_survey_responses_seq ON psi_survey_responses (seq);

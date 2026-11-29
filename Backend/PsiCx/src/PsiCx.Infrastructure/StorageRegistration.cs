@@ -28,6 +28,7 @@ public static class StorageRegistration
         s.AddSingleton<IGiftStore, InMemoryGiftStore>();
         s.AddSingleton<ICollectionStore, InMemoryCollectionStore>();
         s.AddSingleton<IPropxStore>(_ => new PgPropxStore(new InMemoryDocs()));
+        s.AddSingleton<IShopperCaseStore>(_ => new PgShopperCaseStore(new InMemoryDocs()));
         return s;
     }
 
@@ -54,6 +55,7 @@ public static class StorageRegistration
         s.AddSingleton<IGiftStore, PgGiftStore>();
         s.AddSingleton<ICollectionStore, PgCollectionStore>();
         s.AddSingleton<IPropxStore, PgPropxStore>();
+        s.AddSingleton<IShopperCaseStore, PgShopperCaseStore>();
         return s;
     }
 }

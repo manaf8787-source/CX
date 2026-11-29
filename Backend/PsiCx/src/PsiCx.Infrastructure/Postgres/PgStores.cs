@@ -321,3 +321,15 @@ public sealed class PgPropxStore(IDocs d) : IPropxStore
     public Task AppendLogAsync(PropxSendLog l, CancellationToken ct = default) => d.InsertAsync(L, l.Id, l, l.ContactId, ct);
     public Task<IReadOnlyList<PropxSendLog>> LogAsync(CancellationToken ct = default) => d.ListAsync<PropxSendLog>(L, null, ct);
 }
+
+/// <summary>29 Nov: mystery shopper cases (also used in memory over InMemoryDocs). Each save checks the case's rev.</summary>
+public sealed class PgShopperCaseStore(IDocs d) : IShopperCaseStore
+{
+    private const string T = "psi_shopper_cases";
+    public Task<IReadOnlyList<ShopperCase>> ListAsync(CancellationToken ct = default) => d.ListAsync<ShopperCase>(T, null, ct);
+    public Task<ShopperCase?> GetAsync(string id, CancellationToken ct = default) => d.GetAsync<ShopperCase>(T, id, ct);
+    public Task<bool> TryReplaceAsync(ShopperCase next, int expectedRev, CancellationToken ct = default)
+        => d.ReplaceIfAsync(T, next.Id, next, "rev", expectedRev.ToString(System.Globalization.CultureInfo.InvariantCulture), ct);
+    public Task<int> ImportAsync(IReadOnlyList<ShopperCase> items, CancellationToken ct = default)
+        => items.Count == 0 ? Task.FromResult(0) : d.InsertManyIfNewAsync(T, items.Select(i => (i.Id, i.EnvId.ToString().ToLowerInvariant(), i)).ToList(), ct);
+}

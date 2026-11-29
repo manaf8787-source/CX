@@ -37,6 +37,8 @@ const FROM_ENGINE: Record<string, () => unknown> = {
   MOCK_SIGNALS: () => boot.signals,
   MOCK_CORRECTIVE_ACTIONS: () => boot.fixes,
   MOCK_INVESTIGATIONS: () => boot.investigations,
+  // 29 Nov: the mystery shopper cases, on /ms/cases (api/shopperCases.ts)
+  MOCK_SHOPPER_CASES: () => boot.shopperCases,
 }
 
 function emptyLike(v: unknown): unknown {

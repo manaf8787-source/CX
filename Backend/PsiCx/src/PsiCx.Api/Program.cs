@@ -36,6 +36,7 @@ builder.Services.AddSingleton(new PropxOptions(builder.Configuration["Integratio
 builder.Services.AddSingleton<IDncrRegistry, NoDncrRegistry>();
 builder.Services.AddSingleton<IPropxSurveySender, NoPropxSurveySender>();
 builder.Services.AddSingleton<PropxService>();
+builder.Services.AddSingleton<ShopperCaseService>();
 builder.Services.AddHostedService<PsiCx.Api.Controllers.PropxDispatchWorker>();
 builder.Services.AddSingleton<IVipPatterns, NoVipPatterns>();
 builder.Services.AddSingleton<SettingsFixClockInputs>();

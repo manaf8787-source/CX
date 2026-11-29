@@ -20,6 +20,7 @@ public static class PgSchema
         ("psi_signals", "Signals (complaints, low scores, breaches, public mentions, legal)"),
         ("psi_fixes", "Corrective actions"),
         ("psi_investigations", "Investigations requested from a pattern"),
+        ("psi_shopper_cases", "Mystery shopper cases and their workflow steps"),
         ("psi_survey_responses", "Survey answers (NPS, CSAT, CES)"),
         ("psi_call_surveys", "Call survey queue; group = the call id (unique)"),
         ("psi_ai_daily_rows", "AI call centre daily rows; group = the day"),

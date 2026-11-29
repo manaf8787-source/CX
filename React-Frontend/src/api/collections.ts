@@ -1,4 +1,4 @@
-import type { CorrectiveAction, Investigation, Signal } from '../types'
+import type { CorrectiveAction, Investigation, ShopperCase, Signal } from '../types'
 import type { AuditEntry } from '../data/auditLog'
 import { api, ApiError } from './client'
 import { getToken } from './token'
@@ -34,6 +34,8 @@ export const boot = {
   /** From the fix engine (GET /fixes, /investigations), see api/fixes.ts. */
   fixes: [] as CorrectiveAction[],
   investigations: [] as Investigation[],
+  /** 29 Nov: the mystery shopper cases (GET /ms/cases), see api/shopperCases.ts. */
+  shopperCases: [] as ShopperCase[],
   /** 29 Nov: the custom roles from /custom-roles (all of them for the Users page readers, else only the person's own). */
   customRoles: [] as { id: string; name: string; screens: Record<string, 'view' | 'edit'> }[],
   /** The audit log, for the Super admin only (newest first, the last 500). */
@@ -109,6 +111,8 @@ export async function hydrateFromApi(): Promise<void> {
   boot.customRoles = roles ?? (mine?.role ? [mine.role] : [])
   const { loadEngine } = await import('./fixes')
   await loadEngine()
+  const { loadShopperCases } = await import('./shopperCases')
+  await loadShopperCases()
   if (me.roleId === 'admin') boot.audit = (await api.get<{ items: AuditEntry[] }>('/audit?take=500').catch(() => ({ items: [] }))).items
 }
 

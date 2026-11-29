@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The HR referral from a mystery shopper case, end to end, as four different people on one database. Skipped unless PSICX_API=1.
+// The HR referral from a mystery shopper case (on /ms/cases since 29 Nov), end to end, as four different people on one database. Skipped unless PSICX_API=1.
 // Needs the sample data (run the seed first): the Dubai case sc-405 proposes "Refer to HR for a conduct review" as action 1.
 import { describe, expect, it, vi } from 'vitest'
 import { renderHook, waitFor } from '@testing-library/react'
@@ -56,7 +56,9 @@ run('HR referral from a mystery shopper case', () => {
     s = await as('hr.officer@psi.sample')
     expect(s.col.boot.me?.roleId).toBe('hrofficer')
     const names = [...s.col.boot.docs.keys()]
-    expect(names).toContain('shopper-cases')
+    // 29 Nov: the cases come from /ms/cases, and the HR officer gets only the ones with an HR referral
+    expect(s.col.boot.shopperCases.map((c) => c.id)).toContain(CASE)
+    expect(s.col.boot.shopperCases.every((c) => c.proposedActions.some((p) => !!p.hr))).toBe(true)
     for (const n of ['persons', 'interactions', 'corrective-actions', 'voc-detail', 'hr-pool']) expect(names).not.toContain(n)
     const { api } = await import('./client')
     await expect(api.get('/collections/persons')).rejects.toMatchObject({ status: 403 })
