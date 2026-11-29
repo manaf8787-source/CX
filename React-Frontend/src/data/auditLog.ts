@@ -30,6 +30,11 @@ export type AuditKind =
   | 'hr_sla_rule_edited'
   | 'hr_sla_rule_switched'
   | 'hr_persona_thresholds_changed'
+  // 29 Nov: PropX integration (backend AuditKind PropxSurveySent, PropxSurveySkipped, PropxSuppressionChanged, PropxAlertCreated)
+  | 'propx_survey_sent'
+  | 'propx_survey_skipped'
+  | 'propx_suppression_changed'
+  | 'propx_alert_created'
 
 export interface AuditEntry {
   id: string
@@ -65,6 +70,10 @@ export const AUDIT_KIND_LABEL: Record<AuditKind, Bi> = {
   hr_sla_rule_edited: { en: 'Changed an HR SLA', ar: 'عدّل اتفاقية خدمة للموارد البشرية' },
   hr_sla_rule_switched: { en: 'Switched an HR SLA on or off', ar: 'فعّل أو أوقف اتفاقية خدمة للموارد البشرية' },
   hr_persona_thresholds_changed: { en: 'Changed the employee persona thresholds', ar: 'عدّل حدود أنماط الموظفين' },
+  propx_survey_sent: { en: 'PropX survey sent', ar: 'أُرسل استبيان PropX' },
+  propx_survey_skipped: { en: 'PropX survey skipped', ar: 'تُخطّي استبيان PropX' },
+  propx_suppression_changed: { en: 'PropX survey suppression changed', ar: 'تغيّر إيقاف استبيانات PropX' },
+  propx_alert_created: { en: 'PropX alert created', ar: 'أُنشئ تنبيه PropX' },
 }
 
 const STORAGE_KEY = 'psicx.audit'

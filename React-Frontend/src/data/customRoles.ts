@@ -3,13 +3,18 @@ import { ACTIONS_TABS, CUSTOMERS_TABS, PRIMARY_NAV, SETTINGS_NAV } from './nav'
 import { findUserById } from './users'
 import type { Bi, EnvId } from '../types'
 import { sharedStorage } from '../api/sharedStorage'
+import { apiEnabled } from '../api/config'
+import { boot, SYNC_ERROR_EVENT } from '../api/collections'
+import { api } from '../api/client'
 
 /**
  * Custom roles (owner's request, 22 Nov): the super admin does not create another super admin from the list. For anyone else who
  * does not fit a ready-made role, they choose "Other", name the role (for example "Admin") and tick, per screen, No access, View
  * only or Can edit. The role is saved and can be given to more people.
  *
- * Prototype: kept in this browser's sharedStorage. "No access" and "View only / Can edit" are enforced on screens here: a View-only
+ * 29 Nov: with the backend on, the roles live on the server (/custom-roles), which also checks each screen with them. The screen
+ * changes at once and the server's answer then replaces the role; a refusal puts the list back as the server has it.
+ * Without the backend (sample data): kept in this browser's storage. "No access" and "View only / Can edit" are enforced on screens here: a View-only
  * screen is opened with every button and field switched off. In the real platform each screen's actions are checked on the server.
  */
 export type ScreenLevel = 'none' | 'view' | 'edit'
@@ -60,6 +65,7 @@ const listeners = new Set<() => void>()
 let rev = 0
 
 function read(): CustomRole[] {
+  if (apiEnabled) return boot.customRoles.map((r) => ({ ...r, screens: { ...r.screens } }))
   try {
     const raw = sharedStorage.getItem(KEY)
     if (raw) {
@@ -75,6 +81,10 @@ function read(): CustomRole[] {
 function write(next: CustomRole[]) {
   roles = next
   rev++
+  if (apiEnabled) {
+    listeners.forEach((l) => l())
+    return
+  }
   try {
     sharedStorage.setItem(KEY, JSON.stringify(next))
   } catch {
@@ -95,14 +105,41 @@ export function getCustomRole(id: string | undefined): CustomRole | undefined {
   return id ? roles.find((r) => r.id === id) : undefined
 }
 
+/** The server's calls, one at a time and in order, so a person invited with a new role reaches the server after the role. */
+let pending: Promise<void> = Promise.resolve()
+
+/** Resolves when every role change sent so far has been answered (data/users.ts waits on it before inviting). */
+export function customRolesSettled(): Promise<void> {
+  return pending
+}
+
+function send(call: () => Promise<CustomRole | void>) {
+  if (!apiEnabled) return
+  pending = pending.then(() =>
+    call()
+      .then((answer) => {
+        if (answer && answer.id) write(roles.map((r) => (r.id === answer.id ? { id: answer.id, name: answer.name, screens: answer.screens } : r)))
+      })
+      .catch(async (e: Error) => {
+        window.dispatchEvent(new CustomEvent(SYNC_ERROR_EVENT, { detail: { name: 'custom-roles', message: e.message } }))
+        const fresh = await api.get<CustomRole[]>('/custom-roles').catch(() => undefined)
+        if (fresh) write(fresh)
+      }),
+  )
+}
+
 export function saveCustomRole(input: { id?: string; name: string; screens: CustomRole['screens'] }): CustomRole {
   const role: CustomRole = { id: input.id ?? `cr-${Date.now().toString(36)}`, name: input.name.trim(), screens: input.screens }
   write(input.id ? roles.map((r) => (r.id === input.id ? role : r)) : [...roles, role])
+  const body = { name: role.name, screens: role.screens }
+  // a new role keeps the id given here, so the person invited with it in the same step points at it
+  send(() => (input.id ? api.put<CustomRole>(`/custom-roles/${encodeURIComponent(role.id)}`, body) : api.post<CustomRole>('/custom-roles', { ...body, id: role.id })))
   return role
 }
 
 export function deleteCustomRole(id: string) {
   write(roles.filter((r) => r.id !== id))
+  send(() => api.del(`/custom-roles/${encodeURIComponent(id)}`))
 }
 
 export function useCustomRoles(): CustomRole[] {

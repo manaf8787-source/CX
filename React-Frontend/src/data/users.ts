@@ -337,7 +337,10 @@ function write(next: PortalUser[]) {
  */
 function send(call: () => Promise<unknown>, email?: string) {
   if (!apiEnabled) return
-  void call()
+  // a role made in the same step is on the server before the person is invited with it
+  void import('./customRoles')
+    .then((m) => m.customRolesSettled())
+    .then(call)
     .then((answer) => {
       const a = answer as ApiUser | { user: ApiUser; inviteToken: string } | undefined
       if (!a) return

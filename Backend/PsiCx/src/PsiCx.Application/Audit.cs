@@ -30,6 +30,13 @@ public sealed class AuditService(IAuditStore store, IClock clock)
         return true;
     }
 
+    /// <summary>
+    /// An entry written by an integration, not by a person (29 Nov, PropX): the user id is "system:&lt;source&gt;", the email the source's
+    /// name, and the role Custom because no portal role applies [Proposed]. Never skipped as a duplicate (each event is its own entry).
+    /// </summary>
+    public Task RecordSystemAsync(string source, AuditKind kind, Bi detail, string path, CancellationToken ct = default)
+        => store.AppendAsync(new AuditEntry(Guid.NewGuid().ToString("N"), clock.UtcNow, $"system:{source.ToLowerInvariant()}", $"{source} integration", RoleId.Custom, kind, detail, path), ct);
+
     /// <summary>The super admin's audit log page: only a role that may open /admin/audit reads it.</summary>
     public async Task<ServiceResult<AuditPage>> QueryAsync(Actor? actor, AuditQuery query, CancellationToken ct = default)
     {

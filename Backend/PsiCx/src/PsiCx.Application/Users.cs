@@ -256,15 +256,35 @@ public sealed partial class UserService(IUserStore users, ICustomRoleStore custo
 
     // --- custom roles ---
 
+    /// <summary>The custom roles: whoever reads the user list (29 Nov: the CX manager too, so a person's role shows by its name). Changing them stays with the admins.</summary>
     public async Task<ServiceResult<IReadOnlyList<CustomRole>>> ListCustomRolesAsync(Actor? actor, CancellationToken ct = default)
     {
-        var gate = Gate<IReadOnlyList<CustomRole>>(actor, out _);
-        if (!gate.IsOk) return gate;
+        if (actor is null) return ServiceResult<IReadOnlyList<CustomRole>>.Fail(Failure.Unauthenticated, "Sign in first.");
+        if (!PageAccess.CanOpenPage(actor.Role, PageAccess.UsersPage)) return ServiceResult<IReadOnlyList<CustomRole>>.Fail(Failure.Forbidden, "The custom roles are not open to this role.");
         return ServiceResult<IReadOnlyList<CustomRole>>.Ok(await customRoles.ListAsync(ct));
     }
 
+    /// <summary>The signed-in person's own custom role, so the portal can show their screens. Null when they have a built-in role.</summary>
+    public async Task<ServiceResult<CustomRole?>> MyCustomRoleAsync(Actor? actor, CancellationToken ct = default)
+    {
+        if (actor is null) return ServiceResult<CustomRole?>.Fail(Failure.Unauthenticated, "Sign in first.");
+        if (actor.Role != RoleId.Custom) return ServiceResult<CustomRole?>.Ok(null);
+        var me = await users.GetAsync(actor.UserId, ct) ?? await users.GetByEmailAsync(actor.Email, ct);
+        if (me?.CustomRoleId is null) return ServiceResult<CustomRole?>.Ok(null);
+        return ServiceResult<CustomRole?>.Ok(await customRoles.GetAsync(me.CustomRoleId, ct));
+    }
+
+    /// <summary>Creates a role keeping a given id (moving roles saved by the earlier screen). Refused if the id is taken or not cr-…</summary>
+    public async Task<ServiceResult<CustomRole>> CreateCustomRoleWithIdAsync(Actor? actor, string id, string name, IReadOnlyDictionary<string, ScreenAccess> screens, CancellationToken ct = default)
+    {
+        if (!System.Text.RegularExpressions.Regex.IsMatch(id ?? "", "^cr-[a-z0-9-]{1,40}$"))
+            return ServiceResult<CustomRole>.Fail(Failure.Invalid, "A custom role id looks like cr-… in lower case.");
+        if (await customRoles.GetAsync(id!, ct) is not null) return ServiceResult<CustomRole>.Fail(Failure.Conflict, "A custom role with this id exists.");
+        return await SaveCustomRoleAsync(actor, null, name, screens, ct, id);
+    }
+
     /// <summary>Creates a custom role (id null) or replaces its screens. Only View and Edit are stored. Administration screens are the Super admin's to tick.</summary>
-    public async Task<ServiceResult<CustomRole>> SaveCustomRoleAsync(Actor? actor, string? id, string name, IReadOnlyDictionary<string, ScreenAccess> screens, CancellationToken ct = default)
+    public async Task<ServiceResult<CustomRole>> SaveCustomRoleAsync(Actor? actor, string? id, string name, IReadOnlyDictionary<string, ScreenAccess> screens, CancellationToken ct = default, string? newId = null)
     {
         var gate = Gate<CustomRole>(actor, out var a);
         if (!gate.IsOk) return gate;
@@ -280,7 +300,7 @@ public sealed partial class UserService(IUserStore users, ICustomRoleStore custo
             return ServiceResult<CustomRole>.Fail(Failure.Forbidden, "Only the Super admin ticks administration screens.");
 
         CustomRole role;
-        if (id is null) role = new CustomRole($"cr-{Guid.NewGuid().ToString("N")[..10]}", name, new Dictionary<string, ScreenAccess>(screens));
+        if (id is null) role = new CustomRole(newId ?? $"cr-{Guid.NewGuid().ToString("N")[..10]}", name, new Dictionary<string, ScreenAccess>(screens));
         else
         {
             var existing = await customRoles.GetAsync(id, ct);

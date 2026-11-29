@@ -75,14 +75,25 @@ public sealed class InvitationsController(UserService users) : ControllerBase
 [Route("api/v1/custom-roles")]
 public sealed class CustomRolesController(UserService users, ICurrentUser me) : ControllerBase
 {
-    public sealed record SaveRequest(string Name, Dictionary<string, ScreenAccess> Screens);
+    public sealed record SaveRequest(string Name, Dictionary<string, ScreenAccess> Screens, string? Id = null);
 
     [HttpGet]
     public async Task<IActionResult> List(CancellationToken ct) => this.ToActionResult(await users.ListCustomRolesAsync(me.Actor, ct));
 
+    /// <summary>The signed-in person's own custom role (null for built-in roles).</summary>
+    [HttpGet("mine")]
+    public async Task<IActionResult> Mine(CancellationToken ct)
+    {
+        var r = await users.MyCustomRoleAsync(me.Actor, ct);
+        return r.IsOk ? Ok(new { role = r.Value }) : this.ToActionResult(r);
+    }
+
+    /// <summary>Creates a role. An id (cr-…) is kept when given, for moving roles saved by the earlier screen.</summary>
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] SaveRequest b, CancellationToken ct) =>
-        this.ToActionResult(await users.SaveCustomRoleAsync(me.Actor, null, b.Name ?? "", b.Screens ?? [], ct));
+        this.ToActionResult(string.IsNullOrWhiteSpace(b.Id)
+            ? await users.SaveCustomRoleAsync(me.Actor, null, b.Name ?? "", b.Screens ?? [], ct)
+            : await users.CreateCustomRoleWithIdAsync(me.Actor, b.Id!, b.Name ?? "", b.Screens ?? [], ct));
 
     [HttpPut("{id}")]
     public async Task<IActionResult> Update(string id, [FromBody] SaveRequest b, CancellationToken ct) =>

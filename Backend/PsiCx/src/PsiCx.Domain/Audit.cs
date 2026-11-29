@@ -7,7 +7,9 @@ public enum AuditKind
     UserInvited, UserReinvited, UserRoleChanged, UserDeactivated, UserReactivated, InviteWithdrawn, UsersReset,
     ExportGranted, ExportRevoked, DataExported, Action,
     MsAccessGranted, MsAccessRevoked,
-    HrSlaRuleAdded, HrSlaRuleEdited, HrSlaRuleSwitched, HrPersonaThresholdsChanged
+    HrSlaRuleAdded, HrSlaRuleEdited, HrSlaRuleSwitched, HrPersonaThresholdsChanged,
+    // 29 Nov: PropX (spec section 11)
+    PropxSurveySent, PropxSurveySkipped, PropxSuppressionChanged, PropxAlertCreated
 }
 
 /// <summary>One line of the audit log: who did what, where and when. Written once, never edited or deleted.</summary>

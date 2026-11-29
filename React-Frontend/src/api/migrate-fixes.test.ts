@@ -39,5 +39,20 @@ run('move corrective actions and investigations into the fix engine', () => {
       if (!has && kept) await api.put(`/settings/${key}`, { value: kept.value, expectedVersion: 0, note: 'Moved from the screens (29 Nov)' })
     }
     await signOutOfApi()
+
+    // 29 Nov: custom roles saved by the Users screen move to /custom-roles, keeping their ids (people given them keep pointing at them).
+    // The Super admin moves them, because only the Super admin may move a role that opens administration screens.
+    await signInWith('admin@psi.sample')
+    const kept = await api.get<CollectionDoc>('/collections/store-customroles').catch(() => undefined)
+    const savedRoles = (Array.isArray(kept?.value) ? kept!.value : []) as { id: string; name: string; screens: Record<string, string> }[]
+    const onServer = new Set((await api.get<{ id: string }[]>('/custom-roles')).map((r) => r.id))
+    let moved = 0
+    for (const r of savedRoles) {
+      if (onServer.has(r.id)) continue
+      await api.post('/custom-roles', { id: r.id, name: r.name, screens: r.screens })
+      moved++
+    }
+    console.log(`moved ${moved} custom roles (${savedRoles.length - moved} were already on the server)`)
+    await signOutOfApi()
   })
 })

@@ -31,6 +31,12 @@ builder.Services.AddSingleton<AuditService>();
 builder.Services.AddSingleton<UserService>();
 builder.Services.AddSingleton<SettingsService>();
 builder.Services.AddSingleton<CollectionService>();
+// PropX (29 Nov): the secret comes from Integrations:PropX:Secret (user-secrets or the vault); DNCR and the senders replace the "No" ones
+builder.Services.AddSingleton(new PropxOptions(builder.Configuration["Integrations:PropX:Secret"]));
+builder.Services.AddSingleton<IDncrRegistry, NoDncrRegistry>();
+builder.Services.AddSingleton<IPropxSurveySender, NoPropxSurveySender>();
+builder.Services.AddSingleton<PropxService>();
+builder.Services.AddHostedService<PsiCx.Api.Controllers.PropxDispatchWorker>();
 builder.Services.AddSingleton<IVipPatterns, NoVipPatterns>();
 builder.Services.AddSingleton<SettingsFixClockInputs>();
 builder.Services.AddSingleton<IFixClockInputs>(sp => sp.GetRequiredService<SettingsFixClockInputs>());

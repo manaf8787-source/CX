@@ -43,6 +43,10 @@ const KIND_GROUP: Record<AuditKind, Exclude<KindFilter, 'all'>> = {
   hr_sla_rule_edited: 'actions',
   hr_sla_rule_switched: 'actions',
   hr_persona_thresholds_changed: 'actions',
+  propx_survey_sent: 'actions',
+  propx_survey_skipped: 'actions',
+  propx_suppression_changed: 'actions',
+  propx_alert_created: 'actions',
 }
 
 const ALL = 'all'

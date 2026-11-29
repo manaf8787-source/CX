@@ -300,3 +300,24 @@ public sealed class PgCollectionStore(IDocs d) : ICollectionStore
             ? d.InsertAsync(T, next.Name, next, "", ct)
             : d.ReplaceIfAsync(T, next.Name, next, "version", expectedVersion.ToString(System.Globalization.CultureInfo.InvariantCulture), ct);
 }
+
+/// <summary>PropX (29 Nov): events, requests, other records, surveys, suppressions and the send log, each in its own table.</summary>
+public sealed class PgPropxStore(IDocs d) : IPropxStore
+{
+    private const string E = "psi_propx_events", Rq = "psi_propx_requests", Rc = "psi_propx_records", S = "psi_propx_surveys", Su = "psi_propx_suppressions", L = "psi_propx_sendlog";
+    public Task<bool> AddEventAsync(PropxEvent e, CancellationToken ct = default) => d.InsertAsync(E, e.EventId, e, e.EventType, ct);
+    public Task UpdateEventAsync(PropxEvent e, CancellationToken ct = default) => d.UpsertAsync(E, [(e.EventId, e.EventType, e)], ct);
+    public Task<IReadOnlyList<PropxEvent>> EventsAsync(CancellationToken ct = default) => d.ListAsync<PropxEvent>(E, null, ct);
+    public Task<PropxRequest?> GetRequestAsync(string reference, CancellationToken ct = default) => d.GetAsync<PropxRequest>(Rq, reference, ct);
+    public Task UpsertRequestAsync(PropxRequest r, CancellationToken ct = default) => d.UpsertAsync(Rq, [(r.Ref, "", r)], ct);
+    public Task<IReadOnlyList<PropxRequest>> RequestsAsync(CancellationToken ct = default) => d.ListAsync<PropxRequest>(Rq, null, ct);
+    public Task UpsertRecordAsync(PropxRecord r, CancellationToken ct = default) => d.UpsertAsync(Rc, [($"{r.Kind}|{r.Id}", r.Kind, r)], ct);
+    public Task<IReadOnlyList<PropxRecord>> RecordsAsync(string kind, CancellationToken ct = default) => d.ListAsync<PropxRecord>(Rc, kind, ct);
+    public Task AddSurveyAsync(PropxSurvey s, CancellationToken ct = default) => d.InsertAsync(S, s.Id, s, s.ContactId, ct);
+    public Task UpdateSurveyAsync(PropxSurvey s, CancellationToken ct = default) => d.UpsertAsync(S, [(s.Id, s.ContactId, s)], ct);
+    public Task<IReadOnlyList<PropxSurvey>> SurveysAsync(CancellationToken ct = default) => d.ListAsync<PropxSurvey>(S, null, ct);
+    public Task UpsertSuppressionAsync(PropxSuppression s, CancellationToken ct = default) => d.UpsertAsync(Su, [($"{s.ContactId}|{s.Reason}|{s.CaseRef}|{s.From:O}", s.ContactId, s)], ct);
+    public Task<IReadOnlyList<PropxSuppression>> SuppressionsAsync(CancellationToken ct = default) => d.ListAsync<PropxSuppression>(Su, null, ct);
+    public Task AppendLogAsync(PropxSendLog l, CancellationToken ct = default) => d.InsertAsync(L, l.Id, l, l.ContactId, ct);
+    public Task<IReadOnlyList<PropxSendLog>> LogAsync(CancellationToken ct = default) => d.ListAsync<PropxSendLog>(L, null, ct);
+}

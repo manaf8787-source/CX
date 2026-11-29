@@ -80,6 +80,31 @@ public class UserServiceTests
     }
 
     [Fact]
+    public async Task A_custom_role_user_reads_their_own_role_and_nobody_elses()
+    {
+        var r = await Make();
+        var viewer = new Actor("u-viewer", "reporting.viewer@psi.sample", Custom);
+        Assert.Equal(Failure.Forbidden, (await r.Svc.ListCustomRolesAsync(viewer)).Error);
+        Assert.True((await r.Svc.ListCustomRolesAsync(Cx)).IsOk);
+        var mine = await r.Svc.MyCustomRoleAsync(viewer);
+        Assert.Equal("cr-reporting-viewer", mine.Value!.Id);
+        Assert.Null((await r.Svc.MyCustomRoleAsync(Cx)).Value);
+        Assert.Equal(Failure.Unauthenticated, (await r.Svc.MyCustomRoleAsync(null)).Error);
+    }
+
+    [Fact]
+    public async Task Moving_a_role_keeps_its_id_once()
+    {
+        var r = await Make();
+        var screens = new Dictionary<string, ScreenAccess> { ["/home"] = ScreenAccess.View };
+        var made = await r.Svc.CreateCustomRoleWithIdAsync(Super, "cr-mfq2x9", "Moved", screens);
+        Assert.Equal("cr-mfq2x9", made.Value!.Id);
+        Assert.Equal(Failure.Conflict, (await r.Svc.CreateCustomRoleWithIdAsync(Super, "cr-mfq2x9", "Moved", screens)).Error);
+        Assert.Equal(Failure.Invalid, (await r.Svc.CreateCustomRoleWithIdAsync(Super, "Bad Id", "Moved", screens)).Error);
+        Assert.Equal(Failure.Forbidden, (await r.Svc.CreateCustomRoleWithIdAsync(Cx, "cr-other", "Moved", screens)).Error);
+    }
+
+    [Fact]
     public async Task A_role_that_opens_administration_is_the_super_admins_to_build_and_give()
     {
         var r = await Make();
@@ -266,4 +291,5 @@ public class CustomRoleAccessTests
         Assert.False(CustomRoleAccess.TouchesAdministration(Viewer));
         Assert.False(CustomRoleAccess.TouchesAdministration(new Dictionary<string, ScreenAccess> { ["/administration-x"] = ScreenAccess.View }));
     }
+
 }

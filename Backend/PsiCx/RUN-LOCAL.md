@@ -17,6 +17,7 @@ From `src/PsiCx.Api`:
 dotnet user-secrets init
 dotnet user-secrets set "ConnectionStrings:PsiCx" "Host=localhost;Port=5432;Database=psicx;Username=postgres;Password=YOUR_PASSWORD"
 dotnet user-secrets set "Auth:SessionKey" "any-random-text-of-at-least-32-characters"
+dotnet user-secrets set "Integrations:PropX:Secret" "the-secret-agreed-with-PropX"   # optional: without it the PropX webhook refuses every event
 ```
 Without `ConnectionStrings:PsiCx` the API keeps everything in memory (data is lost on restart).
 

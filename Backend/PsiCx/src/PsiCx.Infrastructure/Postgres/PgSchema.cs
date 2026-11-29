@@ -52,6 +52,12 @@ public static class PgSchema
         ("psi_hr_personas", "HR persona rows (replaced on every recompute)"),
         ("psi_hr_sync_log", "HR last sync per Odoo/CRM model"),
         ("psi_meta", "Small single values (last refresh times)"),
+        ("psi_propx_events", "PropX events as received (idempotent on event_id), 29 Nov"),
+        ("psi_propx_requests", "PropX maintenance requests with stage history and sign-offs"),
+        ("psi_propx_records", "PropX inspections, deposits and planned maintenance visits; group = kind"),
+        ("psi_propx_surveys", "PropX surveys S1 to S6b, one per person; group = contact id"),
+        ("psi_propx_suppressions", "People not to be surveyed (collection, legal, eviction, violation); group = contact id"),
+        ("psi_propx_sendlog", "Every PropX survey send and skip with the reason; group = contact id"),
         ("psi_collections", "Screen data with no engine yet, kept in the screens' own shape; id = collection name (29 Nov)"),
     ];
 

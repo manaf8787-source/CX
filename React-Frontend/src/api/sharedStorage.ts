@@ -7,7 +7,7 @@ import { boot, collectionOfStore, saveCollection } from './collections'
  * Keys that belong to one browser only (language, theme, sidebar, tour, session) stay in localStorage.
  */
 export const SHARED_KEYS = new Set([
-  'psicx.customRoles',
+  // 'psicx.customRoles': 29 Nov, on the server's /custom-roles (data/customRoles.ts)
   'psicx.gifts',
   'psicx.maintEvaluations',
   'psicx.marketingAudit',

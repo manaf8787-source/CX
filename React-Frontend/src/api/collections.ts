@@ -34,6 +34,8 @@ export const boot = {
   /** From the fix engine (GET /fixes, /investigations), see api/fixes.ts. */
   fixes: [] as CorrectiveAction[],
   investigations: [] as Investigation[],
+  /** 29 Nov: the custom roles from /custom-roles (all of them for the Users page readers, else only the person's own). */
+  customRoles: [] as { id: string; name: string; screens: Record<string, 'view' | 'edit'> }[],
   /** The audit log, for the Super admin only (newest first, the last 500). */
   audit: [] as AuditEntry[],
 }
@@ -102,6 +104,9 @@ export async function hydrateFromApi(): Promise<void> {
   )
   boot.directory = directory.some((u) => u.id === me.id) ? directory : [...directory, me]
   boot.signals = signals.map(dropNulls)
+  const roles = await api.get<typeof boot.customRoles>('/custom-roles').catch(() => undefined)
+  const mine = roles ? undefined : await api.get<{ role: (typeof boot.customRoles)[number] | null }>('/custom-roles/mine').catch(() => undefined)
+  boot.customRoles = roles ?? (mine?.role ? [mine.role] : [])
   const { loadEngine } = await import('./fixes')
   await loadEngine()
   if (me.roleId === 'admin') boot.audit = (await api.get<{ items: AuditEntry[] }>('/audit?take=500').catch(() => ({ items: [] }))).items
