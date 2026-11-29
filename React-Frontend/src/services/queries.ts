@@ -239,6 +239,13 @@ async function fetchVocDetail() {
 let responsesCache: SurveyResponse[] | null = null
 async function fetchSurveyResponses() {
   await latency(LATENCY_MS)
+  // 29 Nov: with the backend on, the answers are the server's (CX only: other roles get none, the answers carry the customer)
+  if (apiEnabled) {
+    const { api } = await import('../api/client')
+    const { answerFromServer } = await import('../api/surveyAnswers')
+    responsesCache ??= (await api.get<import('../api/surveyAnswers').ServerAnswer[]>('/surveys/responses').catch(() => [])).map(answerFromServer)
+    return responsesCache
+  }
   responsesCache ??= buildSurveyResponses(mock.MOCK_VOC_DETAIL)
   return responsesCache
 }
@@ -567,6 +574,19 @@ async function recordInterview(input: { id: string; reasonCode: ReasonCode; outc
   await latency(LATENCY_MS)
   const item = mock.MOCK_DETRACTOR_CALL_ITEMS.find((d) => d.id === input.id)
   if (!item) throw new Error('Detractor call item not found')
+  if (apiEnabled) {
+    // 29 Nov: on the server, which checks who may call and writes the audit line
+    const { api } = await import('../api/client')
+    applyRecord(
+      mock.MOCK_DETRACTOR_CALL_ITEMS,
+      await api.post<import('../types').DetractorCallItem>(`/close-the-loop/${encodeURIComponent(input.id)}/interview`, {
+        reasonCode: input.reasonCode,
+        outcome: input.outcome,
+        notes: input.notes ?? null,
+        resurveyOn: input.resurveyOn ?? null,
+      }),
+    )
+  } else {
   item.reasonCode = input.reasonCode
   item.notes = input.notes
   item.resurveyOn = input.resurveyOn
@@ -575,6 +595,7 @@ async function recordInterview(input: { id: string; reasonCode: ReasonCode; outc
   item.attempts = Math.max(item.attempts, 1)
   item.status = 'done'
   item.nextAttemptOn = undefined
+  }
   // KB §7: the interview sits on the person's timeline.
   mock.MOCK_INTERACTIONS.push({
     id: `i-ctl-${item.id}-${mock.MOCK_INTERACTIONS.length + 1}`,
@@ -601,10 +622,15 @@ async function recordResurvey(input: { id: string; secondScore: number }) {
   await latency(LATENCY_MS)
   const item = mock.MOCK_DETRACTOR_CALL_ITEMS.find((d) => d.id === input.id)
   if (!item) throw new Error('Detractor call item not found')
+  if (apiEnabled) {
+    const { api } = await import('../api/client')
+    applyRecord(mock.MOCK_DETRACTOR_CALL_ITEMS, await api.post<import('../types').DetractorCallItem>(`/close-the-loop/${encodeURIComponent(input.id)}/resurvey`, { secondScore: input.secondScore }))
+  } else {
   item.secondScore = input.secondScore
   item.resurveyedAt = new Date().toISOString()
   const r = recoveryStatus(item)
   if (!item.recoveredAt && (r.status === 'recovered' || r.provisional === 'recovered')) item.recoveredAt = item.resurveyedAt
+  }
   // KB §7: the re-survey sits on the person's timeline too.
   mock.MOCK_INTERACTIONS.push({
     id: `i-rs-${item.id}-${mock.MOCK_INTERACTIONS.length + 1}`,

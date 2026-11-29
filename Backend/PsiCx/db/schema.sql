@@ -61,6 +61,18 @@ CREATE TABLE IF NOT EXISTS psi_notifications (id text PRIMARY KEY, grp text NOT 
 CREATE INDEX IF NOT EXISTS ix_psi_notifications_grp ON psi_notifications (grp);
 CREATE INDEX IF NOT EXISTS ix_psi_notifications_seq ON psi_notifications (seq);
 COMMENT ON TABLE psi_notifications IS 'In-app notifications; group = the person';
+CREATE TABLE IF NOT EXISTS psi_weekly_sample (id text PRIMARY KEY, grp text NOT NULL DEFAULT '', seq bigserial, data jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS ix_psi_weekly_sample_grp ON psi_weekly_sample (grp);
+CREATE INDEX IF NOT EXISTS ix_psi_weekly_sample_seq ON psi_weekly_sample (seq);
+COMMENT ON TABLE psi_weekly_sample IS 'The AI team''s weekly sample with the verdicts; group = the ISO week';
+CREATE TABLE IF NOT EXISTS psi_supervisor_tests (id text PRIMARY KEY, grp text NOT NULL DEFAULT '', seq bigserial, data jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS ix_psi_supervisor_tests_grp ON psi_supervisor_tests (grp);
+CREATE INDEX IF NOT EXISTS ix_psi_supervisor_tests_seq ON psi_supervisor_tests (seq);
+COMMENT ON TABLE psi_supervisor_tests IS 'Supervisor tests made from wrong verdicts';
+CREATE TABLE IF NOT EXISTS psi_close_loop (id text PRIMARY KEY, grp text NOT NULL DEFAULT '', seq bigserial, data jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS ix_psi_close_loop_grp ON psi_close_loop (grp);
+CREATE INDEX IF NOT EXISTS ix_psi_close_loop_seq ON psi_close_loop (seq);
+COMMENT ON TABLE psi_close_loop IS 'The close-the-loop call list; group = the environment';
 CREATE TABLE IF NOT EXISTS psi_survey_responses (id text PRIMARY KEY, grp text NOT NULL DEFAULT '', seq bigserial, data jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS ix_psi_survey_responses_grp ON psi_survey_responses (grp);
 CREATE INDEX IF NOT EXISTS ix_psi_survey_responses_seq ON psi_survey_responses (seq);

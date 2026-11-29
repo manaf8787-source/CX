@@ -722,6 +722,16 @@ export function useJudgeSample() {
       await latency(LATENCY_MS)
       const item = mock.MOCK_WEEKLY_SAMPLE.find((i) => i.id === input.id)
       if (!item) throw new Error('Sample item not found')
+      if (apiEnabled) {
+        // 29 Nov: the server checks the reader, keeps the verdict and makes or drops the supervisor test
+        const { api } = await import('../api/client')
+        const r = await api.post<{ items: WeeklySampleItem[]; tests: SupervisorTest[] }>(`/weekly-sample/${encodeURIComponent(input.id)}/verdict`, { right: input.right })
+        item.verdict = r.items[0]?.verdict ?? input.right
+        item.judgedAt = r.items[0]?.judgedAt ?? new Date().toISOString()
+        mock.MOCK_SUPERVISOR_TESTS.splice(0, mock.MOCK_SUPERVISOR_TESTS.length, ...r.tests)
+        syncSampleEffects(mock.MOCK_WEEKLY_SAMPLE, mock.MOCK_SUPERVISOR_TESTS, AGENT_JDS)
+        return { ...item }
+      }
       item.verdict = input.right
       item.judgedAt = new Date().toISOString()
       // A "wrong" lowers that agent's pass rate and becomes a supervisor test (decided 18 Nov); a changed verdict gives them back.
@@ -915,6 +925,14 @@ export function useRecordNoAnswer() {
       if (item.status === 'done') throw new Error('This call is already done')
       const rules = callRulesFrom(rulesFromConfig(mock.MOCK_RULES_CONFIG))
       const result = recordNoAnswer(item, new Date(), rules)
+      if (apiEnabled) {
+        // 29 Nov: the server records the attempt (its calendar and rules decide the next day) and the audit line
+        const { api } = await import('../api/client')
+        const saved = await api.post<import('../types').DetractorCallItem>(`/close-the-loop/${encodeURIComponent(input.id)}/no-answer`, {})
+        result.attempts = saved.attempts
+        result.status = saved.status
+        result.nextAttemptOn = saved.nextAttemptOn ?? undefined
+      }
       item.attempts = result.attempts
       item.status = result.status
       item.nextAttemptOn = result.nextAttemptOn

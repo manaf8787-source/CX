@@ -194,6 +194,16 @@ public sealed class InMemorySurveyResponseStore : ISurveyResponseStore
 
     public Task<IReadOnlyList<SurveyResponse>> ListAsync(CancellationToken ct = default)
     { lock (_gate) return Task.FromResult<IReadOnlyList<SurveyResponse>>(_items.ToList()); }
+    public Task<int> ImportAsync(IReadOnlyList<SurveyResponse> items, CancellationToken ct = default)
+    {
+        lock (_gate)
+        {
+            var fresh = items.Where(x => _items.All(y => y.Id != x.Id)).ToList();
+            _items.AddRange(fresh);
+            _last = Math.Max(_last, (int)items.Select(x => IdNumbers.Tail(x.Id)).DefaultIfEmpty(0).Max());
+            return Task.FromResult(fresh.Count);
+        }
+    }
 
     public Task<bool> TryReplaceAsync(SurveyResponse next, CancellationToken ct = default)
     {

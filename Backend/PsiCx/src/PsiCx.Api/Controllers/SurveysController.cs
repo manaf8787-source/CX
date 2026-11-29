@@ -17,6 +17,16 @@ public sealed class SurveysController(SurveyService surveys, ICurrentUser me) : 
     public async Task<IActionResult> List([FromQuery] ProductId? product, [FromQuery] EnvId? env, CancellationToken ct) =>
         this.ToActionResult(await surveys.ListAsync(me.Actor, product, env, ct));
 
+    public sealed record ImportRequest(List<SurveyResponse> Responses);
+
+    /// <summary>29 Nov: one time, the answers the screens kept (ids, customers and follow-ups kept).</summary>
+    [HttpPost("responses/import")]
+    public async Task<IActionResult> Import([FromBody] ImportRequest b, CancellationToken ct)
+    {
+        var r = await surveys.ImportAsync(me.Actor, b.Responses ?? [], ct);
+        return r.IsOk ? Ok(new { imported = r.Value }) : this.ToActionResult(r);
+    }
+
     [HttpPost("responses")]
     public async Task<IActionResult> Record([FromBody] ResponseRequest b, CancellationToken ct) =>
         this.ToActionResult(await surveys.RecordAsync(me.Actor, new RecordResponse(b.PersonId, b.Product, b.EnvId, b.Measure, b.Score, b.Scale, b.Source, b.At, b.ReSurveyOf, b.Via ?? ReachedVia.None, b.Note,

@@ -50,6 +50,38 @@ run('move corrective actions and investigations into the fix engine', () => {
       }
     }
     await moveSettings((k) => k !== 'hr_stage_map')
+    // 29 Nov: the survey answers the screens built from the stored survey rows (voc-detail) move to /surveys/responses, once
+    if ((await api.get<unknown[]>('/surveys/responses')).length === 0) {
+      const voc = await read('voc-detail')
+      if (voc.length) {
+        const { buildSurveyResponses } = await import('../services/surveyResponses')
+        const { answerToServer } = await import('./surveyAnswers')
+        const rows = buildSurveyResponses(voc as Parameters<typeof buildSurveyResponses>[0]).map(answerToServer)
+        await api.post('/surveys/responses/import', { responses: rows }).then(
+          () => console.log(`moved ${rows.length} survey answers`),
+          (e: ApiError) => console.log(`survey answers not moved: ${e.message}`),
+        )
+      }
+    }
+    // 29 Nov: the weekly sample kept as a collection (with its verdicts) becomes this week's sample on the server, when the week is empty
+    {
+      const week = await api.get<{ items: unknown[] }>('/weekly-sample')
+      const rows = await read('weekly-sample')
+      if (week.items.length === 0 && rows.length)
+        await api.post('/weekly-sample/import', { items: rows }).then(
+          () => console.log(`moved ${rows.length} weekly sample rows`),
+          (e: ApiError) => console.log(`weekly sample not moved: ${e.message}`),
+        )
+    }
+    // 29 Nov: the close-the-loop call list kept as a collection moves to /close-the-loop, once (attempts, interviews, re-surveys kept)
+    if ((await api.get<unknown[]>('/close-the-loop')).length === 0) {
+      const rows = await read('detractor-call-items')
+      if (rows.length)
+        await api.post('/close-the-loop/import', { items: rows }).then(
+          () => console.log(`moved ${rows.length} close-the-loop rows`),
+          (e: ApiError) => console.log(`close-the-loop list not moved: ${e.message}`),
+        )
+    }
     // 29 Nov: the gift register kept as the collection store-gifts moves to /gifts, once (ids kept)
     const giftsKept = await api.get<CollectionDoc>('/collections/store-gifts').catch(() => undefined)
     if (giftsKept?.value) {

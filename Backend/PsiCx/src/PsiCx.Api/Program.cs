@@ -51,6 +51,12 @@ builder.Services.AddSingleton<IInboxSource, ShopperCaseInboxSource>();
 builder.Services.AddSingleton<INotificationSender, NoNotificationSender>();
 builder.Services.AddSingleton<NotificationService>();
 builder.Services.AddHostedService<PsiCx.Api.Controllers.NotificationWorker>();
+// 29 Nov: the AI team's weekly sample (verdicts, supervisor tests, pass rates)
+builder.Services.AddSingleton<WeeklySampleService>();
+// 29 Nov: the close-the-loop call list (interview, no answer, re-survey) and its rows in My inbox
+builder.Services.AddSingleton<ICloseLoopDncr, NoCloseLoopDncr>();
+builder.Services.AddSingleton<CloseLoopService>();
+builder.Services.AddSingleton<IInboxSource, CloseLoopInboxSource>();
 builder.Services.AddHostedService<PsiCx.Api.Controllers.PropxDispatchWorker>();
 builder.Services.AddSingleton<IVipPatterns, NoVipPatterns>();
 builder.Services.AddSingleton<SettingsFixClockInputs>();

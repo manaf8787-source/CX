@@ -102,6 +102,24 @@ public class SurveyServiceTests
         return (new SurveyService(new InMemorySurveyResponseStore(), clock), clock);
     }
 
+    [Fact]
+    public async Task The_screens_answers_move_once_with_their_customer_and_follow_up()
+    {
+        var (svc, clock) = Make();
+        var cust = new SurveyCustomer("C-100001", "Mariam", "+971500000001", "m@x.ae", 34, "female", new Bi("Emirati", "إماراتية"), new Bi("Buyer", "مشترٍ"), new Bi("Investor", "مستثمر"), false, "ar");
+        var row = new SurveyResponse("sr-77", "C-100001", ProductId.Re, EnvId.Dub, Measure.Nps, 3, 10, ChannelId.Whatsapp, clock.UtcNow.AddDays(-2),
+            Comment: "Slow", CommentAr: "بطيء", Customer: cust, SurveyName: new Bi("NPS", "NPS"), Channel: "WhatsApp", FollowUp: "to_call");
+        Assert.Equal(Failure.Forbidden, (await svc.ImportAsync(new Actor("t", "t@psi.sample", Cxteam), [row])).Error);
+        Assert.Equal(1, (await svc.ImportAsync(Cx, [row])).Value);
+        Assert.Equal(Failure.Conflict, (await svc.ImportAsync(Cx, [row])).Error);
+        var back = (await svc.ListAsync(Cx, null, null)).Value!.Single();
+        Assert.Equal(("Mariam", "to_call", "بطيء"), (back.Customer!.Name, back.FollowUp, back.CommentAr));
+        // the next answer recorded by hand does not take the imported id
+        var next = await svc.RecordAsync(Cx, R(clock.UtcNow.AddHours(-1)));
+        Assert.NotEqual("sr-77", next.Value!.Id);
+        Assert.Equal(78, IdNumbers.Tail(next.Value.Id));
+    }
+
     private static RecordResponse R(DateTimeOffset at, int score = 9, Measure m = Measure.Nps, ProductId p = ProductId.Re, EnvId e = EnvId.Dub, string person = "p-1", ChannelId c = ChannelId.Whatsapp, int? scale = null, string? re = null, ReachedVia via = ReachedVia.None, string? note = null)
         => new(person, p, e, m, score, scale, c, at, re, via, note);
 

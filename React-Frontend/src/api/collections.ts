@@ -1,4 +1,4 @@
-import type { CorrectiveAction, Investigation, ShopperCase, Signal } from '../types'
+import type { CorrectiveAction, DetractorCallItem, Investigation, ShopperCase, Signal } from '../types'
 import type { AuditEntry } from '../data/auditLog'
 import { api, ApiError } from './client'
 import { getToken } from './token'
@@ -43,6 +43,11 @@ export const boot = {
   contactPolicy: null as unknown,
   /** 29 Nov: the gift register (GET /gifts/state; data/gifts.ts). */
   gifts: null as unknown,
+  /** 29 Nov: this week's sample of the AI team's work and the supervisor tests (GET /weekly-sample). */
+  weeklySample: [] as unknown[],
+  supervisorTests: [] as unknown[],
+  /** 29 Nov: the close-the-loop call list (GET /close-the-loop). */
+  closeLoop: [] as DetractorCallItem[],
   /** 29 Nov: the custom roles from /custom-roles (all of them for the Users page readers, else only the person's own). */
   customRoles: [] as { id: string; name: string; screens: Record<string, 'view' | 'edit'> }[],
   /** The audit log, for the Super admin only (newest first, the last 500). */
@@ -156,6 +161,12 @@ export async function hydrateFromApi(): Promise<void> {
   boot.msScenarios = msScenarios
   boot.contactPolicy = await api.get<unknown>('/surveys/contact-policy').catch(() => null)
   boot.gifts = await api.get<unknown>('/gifts/state').catch(() => null)
+  const ws = await api.get<{ items: unknown[]; tests: unknown[] }>('/weekly-sample').catch(() => ({ items: [], tests: [] }))
+  // the verdict stays null until read (the screens count `verdict !== null`); other empty fields are dropped
+  boot.weeklySample = ws.items.map((i) => ({ ...dropNulls(i as object), verdict: (i as { verdict?: boolean | null }).verdict ?? null }))
+  boot.supervisorTests = ws.tests
+  const { stripNulls } = await import('./fixes')
+  boot.closeLoop = (await api.get<DetractorCallItem[]>('/close-the-loop').catch(() => [] as DetractorCallItem[])).map(stripNulls)
   if (me.roleId === 'admin') boot.audit = (await api.get<{ items: AuditEntry[] }>('/audit?take=500').catch(() => ({ items: [] }))).items
 }
 

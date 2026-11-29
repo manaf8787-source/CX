@@ -91,6 +91,8 @@ public interface ISurveyResponseStore
     Task<SurveyResponse?> GetAsync(string id, CancellationToken ct = default);
     Task<IReadOnlyList<SurveyResponse>> ListAsync(CancellationToken ct = default);
     Task<bool> TryReplaceAsync(SurveyResponse next, CancellationToken ct = default);
+    /// <summary>29 Nov: one-time move of the answers the screens kept (ids kept); existing ids are left alone.</summary>
+    Task<int> ImportAsync(IReadOnlyList<SurveyResponse> items, CancellationToken ct = default);
 }
 
 public sealed record RecordResponse(
@@ -312,6 +314,16 @@ public sealed class SurveyService(ISurveyResponseStore store, IClock clock)
         if (!scope.IsOk) return ServiceResult<IReadOnlyList<SurveyResponse>>.Fail(scope.Error!.Value, scope.Message!);
         return ServiceResult<IReadOnlyList<SurveyResponse>>.Ok((await store.ListAsync(ct))
             .Where(x => (product is null || x.Product == product) && scope.Value.Includes(x.EnvId)).OrderByDescending(x => x.At).ToList());
+    }
+
+    /// <summary>29 Nov: one time, the answers kept by the screens (the sample, or what was collected before the server). CX manager, empty store only [Proposed].</summary>
+    public async Task<ServiceResult<int>> ImportAsync(Actor? actor, IReadOnlyList<SurveyResponse> items, CancellationToken ct = default)
+    {
+        if (actor is null) return ServiceResult<int>.Fail(Failure.Unauthenticated, "Sign in first.");
+        if (actor.Role != RoleId.Cxmgr) return ServiceResult<int>.Fail(Failure.Forbidden, "Only the CX manager moves the survey answers.");
+        if ((await store.ListAsync(ct)).Count > 0) return ServiceResult<int>.Fail(Failure.Conflict, "The survey answers are already on the server.");
+        if (items.Any(i => string.IsNullOrWhiteSpace(i.Id) || string.IsNullOrWhiteSpace(i.PersonId))) return ServiceResult<int>.Fail(Failure.Invalid, "Every answer needs its id and its person.");
+        return ServiceResult<int>.Ok(await store.ImportAsync(items, ct));
     }
 
     private static ServiceResult<SurveyResponse> Invalid(string m) => ServiceResult<SurveyResponse>.Fail(Failure.Invalid, m);

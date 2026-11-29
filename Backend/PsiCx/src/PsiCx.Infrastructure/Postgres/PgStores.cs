@@ -137,6 +137,13 @@ public sealed class PgSurveyResponseStore(IDocs d) : ISurveyResponseStore
         await d.UpsertAsync(T, [(next.Id, "", next)], ct);
         return true;
     }
+    public async Task<int> ImportAsync(IReadOnlyList<SurveyResponse> items, CancellationToken ct = default)
+    {
+        if (items.Count == 0) return 0;
+        var n = await d.InsertManyIfNewAsync(T, items.Select(i => (i.Id, "", i)).ToList(), ct);
+        await d.BumpAsync("sr", items.Max(i => IdNumbers.Tail(i.Id)), ct);
+        return n;
+    }
 }
 
 public sealed class PgCallSurveyStore(IDocs d) : ICallSurveyStore
@@ -382,4 +389,30 @@ public sealed class PgNotificationStore(IDocs d) : INotificationStore
     public Task<IReadOnlyList<Notification>> MineAsync(string userId, CancellationToken ct = default) => d.ListAsync<Notification>(T, userId, ct);
     public Task SaveAsync(IReadOnlyList<Notification> items, CancellationToken ct = default) =>
         items.Count == 0 ? Task.CompletedTask : d.UpsertAsync(T, items.Select(n => (n.Id, n.UserId, n)).ToList(), ct);
+}
+
+/// <summary>29 Nov: the weekly sample (group = ISO week) and the supervisor tests (one document per test).</summary>
+public sealed class PgWeeklySampleStore(IDocs d) : IWeeklySampleStore
+{
+    private const string S = "psi_weekly_sample";
+    private const string T = "psi_supervisor_tests";
+    public Task<IReadOnlyList<WeeklySampleRow>> WeekAsync(string week, CancellationToken ct = default) => d.ListAsync<WeeklySampleRow>(S, week, ct);
+    public Task<WeeklySampleRow?> GetAsync(string id, CancellationToken ct = default) => d.GetAsync<WeeklySampleRow>(S, id, ct);
+    public Task SaveAsync(IReadOnlyList<WeeklySampleRow> rows, CancellationToken ct = default) =>
+        rows.Count == 0 ? Task.CompletedTask : d.UpsertAsync(S, rows.Select(r => (r.Id, r.Week, r)).ToList(), ct);
+    public Task<IReadOnlyList<PsiCx.Rules.SupervisorTest>> TestsAsync(CancellationToken ct = default) => d.ListAsync<PsiCx.Rules.SupervisorTest>(T, null, ct);
+    public Task ReplaceTestsAsync(IReadOnlyList<PsiCx.Rules.SupervisorTest> tests, CancellationToken ct = default) =>
+        d.ReplaceGroupAsync(T, "", tests.Select(t => (t.Id, t)).ToList(), ct);
+}
+
+/// <summary>29 Nov: the close-the-loop call list (group = environment). Each save checks the row's rev.</summary>
+public sealed class PgCloseLoopStore(IDocs d) : ICloseLoopStore
+{
+    private const string T = "psi_close_loop";
+    public Task<IReadOnlyList<CloseLoopItem>> ListAsync(CancellationToken ct = default) => d.ListAsync<CloseLoopItem>(T, null, ct);
+    public Task<CloseLoopItem?> GetAsync(string id, CancellationToken ct = default) => d.GetAsync<CloseLoopItem>(T, id, ct);
+    public Task<bool> TryReplaceAsync(CloseLoopItem next, int expectedRev, CancellationToken ct = default) =>
+        d.ReplaceIfAsync(T, next.Id, next, "rev", expectedRev.ToString(System.Globalization.CultureInfo.InvariantCulture), ct);
+    public Task<int> ImportAsync(IReadOnlyList<CloseLoopItem> items, CancellationToken ct = default) =>
+        items.Count == 0 ? Task.FromResult(0) : d.InsertManyIfNewAsync(T, items.Select(i => (i.Id, i.EnvId.ToString().ToLowerInvariant(), i)).ToList(), ct);
 }

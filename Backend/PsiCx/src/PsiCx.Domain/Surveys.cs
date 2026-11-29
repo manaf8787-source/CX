@@ -46,7 +46,21 @@ public sealed record SurveyResponse(
     CallDirection? CallDirection = null,
     CallHandler? CallHandler = null,
     string? Script = null,
-    int? QaScore = null);
+    int? QaScore = null,
+    /// <summary>29 Nov: the customer as the CRM had them when they answered (the answers table and its export). Read by CX only. [Proposed]</summary>
+    SurveyCustomer? Customer = null,
+    /// <summary>29 Nov: the survey and the rule that sent it, as shown in the answers table.</summary>
+    Bi? SurveyName = null,
+    Bi? SurveyRule = null,
+    /// <summary>29 Nov: the channel as the customer used it ("WhatsApp", "app") and the Arabic of the comment when it was given in both.</summary>
+    string? Channel = null,
+    string? CommentAr = null,
+    /// <summary>29 Nov: for a detractor, where the close-the-loop call stands: to_call, called, recovered.</summary>
+    string? FollowUp = null);
+
+/// <summary>The customer's details at the time of the answer, from the CRM person record.</summary>
+public sealed record SurveyCustomer(
+    string CrmId, string Name, string Mobile, string Email, int Age, string Gender, Bi Nationality, Bi Type, Bi Persona, bool Vip, string Language);
 
 /// <summary>The overall reason a customer is a detractor, and the reasons under it (Detractor analysis, 26 Nov).</summary>
 public enum DetractorTheme { People, Digital, Process, Commercial, Pending }

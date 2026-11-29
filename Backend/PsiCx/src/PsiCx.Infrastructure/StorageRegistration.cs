@@ -32,6 +32,8 @@ public static class StorageRegistration
         s.AddSingleton<ISurveyContactStore>(_ => new PgSurveyContactStore(new InMemoryDocs()));
         s.AddSingleton<IHrSurveyStore>(_ => new PgHrSurveyStore(new InMemoryDocs()));
         s.AddSingleton<INotificationStore>(_ => new PgNotificationStore(new InMemoryDocs()));
+        s.AddSingleton<IWeeklySampleStore>(_ => new PgWeeklySampleStore(new InMemoryDocs()));
+        s.AddSingleton<ICloseLoopStore>(_ => new PgCloseLoopStore(new InMemoryDocs()));
         return s;
     }
 
@@ -62,6 +64,8 @@ public static class StorageRegistration
         s.AddSingleton<ISurveyContactStore, PgSurveyContactStore>();
         s.AddSingleton<IHrSurveyStore, PgHrSurveyStore>();
         s.AddSingleton<INotificationStore, PgNotificationStore>();
+        s.AddSingleton<IWeeklySampleStore, PgWeeklySampleStore>();
+        s.AddSingleton<ICloseLoopStore, PgCloseLoopStore>();
         return s;
     }
 }
