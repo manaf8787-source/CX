@@ -69,6 +69,7 @@ const INVITABLE_ROLES: readonly RoleId[] = [
   'ld',
   'hrspec',
   'hrmgr',
+  'hrofficer',
   'exec',
   'shopper',
 ]

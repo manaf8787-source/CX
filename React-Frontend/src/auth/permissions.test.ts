@@ -30,7 +30,7 @@ const allowed = (fn: (r: RoleId) => boolean) => ALL.filter(fn).sort()
 
 describe('role list', () => {
   it('defines the 12 v38 roles plus the Super admin, the Admin and the custom role, each with a bilingual title and a home page', () => {
-    expect(ROLE_DEFS.map((r) => r.id).sort()).toEqual([...ALL, 'admin', 'useradmin', 'custom'].sort())
+    expect(ROLE_DEFS.map((r) => r.id).sort()).toEqual([...ALL, 'hrofficer', 'admin', 'useradmin', 'custom'].sort())
     for (const r of ROLE_DEFS) {
       expect(r.name.ar).toMatch(/[؀-ۿ]/)
       expect(r.home.startsWith('/')).toBe(true)
@@ -251,9 +251,9 @@ describe('v40 edit rights (F35, F31, F30, F27)', () => {
 describe('v40 menu and sign-in roles (F08, F28)', () => {
   it('six main roles on sign-in; the twelve v38 roles plus the three admin and custom roles are folded under "Other roles"', () => {
     expect([...MAIN_ROLE_IDS]).toEqual(['cxmgr', 'cxteam', 'envmgmt', 'marketing', 'ld', 'auditmkt'])
-    expect(sorted(...FOLDED_ROLE_IDS)).toEqual(sorted('teamlead', 'aslead', 'hrspec', 'hrmgr', 'exec', 'shopper', 'admin', 'useradmin', 'custom'))
+    expect(sorted(...FOLDED_ROLE_IDS)).toEqual(sorted('teamlead', 'aslead', 'hrspec', 'hrmgr', 'hrofficer', 'exec', 'shopper', 'admin', 'useradmin', 'custom'))
     expect(mainRoleDefs().map((r) => r.id)).toEqual([...MAIN_ROLE_IDS])
-    expect(new Set([...MAIN_ROLE_IDS, ...FOLDED_ROLE_IDS]).size).toBe(15)
+    expect(new Set([...MAIN_ROLE_IDS, ...FOLDED_ROLE_IDS]).size).toBe(16)
   })
 
   it('the workspace menu starts with the six steps in order; Runaway, Personas and Surveys left it', () => {

@@ -5,6 +5,8 @@ public enum RoleId
 {
     Cxmgr, Cxteam, Envmgmt, Teamlead, Aslead, Ld, Hrspec, Hrmgr,
     Marketing, Auditmkt, Exec, Shopper,
+    /// <summary>29 Nov (owner): handles the HR referrals from mystery shopper cases; an inbox and those cases only.</summary>
+    Hrofficer,
     /// <summary>Super admin: invites users, creates Admins, opens the audit log.</summary>
     Admin,
     /// <summary>"Admin": manages users but cannot create another Admin or open the audit log.</summary>

@@ -56,7 +56,7 @@ const STORAGE_KEY = 'psicx.users'
 
 /** The sample directory on first run: one super admin plus one account per main role, so the demo still works end to end. */
 const SEED_DATE = '2026-11-19T07:00:00.000Z'
-const ADDED_SEED_IDS = ['u-cxteam2', 'u-cxteam3', 'u-admin2', 'u-viewer', 'u-env2', 'u-env3', 'u-env4', 'u-salessupport', 'u-hrdir', 'u-hrspec']
+const ADDED_SEED_IDS = ['u-cxteam2', 'u-cxteam3', 'u-admin2', 'u-viewer', 'u-env2', 'u-env3', 'u-env4', 'u-salessupport', 'u-hrdir', 'u-hrspec', 'u-hrofficer']
 
 export const SEED_USERS: PortalUser[] = [
   {
@@ -215,6 +215,17 @@ export const SEED_USERS: PortalUser[] = [
     email: 'hr.specialist@psi.sample',
     name: 'HR specialist',
     roleId: 'hrspec',
+    status: 'active',
+    invitedAt: SEED_DATE,
+    activatedAt: SEED_DATE,
+    invitedBy: 'u-admin',
+  },
+  {
+    // 29 Nov (owner): receives the HR referrals from mystery shopper cases
+    id: 'u-hrofficer',
+    email: 'hr.officer@psi.sample',
+    name: 'HR officer',
+    roleId: 'hrofficer',
     status: 'active',
     invitedAt: SEED_DATE,
     activatedAt: SEED_DATE,

@@ -29,6 +29,8 @@ const AGENT_NAME_ROLES: ReadonlySet<RoleId> = new Set([
   'ld',
   'hrspec',
   'hrmgr',
+  // 29 Nov: a conduct referral is about one agent, so the HR officer sees who [Proposed]
+  'hrofficer',
   'marketing',
   'auditmkt',
   'exec',

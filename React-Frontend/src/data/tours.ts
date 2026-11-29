@@ -275,6 +275,7 @@ export const tours: Partial<Record<RoleId, readonly TourStep[]>> = {
   // HR specialist, HR manager and executive: Home and the end card
   hrspec: [...home, end],
   hrmgr: [...home, end],
+  hrofficer: [end],
   exec: [...home, end],
 }
 

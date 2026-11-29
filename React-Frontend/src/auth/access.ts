@@ -72,6 +72,8 @@ export const ROLE_PATHS: Record<RoleId, string[] | null> = {
   // 29 Nov (owner): HR performance is the HR director's, the Super admin's and the Admin's only
   hrspec: ['/actions'],
   hrmgr: ['/settings/hr-team'],
+  // 29 Nov (owner): the HR officer works the HR referrals only: the inbox and the mystery shopper cases referred to HR
+  hrofficer: ['/inbox', '/actions/shopper-cases'],
   marketing: ['/home', '/customers', '/runaway', '/personas', '/inbox', '/settings/public-mentions', WATCH_PAGE, CAMPAIGN_AUDIT_PAGE],
   auditmkt: [
     '/overview',

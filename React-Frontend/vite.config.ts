@@ -29,6 +29,9 @@ export default defineConfig({
   },
   server: {
     port: 5174,
+    // Development only: the page may call the backend on its own address (VITE_API_URL=http://localhost:5174) and the dev server
+    // passes /api on to it. Browsers that block a page from reaching another port (embedded previews) then work too.
+    proxy: { '/api': { target: process.env.PSICX_API_TARGET ?? 'http://localhost:5209', changeOrigin: true } },
     // Test runs write builds, reports and traces into the project folder; without this every such file reloads the open page.
     watch: { ignored: ['**/dist/**', '**/dist-e2e-*/**', '**/playwright-report*/**', '**/test-results*/**', '**/coverage/**'] },
   },

@@ -52,7 +52,7 @@ public sealed partial class UserService(IUserStore users, ICustomRoleStore custo
 {
     /// <summary>The roles that can be given from the list. The Super admin is not on it; the Admin role is added for the Super admin only.</summary>
     public static readonly IReadOnlyList<RoleId> InvitableRoles =
-        [RoleId.Cxmgr, RoleId.Cxteam, RoleId.Envmgmt, RoleId.Teamlead, RoleId.Aslead, RoleId.Marketing, RoleId.Auditmkt, RoleId.Ld, RoleId.Hrspec, RoleId.Hrmgr, RoleId.Exec, RoleId.Shopper];
+        [RoleId.Cxmgr, RoleId.Cxteam, RoleId.Envmgmt, RoleId.Teamlead, RoleId.Aslead, RoleId.Marketing, RoleId.Auditmkt, RoleId.Ld, RoleId.Hrspec, RoleId.Hrmgr, RoleId.Hrofficer, RoleId.Exec, RoleId.Shopper];
 
     public const int MaxNameLength = 81; // first and last name, 40 each, and a space
 

@@ -12,6 +12,8 @@ export type RoleId =
   | 'ld'
   | 'hrspec'
   | 'hrmgr'
+  /** 29 Nov (owner): handles the HR referrals from mystery shopper cases; an inbox and those cases only. */
+  | 'hrofficer'
   | 'marketing'
   | 'auditmkt'
   | 'exec'

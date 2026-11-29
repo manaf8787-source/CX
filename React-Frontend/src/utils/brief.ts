@@ -65,6 +65,8 @@ export const BRIEF_LINES_BY_ROLE: Record<RoleId, readonly BriefLineKind[]> = {
   hrspec: ['nps', 'signals', 'fixes', 'shopper', 'conduct'],
   // 24 Nov (owner, via Alaa): the HR director's brief is HR's own work, not the customer NPS
   hrmgr: ['hr_calls', 'hr_recruit', 'hr_requests', 'conduct'],
+  // the HR officer has no Home: its inbox is its work
+  hrofficer: [],
   ld: ['nps', 'signals', 'fixes', 'ld'],
   marketing: ['nps', 'drifting', 'public'],
   // v42.1 (F33): the campaign line after the NPS lines (the prototype puts it second, right after its first line) [Proposed position]

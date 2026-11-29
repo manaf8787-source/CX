@@ -36,12 +36,23 @@ public static class CollectionAccess
 
     public static bool IsKnown(string name) => Data.Contains(name) || Stores.Contains(name);
 
+    /// <summary>
+    /// 29 Nov (owner): the HR officer has few privileges: the mystery shopper cases (to work the HR referrals), the workflow settings
+    /// they follow, and the rules and glossary every page needs. Nothing else is sent to their browser.
+    /// </summary>
+    private static readonly HashSet<string> HrOfficerReads = new(StringComparer.Ordinal)
+    {
+        "shopper-cases", "store-shoppercases", "store-shopperworkflow", "rules-config", "glossary-terms",
+    };
+    private static readonly HashSet<string> HrOfficerWrites = new(StringComparer.Ordinal) { "shopper-cases", "store-shoppercases" };
+
     private static bool IsHr(RoleId r) => r is RoleId.Hrmgr or RoleId.Hrspec or RoleId.Admin or RoleId.Useradmin;
 
     /// <summary>External shoppers read nothing here; HR data stays with the HR roles and the two admins. (The audit trail is not a collection: it has its own append-only log, /api/v1/audit.)</summary>
     public static bool CanRead(string name, RoleId role)
     {
         if (!IsKnown(name) || role == RoleId.Shopper) return false;
+        if (role == RoleId.Hrofficer) return HrOfficerReads.Contains(name);
         if (HrOnly.Contains(name)) return IsHr(role);
         return true;
     }
@@ -50,6 +61,7 @@ public static class CollectionAccess
     public static bool CanWrite(string name, RoleId role)
     {
         if (!IsKnown(name) || role is RoleId.Shopper or RoleId.Exec) return false;
+        if (role == RoleId.Hrofficer) return HrOfficerWrites.Contains(name);
         if (HrOnly.Contains(name)) return IsHr(role);
         return true;
     }

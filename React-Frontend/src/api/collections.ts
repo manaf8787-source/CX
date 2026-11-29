@@ -58,8 +58,13 @@ export async function hydrateFromApi(): Promise<void> {
   ])
   for (const d of docs) boot.docs.set(d.name, d)
   boot.directory = directory.some((u) => u.id === me.id) ? directory : [...directory, me]
-  boot.signals = signals
+  boot.signals = signals.map(dropNulls)
   if (me.roleId === 'admin') boot.audit = (await api.get<{ items: AuditEntry[] }>('/audit?take=500').catch(() => ({ items: [] }))).items
+}
+
+/** The backend writes an empty field as null; the screens expect it to be absent (`agentRef?: string`). */
+function dropNulls<T extends object>(o: T): T {
+  return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null)) as T
 }
 
 /** The stored value of a collection, or undefined when it was never saved. */

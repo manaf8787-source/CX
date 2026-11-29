@@ -28,7 +28,7 @@ public class UserServiceTests
     public async Task The_super_admin_the_admin_and_the_CX_manager_read_the_list_nobody_else()
     {
         var r = await Make();
-        Assert.Equal(18, (await r.Svc.ListAsync(Super)).Value!.Count);
+        Assert.Equal(19, (await r.Svc.ListAsync(Super)).Value!.Count); // 29 Nov: + the HR officer
         Assert.True((await r.Svc.ListAsync(Adm)).IsOk);
         Assert.True((await r.Svc.ListAsync(Cx)).IsOk);
         Assert.Equal(Failure.Forbidden, (await r.Svc.ListAsync(new Actor("x", "x@psi.sample", Cxteam))).Error);

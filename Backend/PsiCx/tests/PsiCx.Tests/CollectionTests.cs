@@ -66,6 +66,21 @@ public class CollectionTests
     }
 
     [Fact]
+    public void The_HR_officer_gets_the_shopper_cases_and_nothing_of_the_rest()
+    {
+        Assert.True(CollectionAccess.CanRead("shopper-cases", Hrofficer));
+        Assert.True(CollectionAccess.CanWrite("shopper-cases", Hrofficer));
+        Assert.True(CollectionAccess.CanRead("store-shopperworkflow", Hrofficer));
+        Assert.False(CollectionAccess.CanWrite("store-shopperworkflow", Hrofficer));
+        foreach (var n in new[] { "persons", "interactions", "hr-pool", "corrective-actions", "voc-detail", "store-gifts" })
+            Assert.False(CollectionAccess.CanRead(n, Hrofficer), n);
+        Assert.True(PsiCx.Rules.Access.PageAccess.CanOpenPage(Hrofficer, "/inbox"));
+        Assert.True(PsiCx.Rules.Access.PageAccess.CanOpenPage(Hrofficer, "/actions/shopper-cases"));
+        Assert.False(PsiCx.Rules.Access.PageAccess.CanOpenPage(Hrofficer, "/actions/corrective"));
+        Assert.False(PsiCx.Rules.Access.PageAccess.CanOpenPage(Hrofficer, "/settings/hr-team"));
+    }
+
+    [Fact]
     public void Every_collection_name_is_lower_case_with_dashes()
     {
         foreach (var n in CollectionAccess.Data.Concat(CollectionAccess.Stores))

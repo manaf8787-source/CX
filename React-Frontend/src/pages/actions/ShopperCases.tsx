@@ -92,6 +92,7 @@ export default function ShopperCases({ only }: { only?: string } = {}) {
   const [planning, setPlanning] = useState<{ c: ShopperCase; p: ShopperProposedAction } | null>(null)
   const scheduleLd = useScheduleLdTraining()
   const isLd = role.id === 'ld'
+  const isHrOfficer = role.id === 'hrofficer'
   const { config: cfg } = useShopperWorkflow()
   const cx = isCxSide(role.id)
   const informedOnly = isInformedOnly(role.id)
@@ -102,7 +103,14 @@ export default function ShopperCases({ only }: { only?: string } = {}) {
   // L&D sees only the cases with a training sent to it
   const visible = (cases ?? [])
     .filter((c) => !only || c.id === only)
-    .filter((c) => (isLd ? c.proposedActions.some((p) => p.deliveredBy === 'ld') : cx || !awaitingCxReview(c, cfg)))
+    // the HR officer sees only the cases with an HR referral the owner approved
+    .filter((c) =>
+      isLd
+        ? c.proposedActions.some((p) => p.deliveredBy === 'ld')
+        : isHrOfficer
+          ? c.proposedActions.some((p) => !!p.hr)
+          : cx || !awaitingCxReview(c, cfg),
+    )
 
   useEffect(() => {
     if (!focus || !visible.length) return
@@ -267,7 +275,12 @@ export default function ShopperCases({ only }: { only?: string } = {}) {
                           const canDecide = owner && withOwner(c, cfg) && p.decision === 'pending'
                           const approvedOpen = (p.decision === 'confirmed' || p.decision === 'modified') && !p.doneAt
                           const toLd = p.deliveredBy === 'ld'
-                          const canFinish = approvedOpen && ((owner && withOwner(c, cfg) && !toLd) || (isLd && toLd && p.ld?.status === 'scheduled'))
+                          const toHr = !!p.hr
+                          const canFinish =
+                            approvedOpen &&
+                            ((owner && withOwner(c, cfg) && !toLd && !toHr) ||
+                              (isLd && toLd && p.ld?.status === 'scheduled') ||
+                              (isHrOfficer && toHr && p.hr?.status === 'referred'))
                           const canPlan = isLd && toLd && approvedOpen && p.ld?.status === 'requested'
                           return (
                             <li key={p.n} className="row-divider flex flex-col gap-2 py-3 first:pt-0 last:pb-0">
@@ -353,6 +366,14 @@ export default function ShopperCases({ only }: { only?: string } = {}) {
                                       ) : (
                                         t('Internal 1-to-1 session, run by the owner', 'جلسة داخلية فردية يديرها المالك')
                                       )}
+                                    </span>
+                                  )}
+                                  {p.hr && (
+                                    <span className="text-muted-foreground">
+                                      {t('Sent to the HR officer', 'أُرسلت لمسؤول الموارد البشرية')} · {fmt(p.hr.at)} ·{' '}
+                                      <span className="font-medium text-foreground">
+                                        {p.hr.status === 'done' ? t('HR marked it done', 'علّمتها الموارد البشرية كمنجزة') : t('with HR', 'لدى الموارد البشرية')}
+                                      </span>
                                     </span>
                                   )}
                                   {p.doneAt && (
@@ -443,7 +464,7 @@ export default function ShopperCases({ only }: { only?: string } = {}) {
           saveLabel={t('Mark done', 'علّم كمنجز')}
           onCancel={() => setFinishing(null)}
           onSave={(note) => {
-            markDone.mutate({ caseId: finishing.c.id, n: finishing.p.n, note })
+            markDone.mutate({ caseId: finishing.c.id, n: finishing.p.n, note, by: me })
             setFinishing(null)
             toast.success(t('Marked done', 'عُلّم كمنجز'))
           }}

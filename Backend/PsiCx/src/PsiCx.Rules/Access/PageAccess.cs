@@ -29,6 +29,7 @@ public static class PageAccess
         [RoleId.Ld] = ["/actions", "/inbox", "/settings/standards", "/settings/ld"],
         [RoleId.Hrspec] = ["/actions"],
         [RoleId.Hrmgr] = ["/settings/hr-team"],
+        [RoleId.Hrofficer] = ["/inbox", "/actions/shopper-cases"],
         [RoleId.Marketing] = ["/home", "/customers", "/runaway", "/personas", "/inbox", "/settings/public-mentions", WatchPage, CampaignAuditPage],
         [RoleId.Auditmkt] = new[] { "/overview", "/customers", "/personas", "/runaway", "/inbox", "/settings/standards", "/settings/monthly-pack", "/settings/rules", "/settings/surveys", WatchPage, CampaignAuditPage }.Concat(RegisterPages).ToArray(),
         [RoleId.Exec] = new[] { "/home", "/customers", "/runaway", "/actions", "/personas", "/overview", "/settings/monthly-pack", "/inbox", "/settings/surveys", WatchPage, CampaignAuditPage }.Concat(RegisterPages).ToArray(),

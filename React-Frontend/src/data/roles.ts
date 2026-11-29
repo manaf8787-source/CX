@@ -86,6 +86,16 @@ export const ROLE_DEFS: RoleDef[] = [
     home: '/settings/hr-team',
   },
   {
+    // 29 Nov (owner): the conduct cases an environment manager refers to HR from a mystery shopper case land with this person
+    id: 'hrofficer',
+    name: { en: 'HR officer', ar: 'مسؤول الموارد البشرية' },
+    description: {
+      en: 'Handles the HR referrals from mystery shopper cases: an inbox and those cases only, no HR performance data.',
+      ar: 'يتابع الإحالات إلى الموارد البشرية من حالات التسوق السري: صندوق وارد وهذه الحالات فقط، دون بيانات أداء الموارد البشرية.',
+    },
+    home: '/inbox',
+  },
+  {
     id: 'marketing',
     name: { en: 'Marketing manager', ar: 'مدير التسويق' },
     description: {

@@ -33,6 +33,7 @@ public static class SampleDirectory
         U("u-mkt", "marketing@psi.sample", "Marketing manager", Marketing),
         U("u-hrdir", "hr.director@psi.sample", "HR director", Hrmgr),
         U("u-hrspec", "hr.specialist@psi.sample", "HR specialist", Hrspec),
+        U("u-hrofficer", "hr.officer@psi.sample", "HR officer", Hrofficer),
         U("u-ld", "ld@psi.sample", "L&D manager", Ld),
         U("u-audit", "audit@psi.sample", "Internal Audit and Marketing Lead", Auditmkt),
         U("u-aslead", "aftersales.lead@psi.sample", "After-Sales team lead", Aslead, status: UserStatus.Invited, inviteToken: "inv-sample-aslead"),

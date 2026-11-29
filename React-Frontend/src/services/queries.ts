@@ -345,6 +345,11 @@ async function decideShopperCaseAction(input: {
     line.decidedAt = new Date().toISOString()
     line.deliveredBy = input.decision === 'rejected' ? undefined : input.deliveredBy
     line.ld = line.deliveredBy === 'ld' ? { status: 'requested' } : undefined
+    // 29 Nov (owner): an approved HR referral reaches the HR officer and makes the case a conduct case (HR director's numbers)
+    if (line.kind === 'hr') {
+      line.hr = input.decision === 'rejected' ? undefined : { status: 'referred', at: line.decidedAt }
+      if (input.decision !== 'rejected') c.isConductIssue = true
+    }
   }
   saveShopperCases(mock.MOCK_SHOPPER_CASES)
   return c
@@ -366,7 +371,7 @@ async function reviewShopperCase(input: { caseId: string; approve: boolean; note
 }
 
 /** 24 Nov (owner): the owner marks an approved action done and says what was done, so the CX manager can see it happened. */
-async function markShopperActionDone(input: { caseId: string; n: number; note: string }) {
+async function markShopperActionDone(input: { caseId: string; n: number; note: string; by?: string }) {
   await latency(LATENCY_MS)
   const c = mock.MOCK_SHOPPER_CASES.find((x) => x.id === input.caseId)
   if (!c) throw new Error('Shopper case not found')
@@ -375,6 +380,7 @@ async function markShopperActionDone(input: { caseId: string; n: number; note: s
     line.doneAt = new Date().toISOString()
     line.doneNote = input.note
     if (line.ld) line.ld = { ...line.ld, status: 'done' }
+    if (line.hr) line.hr = { ...line.hr, status: 'done', by: input.by, doneAt: line.doneAt }
   }
   saveShopperCases(mock.MOCK_SHOPPER_CASES)
   return c

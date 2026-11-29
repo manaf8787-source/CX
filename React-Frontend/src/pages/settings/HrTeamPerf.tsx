@@ -576,13 +576,28 @@ function ConductTab() {
   const open = conductCases.filter((c) => c.status !== 'closed')
   const late = open.filter((c) => new Date(c.resolveDueAt).getTime() < now)
   const bySpecialist = hrCasesBySpecialist(cases ?? [], hrPool ?? [])
+  // 29 Nov (owner): the HR referrals the environment managers approved on mystery shopper cases, and how the HR officer handles them
+  const referrals = useMemo(
+    () =>
+      (cases ?? [])
+        .flatMap((c) => c.proposedActions.filter((p) => !!p.hr).map((p) => ({ c, p, hr: p.hr! })))
+        .sort((a, b) => b.hr.at.localeCompare(a.hr.at)),
+    [cases],
+  )
+  const refOpen = referrals.filter((r) => r.hr.status === 'referred')
+  const refLate = refOpen.filter((r) => new Date(r.c.resolveDueAt).getTime() < now)
+  const refDone = referrals.filter((r) => r.hr.status === 'done' && r.hr.doneAt)
+  const avgDays = refDone.length
+    ? Math.round(refDone.reduce((n, r) => n + (new Date(r.hr.doneAt!).getTime() - new Date(r.hr.at).getTime()) / 86_400_000, 0) / refDone.length)
+    : null
+  const day = (iso?: string) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '—')
 
   return (
     <div className="flex flex-col gap-4">
       <p className="t-body-s">
         {t(
-          'Informed only: team numbers and a late alert. No access to individual cases.',
-          'للعلم فقط: أرقام الفريق وتنبيه التأخير. لا صلاحية وصول للحالات الفردية.',
+          'Team numbers, a late alert, and the HR referrals from mystery shopper cases. The case details stay with the HR officer.',
+          'أرقام الفريق وتنبيه التأخير والإحالات من حالات التسوق السري. تفاصيل الحالة تبقى لدى مسؤول الموارد البشرية.',
         )}
       </p>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -601,6 +616,67 @@ function ConductTab() {
           loading={casesLoading}
         />
       </div>
+      <SectionCard
+        title={t('HR referrals from mystery shopper cases', 'الإحالات للموارد البشرية من حالات التسوق السري')}
+        description={t(
+          'Approved by the environment manager on the case, handled by the HR officer.',
+          'يعتمدها مدير البيئة على الحالة، ويتابعها مسؤول الموارد البشرية.',
+        )}
+        contentClassName={IN_CARD}
+      >
+        <div className="grid grid-cols-1 gap-4 pb-4 sm:grid-cols-4">
+          <KpiTile label={t('With the HR officer', 'لدى مسؤول الموارد البشرية')} value={refOpen.length} icon={<FolderOpen />} loading={casesLoading} />
+          <KpiTile
+            label={t('Past the case deadline', 'تجاوزت موعد الحالة')}
+            value={refLate.length ? <Bad>{refLate.length}</Bad> : <Good>0</Good>}
+            icon={<AlertTriangle />}
+            accent={refLate.length ? 'var(--destructive)' : undefined}
+            loading={casesLoading}
+          />
+          <KpiTile label={t('Done', 'منجزة')} value={refDone.length} icon={<CheckCircle2 />} loading={casesLoading} />
+          <KpiTile label={t('Average days to done', 'متوسط الأيام حتى الإنجاز')} value={avgDays ?? '—'} icon={<CheckCircle2 />} loading={casesLoading} />
+        </div>
+        {casesLoading ? (
+          <LoadingState rows={3} />
+        ) : !referrals.length ? (
+          <EmptyState title={t('No HR referrals yet', 'لا توجد إحالات للموارد البشرية بعد')} />
+        ) : (
+          <Table density="comfortable">
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t('Case', 'الحالة')}</TableHead>
+                <TableHead>{t('Environment', 'البيئة')}</TableHead>
+                <TableHead>{t('Referred', 'تاريخ الإحالة')}</TableHead>
+                <TableHead>{t('Status', 'الحالة')}</TableHead>
+                <TableHead>{t('Done', 'الإنجاز')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {referrals.map(({ c, p, hr }) => {
+                const late = hr.status === 'referred' && new Date(c.resolveDueAt).getTime() < now
+                return (
+                  <TableRow key={`${c.id}:${p.n}`}>
+                    <TableCell className="font-medium text-foreground">
+                      {c.id.toUpperCase()} · {c.category.replace(/_/g, ' ')}
+                    </TableCell>
+                    <TableCell>{c.environment}</TableCell>
+                    <TableCell className="tabular">{day(hr.at)}</TableCell>
+                    <TableCell>
+                      <StatusBadge tone={hr.status === 'done' ? 'success' : late ? 'danger' : 'warning'}>
+                        {hr.status === 'done' ? t('Done', 'منجزة') : late ? t('Late', 'متأخرة') : t('With the HR officer', 'لدى المسؤول')}
+                      </StatusBadge>
+                    </TableCell>
+                    <TableCell className="tabular">
+                      {day(hr.doneAt)}
+                      {hr.by && <span className="text-muted-foreground"> · {hr.by}</span>}
+                    </TableCell>
+                  </TableRow>
+                )
+              })}
+            </TableBody>
+          </Table>
+        )}
+      </SectionCard>
       <SectionCard title={t('By specialist', 'حسب الأخصائي')} contentClassName={IN_CARD}>
         {poolLoading ? (
           <LoadingState rows={3} />

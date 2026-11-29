@@ -67,7 +67,8 @@ export function shopperInboxItems(
     const prio = (c.severity === 'critical' ? 2 : 1) as 0 | 1 | 2
     const approved = c.proposedActions.filter((p) => (p.decision === 'confirmed' || p.decision === 'modified') && !p.doneAt)
     // the owner marks done what the owner delivers; a training sent to L&D is L&D's to mark
-    const toDo = approved.filter((p) => p.deliveredBy !== 'ld')
+    // an HR referral is the HR officer's to mark (29 Nov)
+    const toDo = approved.filter((p) => p.deliveredBy !== 'ld' && !p.hr)
     if (role === 'cxmgr') {
       if (awaitingCxReview(c, cfg) && !c.cxReview?.returned) {
         out.push({
@@ -143,6 +144,30 @@ export function shopperInboxItems(
           ),
           priority: c.severity === 'critical' ? 2 : 1,
           target: `/actions/shopper-cases?case=${c.id}`,
+        })
+      }
+      continue
+    }
+    // 29 Nov (owner): the HR officer gets the HR referrals the owner approved, with who approved and when
+    if (role === 'hrofficer') {
+      for (const p of c.proposedActions) {
+        if (!p.hr || p.hr.status === 'done') continue
+        out.push({
+          id: `shopper:hr:${c.id}:${p.n}`,
+          kind: 'do',
+          text: b(
+            `HR referral from a mystery shopper visit: review, act, and mark done · ${cat.en} · ${where}`,
+            `إحالة للموارد البشرية من زيارة تسوق سري: راجع ونفّذ وعلّم كمنجز · ${cat.ar} · ${where}`,
+          ),
+          daysLeft: daysTo(due.resolveDueAt, now),
+          unit: 'd',
+          who: b(
+            `Referred by the ${where} ${OWNER_ROLE_LABEL[ownerRoleOf(cfg, c)].en.toLowerCase()}`,
+            `أحاله ${OWNER_ROLE_LABEL[ownerRoleOf(cfg, c)].ar} في ${where}`,
+          ),
+          priority: c.severity === 'critical' ? 2 : 1,
+          target: `/actions/shopper-cases?case=${c.id}`,
+          critical: c.severity === 'critical',
         })
       }
       continue

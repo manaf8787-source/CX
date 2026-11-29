@@ -289,6 +289,8 @@ export interface ShopperProposedAction {
   deliveredBy?: 'owner' | 'ld'
   /** The L&D leg: requested by the owner, scheduled by L&D (date, note), then done. */
   ld?: { status: 'requested' | 'scheduled' | 'done'; date?: string; note?: string; by?: string; at?: string }
+  /** 29 Nov (owner): an approved "HR referral" goes to the HR officer, who records what HR did and marks it done. */
+  hr?: { status: 'referred' | 'done'; at: string; by?: string; doneAt?: string }
 }
 
 export interface ShopperVisit {

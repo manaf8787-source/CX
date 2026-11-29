@@ -17,7 +17,7 @@ public static class Permissions
 
     /// <summary>Agent names (owner, 22 Nov): every signed-in person except the external mystery shopper sign-in and the admin roles.</summary>
     public static bool CanViewAgentNames(RoleId r) =>
-        In(r, Cxmgr, Cxteam, Envmgmt, Teamlead, Aslead, Ld, Hrspec, Hrmgr, Marketing, Auditmkt, Exec, Custom);
+        In(r, Cxmgr, Cxteam, Envmgmt, Teamlead, Aslead, Ld, Hrspec, Hrmgr, Hrofficer, Marketing, Auditmkt, Exec, Custom); // Hrofficer: 29 Nov [Proposed]
 
     /// <summary>Heads and C-level are informed only: never the owner of a case or action, never in the approval chain.</summary>
     public static bool IsInformedOnly(RoleId r) => In(r, Exec, Hrmgr, Auditmkt);
