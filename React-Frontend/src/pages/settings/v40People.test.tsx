@@ -27,19 +27,21 @@ beforeAll(() => {
 const T = { timeout: 8000 }
 
 describe('Data feeds (v40 F13)', () => {
-  it('lists the three CRM environments as separate feeds and the shared sources, with the late one flagged', async () => {
+  // four CRM environments (PSI-AI added) and eight shared sources (one per public channel); PSI Assets late, LinkedIn not received
+  it('lists the four CRM environments as separate feeds and the shared sources, with the late ones flagged', async () => {
     renderWithProviders(<Feeds />, { role: 'cxmgr' })
     const table = await screen.findByRole('table', {}, T)
     const rows = within(table).getAllByRole('row').slice(1)
-    expect(rows).toHaveLength(8)
-    for (const name of ['CRM · Abu Dhabi', 'CRM · Dubai', 'CRM · PSI Assets (rental)']) expect(within(table).getByText(name)).toBeInTheDocument()
-    expect(within(table).getAllByText('shared')).toHaveLength(5)
+    expect(rows).toHaveLength(12)
+    for (const name of ['CRM · Abu Dhabi', 'CRM · Dubai', 'CRM · PSI-AI', 'CRM · PSI Assets (rental)']) expect(within(table).getByText(name)).toBeInTheDocument()
+    expect(within(table).getAllByText('shared')).toHaveLength(8)
     for (const h of ['Feed', 'Environment', 'Today', 'Last received', 'Records', 'What it carries']) expect(within(table).getByRole('columnheader', { name: h })).toBeInTheDocument()
     const late = within(table).getByText('CRM · PSI Assets (rental)').closest('tr')!
     expect(within(late).getByText('Late')).toBeInTheDocument()
     expect(within(late).getByText('Yesterday')).toBeInTheDocument()
-    expect(within(table).getAllByText('Received')).toHaveLength(7)
-    expect(screen.getByText('1 feed late or missing')).toBeInTheDocument()
+    expect(within(within(table).getByText('LinkedIn').closest('tr')!).getByText('Not received')).toBeInTheDocument()
+    expect(within(table).getAllByText('Received')).toHaveLength(10)
+    expect(screen.getByText('2 feeds late or missing')).toBeInTheDocument()
     expect(screen.getByText(/a number from a late feed is shown with yesterday's date, never silently/)).toBeInTheDocument()
   })
 
@@ -47,31 +49,33 @@ describe('Data feeds (v40 F13)', () => {
     renderWithProviders(<Feeds />, { role: 'auditmkt' })
     const table = await screen.findByRole('table', {}, T)
     expect(within(table).getByText('3,728,460')).toBeInTheDocument()
-    expect(within(table).queryByRole('button')).not.toBeInTheDocument()
+    // the only buttons are the sortable column headers
+    expect(within(table).queryAllByRole('button').every((b) => b.closest('th'))).toBe(true)
     expect(within(table).queryByRole('combobox')).not.toBeInTheDocument()
   })
 
   it('speaks Arabic', async () => {
     renderWithProviders(<Feeds />, { role: 'cxmgr', lang: 'ar' })
     expect(await screen.findByText('تغذيات البيانات', {}, T)).toBeInTheDocument()
-    expect((await screen.findAllByText('مشتركة', {}, T)).length).toBe(5)
-    expect(screen.getByText('تغذية واحدة متأخرة أو مفقودة')).toBeInTheDocument()
+    expect((await screen.findAllByText('مشتركة', {}, T)).length).toBe(8)
+    expect(screen.getByText('تغذيتان متأخرتان أو مفقودتان')).toBeInTheDocument()
   })
 })
 
 describe('CRM mapping (v40 F15)', () => {
-  it('has three tabs with counts from the data and a [Proposed] badge on every row until confirmed', async () => {
+  // 26 Nov (owner): no [Proposed] tag on the rows; a confirmed row says "Confirmed" in green, the others are simply not confirmed yet
+  it('has three tabs with counts from the data, and no [Proposed] tag on the rows', async () => {
     renderWithProviders(<CrmMapping />, { role: 'cxteam' })
     const table = await screen.findByRole('table', {}, T)
     const tabs = screen.getAllByRole('tab')
     expect(tabs.map((tab) => tab.textContent)).toEqual([
       expect.stringMatching(/^Sources \(CRM Media\)\s*13$/),
-      expect.stringMatching(/^Stages \(CRM lead stage\)\s*14$/),
-      expect.stringMatching(/^Activities \(CRM activity category\)\s*17$/),
+      expect.stringMatching(/^Stages \(CRM lead stage\)\s*15$/),
+      expect.stringMatching(/^Activities \(CRM activity category\)\s*19$/),
     ])
     const rows = within(table).getAllByRole('row').slice(1)
     expect(rows).toHaveLength(13)
-    for (const r of rows) expect(within(r).getByText('[Proposed]')).toBeInTheDocument()
+    expect(within(table).queryAllByText('[Proposed]')).toHaveLength(0)
     expect(screen.getByText('13 CRM media values shown, 9 portal sources.')).toBeInTheDocument()
   })
 
@@ -89,7 +93,6 @@ describe('CRM mapping (v40 F15)', () => {
     await userEvent.click(screen.getByRole('tab', { name: /Activities/ }))
     const row = (await screen.findByText('Automatic')).closest('tr')!
     expect(within(row).getByText('Ignored · queued for review')).toBeInTheDocument()
-    expect(within(row).getByText('[Proposed]')).toBeInTheDocument()
   })
 
   it('the CX manager and the Internal Audit and Marketing Lead edit a row, and the value is saved', async () => {
@@ -104,7 +107,7 @@ describe('CRM mapping (v40 F15)', () => {
     mock.MOCK_MAPPING.rows.find((r) => r.kind === 'src' && r.crmValue === 'Youngsters')!.portalValue = 'event'
   })
 
-  it('a confirmed row loses its [Proposed] badge; the CX manager confirms one with "Confirm", the CX team has no button', async () => {
+  it('the CX manager confirms a row with "Confirm" and it reads "Confirmed"; the CX team has no button', async () => {
     const row = mock.MOCK_MAPPING.rows.find((r) => r.kind === 'src' && r.crmValue === 'Youngsters')!
     expect(row.confirmed).toBeFalsy() // the data default: nothing is confirmed until the owner says so
     const { unmount } = renderWithProviders(<CrmMapping />, { role: 'cxteam' })
@@ -115,12 +118,11 @@ describe('CRM mapping (v40 F15)', () => {
     renderWithProviders(<CrmMapping />, { role: 'cxmgr' })
     const table = await screen.findByRole('table', {}, T)
     const tr = within(table).getByText('Youngsters').closest('tr')!
-    expect(within(tr).getByText('[Proposed]')).toBeInTheDocument()
+    expect(tr).not.toHaveTextContent('Confirmed')
     await userEvent.click(within(tr).getByRole('button', { name: 'Confirm the mapping of Youngsters' }))
-    await waitFor(() => expect(within(table).getByText('Youngsters').closest('tr')).not.toHaveTextContent('[Proposed]'))
-    expect(within(table).getByText('Youngsters').closest('tr')).toHaveTextContent('Confirmed')
+    await waitFor(() => expect(within(table).getByText('Youngsters').closest('tr')).toHaveTextContent('Confirmed'))
     // The other rows are untouched.
-    expect(within(table).getAllByText('[Proposed]')).toHaveLength(12)
+    expect(within(table).getAllByText('Confirmed')).toHaveLength(1)
     expect(row.confirmed).toBe(true)
     row.confirmed = false // put it back for the other tests
   })
@@ -128,7 +130,8 @@ describe('CRM mapping (v40 F15)', () => {
   it('speaks Arabic', async () => {
     renderWithProviders(<CrmMapping />, { role: 'cxteam', lang: 'ar' })
     expect(await screen.findByText('ربط قيم CRM', {}, T)).toBeInTheDocument()
-    expect((await screen.findAllByText('[مقترح]', {}, T)).length).toBe(13)
+    await screen.findByRole('table', {}, T)
+    expect(screen.queryAllByText('[مقترح]')).toHaveLength(0)
   })
 })
 
@@ -222,7 +225,7 @@ describe('Survey questions (v40 F23)', () => {
   it('the Wallet sets in Arabic', async () => {
     renderWithProviders(<SurveyQuestions />, { role: 'cxmgr', lang: 'ar' })
     await screen.findByRole('list', { name: 'مجموعات الأسئلة' }, T)
-    await userEvent.click(screen.getByRole('tab', { name: 'محفظة بي إس آي' }))
+    await userEvent.click(screen.getByRole('tab', { name: 'محفظة PSI' }))
     const sets = await screen.findByRole('list', { name: 'مجموعات الأسئلة' })
     const buttons = within(sets).getAllByRole('button')
     const names = ['CES بعد إنشاء المحفظة', 'CSAT بعد المكالمة مع المستشار', 'CES بعد إضافة عقار', 'NPS على لوحة المعلومات بعد 30 يوماً']
@@ -231,17 +234,14 @@ describe('Survey questions (v40 F23)', () => {
     expect(within(sets).queryByText('[مقترح]')).not.toBeInTheDocument()
   })
 
-  it('a product with no set shows an empty state', async () => {
-    // since v42.3 every product has a set: take the Wallet's out of the sample for this test, then put them back
-    const wallet = mock.MOCK_QUESTION_SETS.filter((s) => s.product === 'wl')
-    mock.MOCK_QUESTION_SETS.splice(0, mock.MOCK_QUESTION_SETS.length, ...mock.MOCK_QUESTION_SETS.filter((s) => s.product !== 'wl'))
-    try {
-      renderWithProviders(<SurveyQuestions />, { role: 'cxmgr' })
-      await screen.findByRole('list', { name: 'Question sets' }, T)
-      await userEvent.click(screen.getByRole('tab', { name: 'PSI Wallet' }))
-      expect(await screen.findByText('No question set for this product yet.')).toBeInTheDocument()
-    } finally {
-      mock.MOCK_QUESTION_SETS.push(...wallet)
+  // every product has its sets since v42.3, and they live in the editable store (data/surveyEditor.ts)
+  it('every product tab has at least one question set', async () => {
+    renderWithProviders(<SurveyQuestions />, { role: 'cxmgr' })
+    await screen.findByRole('list', { name: 'Question sets' }, T)
+    for (const tab of screen.getAllByRole('tab')) {
+      await userEvent.click(tab)
+      const sets = await screen.findByRole('list', { name: 'Question sets' })
+      expect(within(sets).getAllByRole('button').length, tab.textContent ?? '').toBeGreaterThan(0)
     }
   })
 
@@ -259,53 +259,56 @@ describe('Survey questions (v40 F23)', () => {
   })
 })
 
-describe('Public mentions (v40 F30)', () => {
+// 23 Nov (owner): each comment is assigned to a CX team member who replies by hand from the approved scripts (the AI does not reply);
+// a reminder after 24 h, escalated to the CX manager after 48 h. Marketing and the others read.
+describe('Public mentions (v40 F30, 23 Nov)', () => {
   const unreplied = () => PUBLIC_MENTIONS.filter((m) => !m.replied).length
+  const overdue = () => PUBLIC_MENTIONS.filter((m) => !m.replied && Date.now() - Date.parse(m.date) > 48 * 3_600_000).length
 
-  it('lists the mentions with reply status, the Marketing owner and the 48-hour clock; nobody is linked to a person', async () => {
+  it('lists the mentions with reply status, the CX team member and the 48-hour clock; nobody is linked to a person', async () => {
     renderWithProviders(<PublicMentions />, { role: 'cxmgr' })
     const table = await screen.findByRole('table', {}, T)
     const rows = within(table).getAllByRole('row').slice(1)
     expect(rows).toHaveLength(PUBLIC_MENTIONS.length)
-    expect(within(rows[0]).getByText('Marketing · channel owner')).toBeInTheDocument()
-    expect(screen.getByText(/Marketing \(the channel owner\) replies within 48 hours/)).toBeInTheDocument()
+    expect(within(table).getByRole('columnheader', { name: 'Assigned to' })).toBeInTheDocument()
+    expect(rows[0]).toHaveTextContent('CX team')
+    expect(screen.getByText(/Each comment is assigned to a CX team member, who replies by hand using the approved scripts/)).toBeInTheDocument()
     expect(screen.getByText(/Nobody here is surveyed or matched to a record/)).toBeInTheDocument()
     expect(within(table).queryAllByRole('link')).toHaveLength(0)
-    // The owner column has no [Proposed] badge (decided 18 Nov).
     expect(screen.queryByText('[Proposed]')).not.toBeInTheDocument()
   })
 
-  it('shows what is over the 48-hour clock to the CX team, with the missed-signal line', async () => {
+  it('counts what is over the 48-hour clock, escalated to the CX manager', async () => {
     renderWithProviders(<PublicMentions />, { role: 'cxteam' })
     await screen.findByRole('table', {}, T)
-    const overdue = PUBLIC_MENTIONS.filter((m) => !m.replied && Date.now() - Date.parse(m.date) > 48 * 3_600_000).length
-    expect(overdue).toBeGreaterThan(0)
+    expect(overdue()).toBeGreaterThan(0)
     const tile = screen.getByText('Over 48 h, no reply').closest('div')!.parentElement!
-    expect(within(tile).getByText(String(overdue))).toBeInTheDocument()
-    expect(within(tile).getByText('Reply clock missed: signal raised for the CX team')).toBeInTheDocument()
-    expect(screen.getAllByText('No reply, over 48 h').length).toBe(overdue)
+    expect(within(tile).getByText(String(overdue()))).toBeInTheDocument()
+    expect(within(tile).getByText('Past the SLA: escalated to the CX manager')).toBeInTheDocument()
+    expect(screen.getAllByText('No reply, over 48 h').length).toBe(overdue())
   })
 
-  it('"Mark replied" is for the CX roles and Marketing: Internal Audit and Executive read only', async () => {
-    const { unmount } = renderWithProviders(<PublicMentions />, { role: 'auditmkt' })
-    await screen.findByRole('table', {}, T)
-    expect(screen.queryByRole('button', { name: /^Mark replied/ })).not.toBeInTheDocument()
+  it('a CX team member replies inside the details; Marketing reads only', async () => {
+    const { unmount } = renderWithProviders(<PublicMentions />, { role: 'marketing' })
+    const table = await screen.findByRole('table', {}, T)
+    await userEvent.click(within(table).getAllByRole('button', { name: 'Open the details and reply' })[0])
+    expect(await screen.findByText('The CX team replies to public comments. You can read them.')).toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: 'Reply text' })).not.toBeInTheDocument()
     unmount()
-    renderWithProviders(<PublicMentions />, { role: 'marketing' })
-    await screen.findByRole('table', {}, T)
-    expect(screen.getAllByRole('button', { name: /^Mark replied/ })).toHaveLength(unreplied())
   })
 
-  it('marking a mention replied sets its reply hours (at least 1) and updates the counts', async () => {
-    renderWithProviders(<PublicMentions />, { role: 'marketing' })
-    await screen.findByRole('table', {}, T)
+  it('publishing a reply marks the mention replied, with its reply hours (at least 1)', async () => {
+    renderWithProviders(<PublicMentions />, { role: 'cxteam' })
+    const table = await screen.findByRole('table', {}, T)
     const before = unreplied()
-    await userEvent.click(screen.getAllByRole('button', { name: /^Mark replied/ })[0])
+    const row = within(table).getAllByRole('row').slice(1).find((r) => /Awaiting reply|No reply, over 48 h/.test(r.textContent ?? ''))!
+    await userEvent.click(within(row).getByRole('button', { name: 'Open the details and reply' }))
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Reply text' }), 'Thank you, we have sent you a message on WhatsApp.')
+    await userEvent.click(screen.getByRole('button', { name: /^Publish on / }))
     await waitFor(() => expect(unreplied()).toBe(before - 1))
     const done = PUBLIC_MENTIONS.find((m) => m.repliedAt)!
     expect(done.replied).toBe(true)
     expect(done.replyHours).toBeGreaterThanOrEqual(1)
-    await waitFor(() => expect(screen.getAllByRole('button', { name: /^Mark replied/ })).toHaveLength(before - 1))
   })
 
   it('filters by reply status', async () => {
@@ -320,7 +323,7 @@ describe('Public mentions (v40 F30)', () => {
     renderWithProviders(<PublicMentions />, { role: 'cxmgr', lang: 'ar' })
     expect(await screen.findByText('الإشارات العامة', {}, T)).toBeInTheDocument()
     await screen.findByRole('table', {}, T)
-    expect(screen.getAllByText('التسويق · مسؤول القناة').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('فريق CX').length).toBeGreaterThan(0)
   })
 })
 
@@ -340,6 +343,8 @@ async function resetSample() {
   localStorage.removeItem('psicx.sample.folded')
 }
 
+/** The CX team's part of the sample: the fixes (nine since 25 Nov), the briefs and the readings. */
+const CX = mock.MOCK_WEEKLY_SAMPLE.filter((i) => i.reader === 'cx').length
 const YES = 'Yes, I would do the same'
 const NO = 'No, that is wrong'
 const SKIP = 'Not sure, skip for now'
@@ -369,7 +374,7 @@ describe('Weekly sample as a card flow (v42.2 F34): one piece of the AI\'s work 
     expect(screen.getByText('What this is, in one breath')).toBeInTheDocument()
     expect(screen.getByText(/The AI team is a new employee\. Every week you check a few pieces of its work/)).toBeInTheDocument()
     expect(screen.getByText('Your part of the sample: what the CX team can judge')).toBeInTheDocument()
-    expect(screen.getByTestId('sample-counter')).toHaveTextContent('0 / 26 checked this week · due Thursday')
+    expect(screen.getByTestId('sample-counter')).toHaveTextContent(`0 / ${CX} checked this week · due Thursday`)
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
 
     expect(heading(card)).toHaveTextContent('Proposed fix')
@@ -378,8 +383,8 @@ describe('Weekly sample as a card flow (v42.2 F34): one piece of the AI\'s work 
     expect(within(card).getByText('What it decided')).toBeInTheDocument()
     expect(within(card).getByText('The pattern:')).toBeInTheDocument()
     expect(within(card).getAllByText(/“Customer contacted us again about the same issue”/).length).toBe(3) // up to three quoted signals
-    expect(within(card).getByText('+11 more signals')).toBeInTheDocument()
-    expect(within(card).getByText('Address repeat contact in PSI Assets team')).toBeInTheDocument()
+    expect(within(card).getByText('+10 more signals')).toBeInTheDocument()
+    expect(within(card).getByText('Customers have to contact us again for the same issue (PSI-AI team)')).toBeInTheDocument()
     expect(within(card).getByText(/In similar closed cases this kind of fix was followed by recovery in about 8 of 10/)).toBeInTheDocument()
     expect(within(card).getByRole('heading', { level: 4, name: 'Is this a sensible fix for this pattern, and is it going to the right person?' })).toBeInTheDocument()
     for (const name of [YES, NO, SKIP, 'Open the fix']) expect(within(card).getByRole('button', { name })).toBeInTheDocument()
@@ -394,9 +399,9 @@ describe('Weekly sample as a card flow (v42.2 F34): one piece of the AI\'s work 
     await answer(YES)
     const next = await cardOf()
     expect(next).toHaveTextContent('CA-202')
-    expect(screen.getByTestId('sample-counter')).toHaveTextContent('1 / 26 checked this week')
+    expect(screen.getByTestId('sample-counter')).toHaveTextContent(`1 / ${CX} checked this week`)
     expect(heading(next)).toHaveFocus()
-    expect(screen.getByTestId('sample-live')).toHaveTextContent('1 of 26 checked.')
+    expect(screen.getByTestId('sample-live')).toHaveTextContent(`1 of ${CX} checked.`)
     await waitFor(() => expect(mock.MOCK_WEEKLY_SAMPLE.find((i) => i.ref === 'CA-201' && i.check === 'fix')?.verdict).toBe(true))
   })
 
@@ -404,7 +409,7 @@ describe('Weekly sample as a card flow (v42.2 F34): one piece of the AI\'s work 
     renderWithProviders(<WeeklySample />, { role: 'cxteam' })
     await cardOf()
     await answer(NO)
-    expect(screen.getByTestId('sample-counter')).toHaveTextContent('1 / 26 checked this week · 1 marked wrong · due Thursday')
+    expect(screen.getByTestId('sample-counter')).toHaveTextContent(`1 / ${CX} checked this week · 1 marked wrong · due Thursday`)
     await waitFor(() => expect(mock.MOCK_SUPERVISOR_TESTS.some((t) => t.agent === 5 && t.fromSampleId === 'ws-1')).toBe(true))
     expect(AGENT_JDS.find((j) => j.id === 5)!.approvalPct).toBeLessThan(AGENT_JDS.find((j) => j.id === 5)!.baseApprovalPct as number)
     await userEvent.click(screen.getAllByRole('button', { name: 'See all as a list' })[0])
@@ -420,35 +425,35 @@ describe('Weekly sample as a card flow (v42.2 F34): one piece of the AI\'s work 
     await answer(SKIP)
     const next = await cardOf()
     expect(next).toHaveTextContent('CA-202')
-    expect(screen.getByTestId('sample-counter')).toHaveTextContent('0 / 26 checked')
-    expect(screen.getByTestId('sample-live')).toHaveTextContent('Skipped for now. 0 of 26 checked.')
+    expect(screen.getByTestId('sample-counter')).toHaveTextContent(`0 / ${CX} checked`)
+    expect(screen.getByTestId('sample-live')).toHaveTextContent(`Skipped for now. 0 of ${CX} checked.`)
     expect(heading(next)).toHaveFocus()
     expect(mock.MOCK_WEEKLY_SAMPLE.find((i) => i.id === 'ws-1')?.verdict).toBeNull()
-    for (let i = 0; i < 25; i++) await answer(YES)
+    for (let i = 0; i < CX - 1; i++) await answer(YES)
     const back = await cardOf()
     expect(back).toHaveTextContent('CA-201') // the skipped one, last
     expect(screen.getByText('These are the ones you skipped.')).toBeInTheDocument()
-    expect(screen.getByTestId('sample-counter')).toHaveTextContent('25 / 26 checked')
+    expect(screen.getByTestId('sample-counter')).toHaveTextContent(`${CX - 1} / ${CX} checked`)
   })
 
   it('skipping the only card left keeps it (there is nothing else to show) and does not lose it', async () => {
     renderWithProviders(<WeeklySample />, { role: 'cxmgr' })
     await cardOf()
-    for (let i = 0; i < 25; i++) await answer(YES)
+    for (let i = 0; i < CX - 1; i++) await answer(YES)
     await answer(SKIP)
     expect(await cardOf()).toHaveTextContent('Journey reading') // the last one, kept
-    expect(screen.getByTestId('sample-counter')).toHaveTextContent('25 / 26 checked')
+    expect(screen.getByTestId('sample-counter')).toHaveTextContent(`${CX - 1} / ${CX} checked`)
   })
 
   it('ends on an "All done" card that says how many wrongs became tests, and "Nothing wrong found" when there are none', async () => {
     const first = renderWithProviders(<WeeklySample />, { role: 'cxmgr' })
     await cardOf()
     await answer(NO)
-    for (let i = 0; i < 25; i++) await answer(YES)
+    for (let i = 0; i < CX - 1; i++) await answer(YES)
     const done = await screen.findByTestId('sample-done', {}, T)
     expect(within(done).getByRole('heading', { name: 'All done for this week.' })).toHaveFocus()
     expect(within(done).getByText('1 wrong answers became tests for the supervisor.')).toBeInTheDocument()
-    expect(screen.getByTestId('sample-counter')).toHaveTextContent('26 / 26 checked this week · 1 marked wrong')
+    expect(screen.getByTestId('sample-counter')).toHaveTextContent(`${CX} / ${CX} checked this week · 1 marked wrong`)
     expect(screen.getByTestId('sample-live')).toHaveTextContent('All done for this week.')
     expect(screen.queryByTestId('sample-card')).not.toBeInTheDocument()
     first.unmount()
@@ -456,16 +461,16 @@ describe('Weekly sample as a card flow (v42.2 F34): one piece of the AI\'s work 
     await resetSample()
     renderWithProviders(<WeeklySample />, { role: 'cxmgr' })
     await cardOf()
-    for (let i = 0; i < 26; i++) await answer(YES)
+    for (let i = 0; i < CX; i++) await answer(YES)
     expect(await screen.findByText('Nothing wrong found.', {}, T)).toBeInTheDocument()
   })
 
-  it('"See all as a list" opens the table you know (the reader\'s 26 rows, four tiles, the pass-rate card) and "Back to one at a time" returns to the cards', async () => {
+  it('"See all as a list" opens the table you know (the reader\'s rows, four tiles, the pass-rate card) and "Back to one at a time" returns to the cards', async () => {
     await openPage('cxmgr', { list: true })
     expect(screen.getByText('Weekly sample')).toBeInTheDocument()
     for (const tile of ['Read', 'Wrong (each becomes a test)', 'Accuracy this week', 'Due (every Thursday)']) expect(screen.getByText(tile)).toBeInTheDocument()
-    expect(screen.getByText('0 / 26')).toBeInTheDocument()
-    expect(screen.getAllByRole('button', { name: '✓ Right' })).toHaveLength(26)
+    expect(screen.getByText(`0 / ${CX}`)).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: '✓ Right' })).toHaveLength(CX)
     expect(screen.getByText('Your part of the sample: what the CX team can judge')).toBeInTheDocument() // the note sits above the table too
     expect(screen.getByText('[Proposed]', { selector: 'span' })).toBeInTheDocument() // the pass-rate formula, not the page
     expect(screen.queryByTestId('sample-card')).not.toBeInTheDocument()
@@ -481,7 +486,7 @@ describe('Weekly sample as a card flow (v42.2 F34): one piece of the AI\'s work 
     await openPage('cxteam', { list: true })
     await userEvent.click(screen.getAllByRole('button', { name: '✗ Wrong' })[0])
     expect(await screen.findByText('Wrong → new test', {}, T)).toBeInTheDocument()
-    expect(await screen.findByText('1 / 26', {}, T)).toBeInTheDocument()
+    expect(await screen.findByText(`1 / ${CX}`, {}, T)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Change' }))
     await waitFor(() => expect(screen.getByText('Right', { selector: '[data-slot="status-badge"]' })).toBeInTheDocument())
     await waitFor(() => expect(mock.MOCK_SUPERVISOR_TESTS).toHaveLength(0))
@@ -595,11 +600,13 @@ describe('Weekly sample as the Internal Audit and Marketing Lead (v42.1 F32): au
     expect(screen.getAllByRole('button', { name: '✓ Right' })).toHaveLength(35)
     const table = screen.getAllByRole('table').at(-1)!
     expect(within(table).queryAllByRole('button', { name: /^Open / })).toHaveLength(0)
-    expect(within(table).getAllByText('Schema, recompute, access, evidence, bilingual, risk gate: 6 of 6 passed')).toHaveLength(24) // 18 classifications + 6 counts
-    expect(within(table).getAllByText(/^Supervisor: schema and recompute only; whether the receiver matches the matrix/)).toHaveLength(4)
+    // 18 classifications + the counts that fill the original fifty (one since the fixes grew to nine); a routing row per fix
+    const counts = mock.MOCK_WEEKLY_SAMPLE.filter((i) => i.check === 'count').length
+    expect(within(table).getAllByText('Schema, recompute, access, evidence, bilingual, risk gate: 6 of 6 passed')).toHaveLength(18 + counts)
+    expect(within(table).getAllByText(/^Supervisor: schema and recompute only; whether the receiver matches the matrix/)).toHaveLength(mock.MOCK_CORRECTIVE_ACTIONS.length)
     expect(within(table).getAllByText('Access check passed by code; you confirm by eye')).toHaveLength(3)
     expect(within(table).getAllByText(/^Supervisor: counts recomputed/)).toHaveLength(4)
-    expect(within(table).getByText('Address repeat contact in PSI Assets team → Legal · kind check: no legal, privacy or safety signal in this pattern')).toBeInTheDocument()
+    expect(within(table).getByText('Customers have to contact us again for the same issue (PSI-AI team) → Legal · kind check: no legal, privacy or safety signal in this pattern')).toBeInTheDocument()
     const id = within(table).getAllByText('CA-201')[0]
     expect(id.closest('[data-slot="trace-id"]')).not.toBeNull() // the id is a plain tag...
     expect(id.closest('button')).toBeNull() // ...not a link
@@ -617,7 +624,7 @@ describe('Weekly sample for a role that only reads (v42.1 F32)', () => {
 
   it('the Executive reads the content rows as a list: the CX note, a view-only note, no verdict buttons and no card flow', async () => {
     renderWithProviders(<WeeklySample />, { role: 'exec' })
-    expect(await screen.findByText('0 / 26', {}, T)).toBeInTheDocument()
+    expect(await screen.findByText(`0 / ${CX}`, {}, T)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '✓ Right' })).not.toBeInTheDocument()
     expect(screen.getByText(/You can read the sample/)).toBeInTheDocument()
     expect(screen.getByText('Your part of the sample: what the CX team can judge')).toBeInTheDocument()
@@ -626,7 +633,7 @@ describe('Weekly sample for a role that only reads (v42.1 F32)', () => {
     expect(screen.queryByRole('button', { name: 'Back to one at a time' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Open / })).not.toBeInTheDocument()
     const table = screen.getAllByRole('table').at(-1)!
-    expect(within(table).getAllByText('Not read yet')).toHaveLength(26)
+    expect(within(table).getAllByText('Not read yet')).toHaveLength(CX)
   })
 })
 
@@ -642,7 +649,7 @@ describe('Weekly sample list: the evidence for each verdict (v41.1 F29), now ove
     expect(well).toHaveTextContent('How to judge')
     expect(well).toHaveTextContent(/you are judging the agent/)
     expect(well.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(within(table).getAllByText('Schema, recompute, access, evidence, bilingual, risk gate: 6 of 6 passed')).toHaveLength(26)
+    expect(within(table).getAllByText('Schema, recompute, access, evidence, bilingual, risk gate: 6 of 6 passed')).toHaveLength(CX)
   })
 
   it('a row reads what the agent saw and what it produced', async () => {
@@ -660,7 +667,7 @@ describe('Weekly sample list: the evidence for each verdict (v41.1 F29), now ove
     await openPage('cxteam', { list: true })
     const fix = firstRow('fix')
     expect(screen.getByRole('button', { name: `Open ${fix.ref}` })).toBeInTheDocument()
-    expect(screen.getAllByRole('button', { name: /^Open / })).toHaveLength(26)
+    expect(screen.getAllByRole('button', { name: /^Open / })).toHaveLength(CX)
     expect(screen.queryByText(/The record behind a row opens for the CX manager/)).not.toBeInTheDocument()
     const table = screen.getAllByRole('table').at(-1)!
     expect((await within(table).findAllByText(new RegExp(`· ${mock.MOCK_PERSONS[0].name}$`), {}, T)).length).toBeGreaterThan(0)
@@ -680,7 +687,7 @@ describe('Weekly sample list: the evidence for each verdict (v41.1 F29), now ove
     for (const h of ['الوكيل والنوع', 'ماذا رأى', 'ماذا أنتج', 'السوبرفايزر']) expect(within(table).getByRole('columnheader', { name: h })).toBeInTheDocument()
     expect(document.querySelector('[data-slot="how-to-judge"]')).toHaveTextContent('كيف تحكم')
     expect(within(table).getAllByText(firstRow('fix').saw.ar)[0]).toBeInTheDocument()
-    expect((await screen.findAllByRole('button', { name: '✓ صح' }, T)).length).toBe(26)
+    expect((await screen.findAllByRole('button', { name: '✓ صح' }, T)).length).toBe(CX)
   })
 })
 

@@ -170,7 +170,7 @@ describe('audit trail on decisions and status changes (v40 F21)', () => {
     const { result } = renderHookWithProviders(() => useSendToInvestigation(), { role: 'cxmgr' })
     const target = mock.MOCK_CORRECTIVE_ACTIONS[1]
     const before = target.auditLog.length
-    const inv = await act(() => result.current.mutateAsync({ actionId: target.id, patternId: target.patternId }))
+    const inv = (await act(() => result.current.mutateAsync({ actionId: target.id, patternId: target.patternId })))!
     expect(inv.id).toMatch(/^inv-/)
     expect(target.auditLog.at(-1)?.what.en).toMatch(/^Sent to investigation INV-\d+/)
     expect(target.auditLog).toHaveLength(before + 1)

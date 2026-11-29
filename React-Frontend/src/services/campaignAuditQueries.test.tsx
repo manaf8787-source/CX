@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, waitFor } from '@testing-library/react'
 import { renderHookWithProviders } from '@/test/render'
 import * as mock from '@/services/mockData'
-import { CHECK_IDS } from '@/data/campaignAudit'
 import type { RoleId } from '@/types'
 import { useBriefInputs, useInbox } from './queriesV40'
 import { CampaignAuditError } from './mockCampaignAudit'
@@ -33,9 +32,6 @@ function audit(role: RoleId) {
 }
 
 
-const passAll = async (h: ReturnType<typeof audit>, id: string) => {
-  for (const check of CHECK_IDS) await act(() => h.result.current.check.mutateAsync({ id, check, value: true }))
-}
 
 describe('campaign audit hooks (v42.1 F33)', () => {
   it('lists every campaign: one per persona and the AI interview campaigns', async () => {

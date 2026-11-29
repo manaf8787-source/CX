@@ -66,13 +66,14 @@ describe('signal detail dialog content (v40 F11, F12)', () => {
     expect(group).toHaveTextContent(complaint.occurredAt.slice(0, 10))
   })
 
-  it('names the agent only for a role that may see names', async () => {
+  // 22 Nov (owner): every signed-in person sees agent names; only the external mystery shopper sign-in does not
+  it('names the agent for a signed-in role, never for the mystery shopper', async () => {
     const entry = mock.MOCK_AGENT_DIRECTORY.find((d) => d.agentRef === complaint.agentRef)!
     const { unmount } = renderWithProviders(<TraceHost />, { route: `/home?sg=${sg}`, role: 'cxmgr' })
     const group = await screen.findByRole('group', { name: 'Signal details' })
     await waitFor(() => expect(group).toHaveTextContent(entry.displayName))
     unmount()
-    renderWithProviders(<TraceHost />, { route: `/home?sg=${sg}`, role: 'marketing' })
+    renderWithProviders(<TraceHost />, { route: `/home?sg=${sg}`, role: 'shopper' })
     const other = await screen.findByRole('group', { name: 'Signal details' })
     await new Promise((r) => setTimeout(r, 300))
     expect(other).not.toHaveTextContent(entry.displayName)

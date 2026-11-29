@@ -3,7 +3,19 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { preferReducedMotion, renderWithProviders } from '@/test/render'
 import * as mock from '@/services/mockData'
+import { writeSession } from '@/auth/session'
+import { assignCall, unassignCall } from '@/data/callAssignments'
 import CloseTheLoop from './CloseTheLoop'
+
+/** Since 22 Nov the CX manager gives each case to a CX team member, and only that person calls (Call, No answer). */
+function asTeamMemberWith(itemId: string) {
+  writeSession({ userId: 'u-cxteam', email: 'cx.team@psi.sample', displayName: null, signedInAt: '2026-11-29T09:00:00Z' })
+  assignCall(itemId, 'u-cxteam', 'u-cxmgr')
+}
+const releaseCall = (itemId: string) => {
+  unassignCall(itemId)
+  writeSession(null)
+}
 
 // Pages load their sample after a short delay and a full run is busy: give a test room.
 vi.setConfig({ testTimeout: 20_000 })
@@ -49,11 +61,30 @@ describe('Close the loop: calling rules (v40 F27)', () => {
     // The limit is the row's own: 2 no-answers for an AI campaign row, 3 attempts for the CX team's list.
     const of = withAttempt.channel === 'ai_campaign' ? 2 : 3
     expect(within(table).getAllByText(new RegExp(`attempt ${withAttempt.attempts + 1} of ${of} · next`)).length).toBeGreaterThan(0)
-    expect(within(table).getAllByText('Needs a human').length).toBeGreaterThan(0)
-    // A row that needs a human has no "No answer" button left: it is a human's call now.
-    const needsHuman = within(table).getAllByText('Needs a human')[0].closest('tr')!
-    expect(within(needsHuman).queryByRole('button', { name: 'No answer' })).not.toBeInTheDocument()
-    expect(within(needsHuman).getByRole('button', { name: 'Call' })).toBeInTheDocument()
+    // the row that needs a human says so (it may sit on a later page of the table: open it by its id)
+    const needs = mock.MOCK_DETRACTOR_CALL_ITEMS.find((i) => i.status === 'needs_human')!
+    const { unmount } = renderWithProviders(<CloseTheLoop only={needs.id} />, { role: 'cxmgr', route: '/close-the-loop' })
+    expect(await screen.findAllByText('Needs a human', {}, { timeout: 8000 })).not.toHaveLength(0)
+    unmount()
+  })
+
+  it('a row that needs a human gives its assignee "Call" only: no "No answer" left', async () => {
+    const needs = mock.MOCK_DETRACTOR_CALL_ITEMS.find((i) => i.status === 'needs_human')!
+    asTeamMemberWith(needs.id)
+    try {
+      renderWithProviders(<CloseTheLoop only={needs.id} />, { role: 'cxteam', route: '/close-the-loop' })
+      expect(await screen.findByRole('button', { name: 'Call' }, { timeout: 8000 })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'No answer' })).not.toBeInTheDocument()
+    } finally {
+      releaseCall(needs.id)
+    }
+  })
+
+  it('the CX manager gives the case out and does not call it (no Call button)', async () => {
+    const needs = mock.MOCK_DETRACTOR_CALL_ITEMS.find((i) => i.status === 'needs_human')!
+    renderWithProviders(<CloseTheLoop only={needs.id} />, { role: 'cxmgr', route: '/close-the-loop' })
+    await screen.findAllByText('Needs a human', {}, { timeout: 8000 })
+    expect(screen.queryByRole('button', { name: 'Call' })).not.toBeInTheDocument()
   })
 
   it('never lists a DNCR person', async () => {
@@ -68,29 +99,40 @@ describe('Close the loop: calling rules (v40 F27)', () => {
   it('"No answer" adds an attempt, sets the next attempt to the following working day and shows it', async () => {
     const target = openRows().find((i) => i.status === 'to_do')!
     expect(target.attempts).toBe(0)
-    renderWithProviders(<CloseTheLoop />, { role: 'cxmgr', route: `/close-the-loop?item=${target.id}` })
-    await ready()
-    const focus = screen.getByRole('region', { name: 'From your inbox' })
-    expect(within(focus).getByText(nameOf(target.personId))).toBeInTheDocument()
-    await userEvent.click(within(focus).getByRole('button', { name: 'No answer' }))
-    await waitFor(() => expect(mock.MOCK_DETRACTOR_CALL_ITEMS.find((i) => i.id === target.id)!.attempts).toBe(1))
-    const after = mock.MOCK_DETRACTOR_CALL_ITEMS.find((i) => i.id === target.id)!
-    expect(after.status).toBe('no_answer')
-    expect(after.nextAttemptOn).toMatch(/^\d{4}-\d{2}-\d{2}$/)
-    // The next attempt is a working day (Monday to Friday), never a weekend.
-    const day = new Date(`${after.nextAttemptOn}T00:00:00`).getDay()
-    expect([1, 2, 3, 4, 5]).toContain(day)
-    expect(await within(focus).findByText(new RegExp(`attempt 2 of ${target.channel === 'ai_campaign' ? 2 : 3} · next`))).toBeInTheDocument()
+    asTeamMemberWith(target.id)
+    try {
+      renderWithProviders(<CloseTheLoop />, { role: 'cxteam', route: `/close-the-loop?item=${target.id}` })
+      await ready()
+      const focus = screen.getByRole('region', { name: 'From your inbox' })
+      expect(within(focus).getByText(nameOf(target.personId))).toBeInTheDocument()
+      await userEvent.click(await within(focus).findByRole('button', { name: 'No answer' }))
+      await waitFor(() => expect(mock.MOCK_DETRACTOR_CALL_ITEMS.find((i) => i.id === target.id)!.attempts).toBe(1))
+      const after = mock.MOCK_DETRACTOR_CALL_ITEMS.find((i) => i.id === target.id)!
+      expect(after.status).toBe('no_answer')
+      expect(after.nextAttemptOn).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+      // The next attempt is a working day (Monday to Friday), never a weekend.
+      const day = new Date(`${after.nextAttemptOn}T00:00:00`).getDay()
+      expect([1, 2, 3, 4, 5]).toContain(day)
+      expect(await within(focus).findByText(new RegExp(`attempt 2 of ${target.channel === 'ai_campaign' ? 2 : 3} · next`))).toBeInTheDocument()
+    } finally {
+      releaseCall(target.id)
+    }
   })
 
-  it('opens a row from the inbox with its actions; the reason is not coded until the call', async () => {
+  it('opens a row from the inbox with its actions for the assignee; the reason is not coded until the call', async () => {
     const target = openRows().find((i) => i.status === 'needs_human')!
-    renderWithProviders(<CloseTheLoop />, { role: 'cxmgr', route: `/close-the-loop?item=${target.id}` })
-    await ready()
-    const focus = screen.getByRole('region', { name: 'From your inbox' })
-    expect(within(focus).getByRole('button', { name: 'Call' })).toBeInTheDocument()
-    await userEvent.click(within(focus).getByRole('button', { name: 'Close this row' }))
-    await waitFor(() => expect(screen.queryByRole('region', { name: 'From your inbox' })).not.toBeInTheDocument())
+    asTeamMemberWith(target.id)
+    try {
+      renderWithProviders(<CloseTheLoop />, { role: 'cxteam', route: `/close-the-loop?item=${target.id}` })
+      await ready()
+      const focus = screen.getByRole('region', { name: 'From your inbox' })
+      expect(within(focus).getByText('Reason not coded yet')).toBeInTheDocument()
+      expect(await within(focus).findByRole('button', { name: 'Call' })).toBeInTheDocument()
+      await userEvent.click(within(focus).getByRole('button', { name: 'Close this row' }))
+      await waitFor(() => expect(screen.queryByRole('region', { name: 'From your inbox' })).not.toBeInTheDocument())
+    } finally {
+      releaseCall(target.id)
+    }
   })
 
   it('shows the next-step box on step 5 (Check)', async () => {

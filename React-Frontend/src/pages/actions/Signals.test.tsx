@@ -45,7 +45,7 @@ describe('Signals page (v40 F11, F12, F16, F19, F32)', () => {
   it('shows the fix a pattern already has with its CA id, as a link to that fix', async () => {
     renderWithProviders(<Signals />, { route: '/actions/signals' })
     await waitFor(() => expect(patternCards().length).toBe(4))
-    const link = await screen.findAllByRole('link', { name: /Address slow response in Dubai team/ })
+    const link = await screen.findAllByRole('link', { name: /Customers are waiting too long for a reply \(Dubai team\)/ })
     expect(link[0]).toHaveAttribute('href', expect.stringMatching(/^\/actions\/corrective\?fix=CA-2\d\d$/))
   })
 
@@ -75,11 +75,12 @@ describe('Signals page (v40 F11, F12, F16, F19, F32)', () => {
     expect(section.querySelector('a[href*="/customers"]')).toBeNull()
   })
 
-  it('ends with the Rules pointer and the What if card (a Rules section)', async () => {
+  // the What-if card is no longer on this page; the Rules pointer is the section
+  it('ends with the Rules pointer (a Rules section)', async () => {
     renderWithProviders(<Signals />, { route: '/actions/signals' })
     expect(await screen.findByText('One place for every threshold.', {}, { timeout: 5000 })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Open' })).toHaveAttribute('href', '/settings/rules')
-    expect(await screen.findByText('What if')).toBeInTheDocument()
+    expect(screen.queryByText('What if')).not.toBeInTheDocument()
     expect(document.getElementById('rules')).not.toBeNull()
     expect(document.getElementById('patterns')).not.toBeNull()
   })
@@ -87,6 +88,6 @@ describe('Signals page (v40 F11, F12, F16, F19, F32)', () => {
   it('reads in Arabic', async () => {
     renderWithProviders(<Signals />, { route: '/actions/signals', lang: 'ar' })
     expect(await screen.findByText('مكان واحد لكل عتبة.', {}, { timeout: 5000 })).toBeInTheDocument()
-    expect(screen.getByText('ماذا لو')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'افتح' })).toHaveAttribute('href', '/settings/rules')
   })
 })

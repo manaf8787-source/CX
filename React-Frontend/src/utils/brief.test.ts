@@ -18,8 +18,8 @@ const INPUTS: BriefInputs = {
 }
 
 const INDICATORS: IndicatorSet[] = [
-  { productId: 're', nps: 32, csat: 78, ces: 71, answers: 120, deltaVsLastMonth: 3 },
-  { productId: 'af', nps: -5, csat: 70, ces: 66, answers: 80, deltaVsLastMonth: -2 },
+  { productId: 're', nps: 32, csat: 78, ces: 71, answers: 120, deltaVsLastMonth: 3, byMilestone: {} },
+  { productId: 'af', nps: -5, csat: 70, ces: 66, answers: 80, deltaVsLastMonth: -2, byMilestone: {} },
 ]
 
 const brief = (role: RoleId, product?: 're' | 'af', inputs = INPUTS) => buildBrief({ role, product, inputs, indicators: INDICATORS, products: PRODUCTS })

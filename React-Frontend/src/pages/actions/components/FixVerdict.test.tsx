@@ -8,23 +8,32 @@ import type { RoleId } from '@/types'
 import Corrective from '../Corrective'
 
 /**
- * v40.1: closing the 60-day check from the fix card (docs/V401_VERDICT.md). The seeded sample: CA-201 is partial, CA-203 in progress,
- * CA-204 in its 60-day check. The tests that write to the shared sample store run last, in the order they need.
+ * v40.1: closing the 60-day check from the fix card (docs/V401_VERDICT.md). The seeded sample: CA-201 is partial, CA-203 in progress.
+ * Since 25 Nov no sample fix sits in its 60-day check, so this file adds one: CA-290, a copy of the Dubai training-gap fix (CA-202) at
+ * its check. A fix opens in the pop-up from its summary card (26 Nov). The tests that write to the shared sample store run last.
  */
 
+const AT_CHECK = 'ca-90'
 beforeAll(() => {
+  const base = mock.MOCK_CORRECTIVE_ACTIONS.find((f) => f.id === 'ca-2')!
+  mock.MOCK_CORRECTIVE_ACTIONS.push({ ...base, id: AT_CHECK, status: 'verification', verificationResult: undefined, verificationDueAt: new Date(Date.now() - 86_400_000).toISOString(), auditLog: [] })
   preferReducedMotion()
   Element.prototype.hasPointerCapture ??= () => false
   Element.prototype.releasePointerCapture ??= () => {}
   Element.prototype.scrollIntoView ??= () => {}
 })
 
-const card = async (ca: string) =>
-  waitFor(() => {
-    const found = document.querySelector<HTMLElement>(`li[data-fix="${ca}"]`)
+/** Opens one fix from its summary card and returns the whole fix in the pop-up. */
+async function card(ca: string) {
+  await userEvent.click(await screen.findByRole('button', { name: new RegExp(`^${ca}`) }, { timeout: 8000 }))
+  return waitFor(() => {
+    const found = document.querySelector<HTMLElement>(`[role="dialog"] li[data-fix="${ca}"]`)
     expect(found).not.toBeNull()
     return found!
   })
+}
+/** The number after the highest fix number (the next id the register gives). */
+const nextNo = () => Math.max(...mock.MOCK_CORRECTIVE_ACTIONS.map((f) => Number(/(\d+)$/.exec(f.id)?.[1] ?? 0))) + 1
 
 const fixById = (id: string) => mock.MOCK_CORRECTIVE_ACTIONS.find((f) => f.id === id)!
 
@@ -41,7 +50,7 @@ const BAR_BUTTONS = /^(Ask for a second step|Investigate first \(5 interviews\)|
 describe('the verdict buttons on a fix in its 60-day check', () => {
   it('the CX manager sees three buttons, the prototype labels, and the automatic readout stays as the evidence', async () => {
     renderWithProviders(<Corrective />, { route: '/actions/corrective' })
-    const li = await card('CA-204')
+    const li = await card('CA-290')
     const group = within(li).getByRole('group', { name: 'Record the verdict' })
     expect(within(group).getAllByRole('button').map((b) => b.textContent)).toEqual(['Signals dropped: effective', 'Dropped under half: partial', 'No drop: back to root cause'])
     expect(group).toHaveTextContent('You decide; the automatic readout is only the evidence.')
@@ -52,14 +61,14 @@ describe('the verdict buttons on a fix in its 60-day check', () => {
 
   it('the CX team sees them too', async () => {
     renderWithProviders(<Corrective />, { route: '/actions/corrective', role: 'cxteam' })
-    const li = await card('CA-204')
+    const li = await card('CA-290')
     expect(within(li).getAllByRole('button', { name: VERDICT_BUTTONS })).toHaveLength(3)
   })
 
   for (const role of ['envmgmt', 'hrspec', 'teamlead', 'ld'] as RoleId[]) {
     it(`${role} reads the check and sees no verdict button`, async () => {
       renderWithProviders(<Corrective />, { route: '/actions/corrective', role })
-      const li = await card('CA-204')
+      const li = await card('CA-290')
       expect(within(li).queryByRole('button', { name: VERDICT_BUTTONS })).not.toBeInTheDocument()
       expect(within(li).queryByTestId('fix-verdict')).not.toBeInTheDocument()
       expect(li).toHaveTextContent('Agent 6 counts the same signals again')
@@ -68,7 +77,7 @@ describe('the verdict buttons on a fix in its 60-day check', () => {
 
   it('the labels are in Arabic, and the fix reads "فحص 60 يوماً"', async () => {
     renderWithProviders(<Corrective />, { route: '/actions/corrective', lang: 'ar' })
-    const li = await card('CA-204')
+    const li = await card('CA-290')
     const group = within(li).getByRole('group', { name: 'سجّل الحكم' })
     expect(within(group).getAllByRole('button').map((b) => b.textContent)).toEqual(['انخفضت الإشارات: فعّال', 'انخفضت أقل من النصف: جزئي', 'لم تنخفض: العودة للسبب الجذري'])
     expect(li).toHaveTextContent('فحص 60 يوماً')
@@ -116,8 +125,8 @@ describe('a partial or failed fix: the bar with decision 3', () => {
 describe('recording a verdict and deciding what follows (writes the sample)', () => {
   it('a partial verdict on CA-204 stores the verdict, writes the audit line, toasts, and the bar appears', async () => {
     renderWithProviders(<Corrective />, { route: '/actions/corrective' })
-    const li = await card('CA-204')
-    const fix = fixById('ca-4')
+    const li = await card('CA-290')
+    const fix = fixById(AT_CHECK)
     const before = fix.auditLog.length
     await userEvent.click(within(li).getByRole('button', { name: 'Dropped under half: partial' }))
     expect(await screen.findByText('Verdict recorded: partial. Decide the second step.')).toBeInTheDocument()
@@ -131,33 +140,39 @@ describe('recording a verdict and deciding what follows (writes the sample)', ()
 
   it('"Ask for a second step" creates the linked fix, selects it and links both ways; asking again is off', async () => {
     renderWithProviders(<Corrective />, { route: '/actions/corrective' })
-    const li = await card('CA-204')
-    const parent = fixById('ca-4')
-    const count = mock.MOCK_CORRECTIVE_ACTIONS.length
+    const li = await card('CA-290')
+    const parent = fixById(AT_CHECK)
+    const n = nextNo()
     await userEvent.click(within(li).getByRole('button', { name: 'Ask for a second step' }))
-    expect(await screen.findByText(`CA-${200 + count + 1} proposed on the same pattern; the owner has 5 working days.`)).toBeInTheDocument()
+    expect(await screen.findByText(`CA-${200 + n} proposed on the same pattern; the owner has 5 working days.`)).toBeInTheDocument()
 
     const child = mock.MOCK_CORRECTIVE_ACTIONS.at(-1)!
-    expect(child.id).toBe(`ca-${count + 1}`)
-    expect(child).toMatchObject({ status: 'proposed', patternId: parent.patternId, parentFixId: 'ca-4', kind: parent.kind, owner: parent.owner })
-    // the new fix is the selected one and reads where it came from
-    const childCard = await card(`CA-${200 + count + 1}`)
-    await waitFor(() => expect(childCard).toHaveAttribute('data-selected', 'true'))
-    expect(within(childCard).getByTestId('fix-parent')).toHaveTextContent('Second step after CA-204 (Partial: second step needed)')
+    expect(child.id).toBe(`ca-${n}`)
+    expect(child).toMatchObject({ status: 'proposed', patternId: parent.patternId, parentFixId: AT_CHECK, kind: parent.kind, owner: parent.owner })
+    // the new fix opens in the pop-up (?fix=) and reads where it came from
+    const childCard = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>(`[role="dialog"] li[data-fix="CA-${200 + n}"]`)
+      expect(el).not.toBeNull()
+      return el!
+    })
+    expect(screen.getByTestId('location')).toHaveTextContent('/actions/corrective')
+    expect(within(childCard).getByTestId('fix-parent')).toHaveTextContent('Second step after CA-290 (Partial: second step needed)')
     expect(childCard).toHaveTextContent('Proposed by CX manager, after a partial result')
-    expect(childCard).toHaveTextContent('Second step on CA-204: ')
+    expect(childCard).toHaveTextContent('Second step on CA-290: ')
     expect(childCard).toHaveTextContent('within 5 working days')
     expect(within(childCard).getByRole('button', { name: 'Decide' })).toBeInTheDocument()
-    // ... and the original shows the child as a trace id; the audit line is on both
-    expect(within(li).getByTestId('fix-children')).toHaveTextContent(`Second step: CA-${200 + count + 1}`)
-    expect(parent.auditLog.at(-1)?.what.en).toBe(`Second step requested: CA-${200 + count + 1}`)
+    expect(parent.auditLog.at(-1)?.what.en).toBe(`Second step requested: CA-${200 + n}`)
     expect(child.auditLog).toHaveLength(1)
-    // a second step is open: a second request would only duplicate it
-    const again = within(li).getByRole('button', { name: 'Ask for a second step' })
-    expect(again).toHaveAttribute('aria-disabled', 'true')
-    expect(li).toHaveTextContent('A second step is already open on this fix.')
+    // ... and the original shows the child as a trace id; a second request would only duplicate it
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    const again = await card('CA-290')
+    expect(within(again).getByTestId('fix-children')).toHaveTextContent(`Second step: CA-${200 + n}`)
+    const button = within(again).getByRole('button', { name: 'Ask for a second step' })
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+    expect(again).toHaveTextContent('A second step is already open on this fix.')
     const length = mock.MOCK_CORRECTIVE_ACTIONS.length
-    await userEvent.click(again)
+    await userEvent.click(button)
     expect(mock.MOCK_CORRECTIVE_ACTIONS).toHaveLength(length)
   })
 
@@ -166,6 +181,9 @@ describe('recording a verdict and deciding what follows (writes the sample)', ()
     const li = await card('CA-203')
     const fix = fixById('ca-3')
     await userEvent.click(within(li).getByRole('button', { name: 'Done, start the 60-day check' }))
+    const done = await screen.findByRole('dialog', { name: 'Mark the fix done' })
+    await userEvent.type(within(done).getByRole('textbox', { name: /What exactly did you do\?/ }), 'Moved two agents to the morning shift.')
+    await userEvent.click(within(done).getByRole('button', { name: 'Mark done' }))
     await waitFor(() => expect(fix.status).toBe('verification'))
     await userEvent.click(await within(li).findByRole('button', { name: 'No drop: back to root cause' }))
     await waitFor(() => expect(fix.status).toBe('failed'))

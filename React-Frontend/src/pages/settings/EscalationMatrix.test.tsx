@@ -48,20 +48,26 @@ describe('Escalation matrix page (v40 F22; the cells of 19 Nov, v42 F30)', () =>
     KINDS.forEach((k, i) => expect(within(tableRows()[i]).getAllByRole('cell')[0]).toHaveTextContent(k))
   })
 
-  it('has the new header text: cells set on 19 November, titles adjustable before 28 November, the clocks stay', async () => {
+  // 26 Nov (owner): the matrix and the case routing are one page, "Who handles what", with two tabs
+  it('is the first tab of "Who handles what": by kind of problem, beside the case routing by product', async () => {
     await open()
-    expect(screen.getByRole('heading', { name: 'Escalation matrix' })).toBeInTheDocument()
-    expect(
-      screen.getByText(/One table per product\. Cells set on 19 November by the CX manager; product owners may adjust a title with the Internal Audit and Marketing Lead before 28 November, the clocks stay\./),
-    ).toBeInTheDocument()
-    expect(screen.queryByText(/fill the cells with the Internal Audit and Marketing Lead by 28 November/)).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Who handles what' })).toBeInTheDocument()
+    expect(screen.getByText(/Who receives each kind of problem, who is informed, the backup, and how fast they must respond and resolve, per product/)).toBeInTheDocument()
+    expect(screen.getByText('By kind of problem (escalation matrix)')).toBeInTheDocument()
+    expect(screen.getByText('By product (case routing)')).toBeInTheDocument()
   })
 
-  it('puts the card "Three rules behind the cells" ABOVE the product tabs, with the three rules and the clock legend', async () => {
+  /** 26 Nov (owner): the three rules, the clock legend, the set note and the principles are one pop-up behind a button above the tabs. */
+  const openRules = async () => {
+    await userEvent.click(screen.getByRole('button', { name: 'Three rules behind the cells' }))
+    return screen.findByRole('dialog', { name: 'Three rules behind the cells' })
+  }
+
+  it('puts "Three rules behind the cells" ABOVE the table, a pop-up with the three rules and the clock legend', async () => {
     await open()
-    const title = screen.getByText('Three rules behind the cells')
-    const tabs = screen.getByRole('group', { name: 'Product' })
-    expect(title.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const title = screen.getByRole('button', { name: 'Three rules behind the cells' })
+    expect(title.compareDocumentPosition(screen.getByRole('table')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    await openRules()
     const rules = within(screen.getByTestId('matrix-rules')).getAllByRole('listitem')
     expect(rules).toHaveLength(3)
     expect(rules[0]).toHaveTextContent('Every customer is treated as a VIP; a delay is a failure.')
@@ -73,12 +79,12 @@ describe('Escalation matrix page (v40 F22; the cells of 19 Nov, v42 F30)', () =>
     const legend = screen.getByTestId('matrix-legend')
     expect(legend).toHaveTextContent('1 h = the same hour; 4 h = the same half day; 9 h = one working day; 18 h = two; 27 h = three; 45 h = one week; 90 h = two weeks.')
     expect(legend).toHaveTextContent('"–" on the employee row: a management note has no resolve clock; the 60-day check measures it.')
-    // the rules card is not in the table, and the tabs sit between the card and the table
-    expect(title.compareDocumentPosition(screen.getByRole('table')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('says "Set 19 Nov · titles adjustable until 28 Nov" and has no [Proposed] and no "Confirm default" anywhere', async () => {
     await open()
+    expect(screen.queryAllByText('[Proposed]')).toHaveLength(0)
+    await openRules()
     expect(screen.getByTestId('matrix-set-note')).toHaveTextContent('Set 19 Nov · titles adjustable until 28 Nov')
     expect(screen.queryAllByText('[Proposed]')).toHaveLength(0)
     expect(screen.queryByText(/proposals until/)).not.toBeInTheDocument()
@@ -106,6 +112,7 @@ describe('Escalation matrix page (v40 F22; the cells of 19 Nov, v42 F30)', () =>
     expect(vip).toHaveTextContent('Head of the environment at once')
     expect(vip).toHaveTextContent('CX manager')
     expect(within(vip).getByTestId('matrix-rule-tag')).toHaveTextContent('Rule')
+    await openRules()
     expect(screen.getByTestId('matrix-vip-row-note')).toHaveTextContent('The last row is a rule, not a receiver: the clocks are halved for a VIP, so it is fixed.')
   })
 
@@ -169,14 +176,15 @@ describe('Escalation matrix page (v40 F22; the cells of 19 Nov, v42 F30)', () =>
     await open('/settings/escalation-matrix', 'cxmgr', 'ar')
     expect(screen.getByRole('columnheader', { name: 'المستلم الأول' })).toBeInTheDocument()
     expect(screen.getByRole('columnheader', { name: 'الحل (ساعة)' })).toBeInTheDocument()
-    expect(screen.getByText('ثلاث قواعد خلف الخلايا')).toBeInTheDocument()
+    expect(within(tableRows()[11]).getAllByTestId('matrix-vip-factor').map((e) => e.textContent)).toEqual(['½', '½'])
+    expect(within(tableRows()[11]).getAllByRole('cell')[0]).toHaveTextContent('أي نوع، زبون VIP معني')
+    expect(screen.getByRole('textbox', { name: 'عملية · المستلم الأول' })).toHaveValue('قائد عمليات المبيعات')
+    await userEvent.click(screen.getByRole('button', { name: 'ثلاث قواعد خلف الخلايا' }))
+    await screen.findByRole('dialog', { name: 'ثلاث قواعد خلف الخلايا' })
     expect(within(screen.getByTestId('matrix-rules')).getAllByRole('listitem')).toHaveLength(3)
     expect(screen.getByTestId('matrix-legend')).toHaveTextContent('المهل بساعات العمل (الاثنين إلى الجمعة، 09:00 إلى 18:00)')
     expect(screen.getByTestId('matrix-set-note')).toHaveTextContent('حُدّدت في 19 نوفمبر · المسمّيات قابلة للتعديل حتى 28 نوفمبر')
     expect(screen.queryAllByText('[مقترح]')).toHaveLength(0)
-    expect(screen.getByRole('textbox', { name: 'عملية · المستلم الأول' })).toHaveValue('قائد عمليات المبيعات')
-    expect(within(tableRows()[11]).getAllByTestId('matrix-vip-factor').map((e) => e.textContent)).toEqual(['½', '½'])
-    expect(within(tableRows()[11]).getAllByRole('cell')[0]).toHaveTextContent('أي نوع، زبون VIP معني')
   })
 
   it('reads the day cells in Arabic for a role that only reads', async () => {
