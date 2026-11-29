@@ -74,3 +74,17 @@ public sealed record AiCallEvent(
     string Id, string CallId, DateTimeOffset EndedAt, EnvId EnvId, string Campaign, string Outcome, MappedResult Result,
     CallDirection Direction, CallHandler HandledBy, int TalkSeconds, CallSentiment? Sentiment, string? RecordingUrl,
     string? PersonId, bool SurveyCandidate, bool Complaint, string? SignalId);
+
+/// <summary>What a BrightCall campaign is (26 Nov). Marketing and CX interviews are the customer campaigns; HR and test are kept out of the customer numbers.</summary>
+public enum CampaignKind { Marketing, CxInterview, Hr, Test }
+
+/// <summary>The portal campaign a BrightCall campaign belongs to: the Marketing code (MKT-YYYY-NNN) or the Close the loop campaign id; null while not linked.</summary>
+public sealed record CampaignLink(CampaignKind Kind, string? LinkedTo);
+
+public enum TouchChannel { AiCall, Whatsapp, Sms, Email }
+
+/// <summary>
+/// One attempt to reach a customer: a line in the contact attempt index. No recording, no transcript, no message text. The contact is null when the number is
+/// not in the CRM (counted, not listed by person). Status is the BrightCall outcome for a call, and delivered, read, replied or failed for a message.
+/// </summary>
+public sealed record ContactTouch(string? CrmContactId, EnvId EnvId, DateTimeOffset At, string Campaign, TouchChannel Channel, string Status, int? DurationSec, string Key);

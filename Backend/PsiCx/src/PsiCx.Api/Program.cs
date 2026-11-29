@@ -41,7 +41,13 @@ builder.Services.AddSingleton<CallSurveyService>();
 builder.Services.AddSingleton<ISettingValidator, BrightcallMappingValidator>();
 builder.Services.AddSingleton<IBrightcallMappingSource, SettingsBrightcallMappingSource>();
 builder.Services.AddSingleton<IAiCallStore, InMemoryAiCallStore>();
+builder.Services.AddSingleton<ISettingValidator, CampaignLinksValidator>();
+builder.Services.AddSingleton<ICampaignLinkSource, SettingsCampaignLinkSource>();
+builder.Services.AddSingleton<IContactTouchStore, InMemoryContactTouchStore>();
+builder.Services.AddSingleton<IContactProfiles, NoContactProfiles>(); // the CRM and persona reader replaces this
 builder.Services.AddSingleton<AiCallService>();
+builder.Services.AddSingleton<CampaignLinkService>();
+builder.Services.AddSingleton<ContactRepeatService>();
 builder.Services.AddHostedService<CallSurveyDispatcher>();
 builder.Services.AddSingleton<FixService>();
 builder.Services.AddSingleton<IGiftStore, InMemoryGiftStore>();

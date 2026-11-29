@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { EnvId, RoleId } from '../types'
+import { setPersonGrants } from '../auth/grants'
 
 /**
  * The user directory (owner's request, 19 Nov): nobody picks a role on the sign-in screen any more. A super admin invites people by
@@ -33,6 +34,18 @@ export interface PortalUser {
    * The export buttons show on every page for everyone; only a person with this switch on can use them. Off by default.
    */
   canExport?: boolean
+  /**
+   * 29 Nov (owner): access to Mystery shopper, given per person by the CX manager (or the Super admin). On for the CX side by default;
+   * the CX manager can take it from a CX team member or give it to anyone else (the Internal Audit and Marketing Lead, for example).
+   * Unset means the default for the role.
+   */
+  msAccess?: boolean
+}
+
+/** Whether a person may open Mystery shopper: the CX manager always; others by their own switch, or the role's default. */
+export function hasMsAccess(u: Pick<PortalUser, 'roleId' | 'msAccess'>): boolean {
+  if (u.roleId === 'cxmgr' || u.roleId === 'shopper') return true
+  return u.msAccess ?? u.roleId === 'cxteam'
 }
 
 const STORAGE_KEY = 'psicx.users'
@@ -361,6 +374,11 @@ export function setUserExport(id: string, on: boolean) {
   write(users.map((u) => (u.id === id ? { ...u, canExport: on } : u)))
 }
 
+/** Gives or takes away Mystery shopper access (CX manager or Super admin; recorded in the audit log by the page). */
+export function setUserMsAccess(id: string, on: boolean) {
+  write(users.map((u) => (u.id === id ? { ...u, msAccess: on } : u)))
+}
+
 export function setUserStatus(id: string, status: 'active' | 'disabled') {
   write(users.map((u) => (u.id === id ? { ...u, status } : u)))
 }
@@ -397,3 +415,17 @@ export function inviteLink(user: PortalUser): string {
 export function useUsers(): PortalUser[] {
   return useSyncExternalStore(subscribe, listUsers, listUsers)
 }
+
+// 29 Nov (owner): per-person page grants (Mystery shopper) read by the access rules for the signed-in person
+const MS_PAGE = '/settings/mystery-shopper'
+setPersonGrants(() => {
+  try {
+    const raw = localStorage.getItem('psicx.session')
+    const id = raw ? (JSON.parse(raw) as { userId?: string }).userId : undefined
+    const me = id ? users.find((u) => u.id === id) : undefined
+    if (!me) return { allow: [], deny: [] }
+    return hasMsAccess(me) ? { allow: [MS_PAGE], deny: [] } : { allow: [], deny: [MS_PAGE] }
+  } catch {
+    return { allow: [], deny: [] }
+  }
+})

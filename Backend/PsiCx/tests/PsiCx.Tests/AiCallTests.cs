@@ -137,7 +137,7 @@ public class AiCallServiceTests
         var answers = new InMemorySurveyResponseStore();
         var surveys = new CallSurveyService(new InMemoryCallSurveyStore(), dir, new FakeSender(), new SettingsCallSurveyRuleSource(settings), new DefaultRules(), answers, new SurveyService(answers, clock), clock);
         var signals = new SignalService(new InMemorySignalStore(), new SettingsFixClockInputs(settings, new NoVipPatterns()), clock);
-        var svc = new AiCallService(new InMemoryAiCallStore(), new SettingsBrightcallMappingSource(settings), new SettingsCallSurveyRuleSource(settings), surveys, signals, dir, clock);
+        var svc = new AiCallService(new InMemoryAiCallStore(), new SettingsBrightcallMappingSource(settings), new SettingsCallSurveyRuleSource(settings), surveys, signals, dir, clock, new SettingsCampaignLinkSource(settings));
         return new Rig(svc, surveys, signals, clock, dir, settings);
     }
 

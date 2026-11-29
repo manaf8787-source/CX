@@ -83,6 +83,8 @@ export interface MsAssignment {
   scenarioId: string
   shopperId: string
   via: 'email' | 'wa' | 'sms'
+  /** 29 Nov (owner): how the task reaches the shopper (WhatsApp flow or link, SMS link, email link, portal access). */
+  delivery?: 'wa_flow' | 'wa_link' | 'sms_link' | 'email_link' | 'portal'
   sentAt: string
   dueAt: string
   status: MsAssignmentStatus

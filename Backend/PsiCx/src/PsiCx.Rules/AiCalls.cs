@@ -73,9 +73,10 @@ public sealed record AiCallSummary(
     int CanGetSurvey, int Blocked,
     /// <summary>Outcome codes that arrived and nobody has mapped yet (they count as "other answered result").</summary>
     IReadOnlyList<string> Unmapped,
-    DateOnly? From = null, DateTimeOffset? LastRefreshAt = null);
+    DateOnly? From = null, DateTimeOffset? LastRefreshAt = null, DateOnly? To = null);
 
-public sealed record AiCallFilter(DateOnly From, EnvScope Scope, string? Campaign);
+/// <summary>From and To are both included (Gulf time); <c>To</c> unset means up to today. <c>Only</c> limits to those campaigns (for example the customer campaigns).</summary>
+public sealed record AiCallFilter(DateOnly From, EnvScope Scope, string? Campaign, DateOnly? To = null, IReadOnlySet<string>? Only = null);
 
 /// <summary>The sums of the AI call center overview (the same ones the frontend's summarizeAiCalls makes). Blocked and test outcomes are not calls.</summary>
 public static class AiCallSums
@@ -91,7 +92,7 @@ public static class AiCallSums
         IEnumerable<AiCallDailyRow> rows, IEnumerable<AiCallDailyExtra> extras, IEnumerable<AiCampaignTotals> campaigns,
         IReadOnlyDictionary<string, MappedResult>? overrides, IReadOnlySet<CallResult> surveyResults, AiCallFilter f)
     {
-        bool KeepCampaign(string c) => f.Campaign is null || c == f.Campaign;
+        bool KeepCampaign(string c) => (f.Campaign is null || c == f.Campaign) && (f.Only is null || f.Only.Contains(c));
         var per = new Dictionary<(string, EnvId), (AiCampaignTotals T, int Calls, int Answered, int D20, int Leads, decimal Cost)>();
         int targeted = 0, attempted = 0;
         foreach (var c in campaigns.Where(c => f.Scope.Includes(c.EnvId) && KeepCampaign(c.Campaign)))
@@ -104,7 +105,7 @@ public static class AiCallSums
         var byResult = new Dictionary<MappedResult, (int Calls, int Contacts)>();
         var byOutcome = new Dictionary<string, (int Calls, int Contacts, decimal Cost)>();
         var unmapped = new SortedSet<string>(StringComparer.Ordinal);
-        foreach (var r in rows.Where(r => r.Date >= f.From && f.Scope.Includes(r.EnvId) && KeepCampaign(r.Campaign)))
+        foreach (var r in rows.Where(r => r.Date >= f.From && (f.To is null || r.Date <= f.To) && f.Scope.Includes(r.EnvId) && KeepCampaign(r.Campaign)))
         {
             var (m, known, _) = BrightcallMapping.Lookup(r.Outcome, overrides);
             if (!known) unmapped.Add(r.Outcome);
@@ -130,7 +131,7 @@ public static class AiCallSums
                 per[(r.Campaign, r.EnvId)] = (pc.T, pc.Calls + r.Calls, pc.Answered + (m.Group == CallGroup.Answered ? r.Calls : 0), pc.D20, pc.Leads + (m.Lead ? r.Calls : 0), pc.Cost + r.Cost);
         }
         int w20 = 0, a1 = 0, pos = 0, sp = 0, sn = 0, sg = 0;
-        foreach (var x in extras.Where(x => x.Date >= f.From && f.Scope.Includes(x.EnvId) && KeepCampaign(x.Campaign)))
+        foreach (var x in extras.Where(x => x.Date >= f.From && (f.To is null || x.Date <= f.To) && f.Scope.Includes(x.EnvId) && KeepCampaign(x.Campaign)))
         {
             w20 += x.Drops.Within20s; a1 += x.Drops.After1min; pos += x.Drops.PositiveThenDropped;
             sp += x.Sentiment.Positive; sn += x.Sentiment.Neutral; sg += x.Sentiment.Negative;
@@ -148,6 +149,6 @@ public static class AiCallSums
             byOutcome.OrderByDescending(kv => kv.Value.Calls).Select(kv => new OutcomeLine(kv.Key, kv.Value.Calls, kv.Value.Contacts, kv.Value.Cost)).ToList(),
             leads, complaints, cost, new DropBuckets(w20, a1, pos), new SentimentSplit(sp, sn, sg), lines,
             Pct(attempted, targeted), Pct(answered, calls), Pct(dropped, calls), Pct(w20, answered + w20), Pct(leads, answered),
-            leads == 0 ? null : Math.Round(cost / leads, 2), canSurvey, notCalled, unmapped.ToList(), f.From);
+            leads == 0 ? null : Math.Round(cost / leads, 2), canSurvey, notCalled, unmapped.ToList(), f.From, null, f.To);
     }
 }

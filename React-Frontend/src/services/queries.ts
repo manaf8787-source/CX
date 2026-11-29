@@ -580,7 +580,13 @@ async function updateStandardStatus(input: { id: string; status: StandardStatus 
 
 /** FR "Distribution" — sends a new checklist+scenario to each selected
  * shopper, 3 days out, same shape as the old scaffold's send(). */
-async function sendMsAssignments(input: { checklistId: string; scenarioId: string; shopperIds: string[]; via: MsAssignment['via'] }) {
+async function sendMsAssignments(input: {
+  checklistId: string
+  scenarioId: string
+  shopperIds: string[]
+  via: MsAssignment['via']
+  delivery?: MsAssignment['delivery']
+}) {
   await latency(LATENCY_MS)
   const now = new Date().toISOString()
   const due = new Date(Date.now() + 3 * 86_400_000).toISOString()
@@ -590,6 +596,7 @@ async function sendMsAssignments(input: { checklistId: string; scenarioId: strin
     scenarioId: input.scenarioId,
     shopperId,
     via: input.via,
+    delivery: input.delivery,
     sentAt: now,
     dueAt: due,
     status: 'sent' as const,
@@ -610,6 +617,17 @@ async function submitMsAssignment(input: { id: string; checklistId: string; answ
   assignment.status = 'submitted'
   assignment.score = result.score ?? undefined
   assignment.criticalFails = result.criticalFails
+  return assignment
+}
+
+/** 29 Nov (owner): a visit on a checklist built in the portal, scored by the page with the same rules as the backend (utils/msDynamic). */
+async function submitDynamicMsAssignment(input: { id: string; score: number | null; criticalFails: number }) {
+  await latency(LATENCY_MS)
+  const assignment = mock.MOCK_MS_ASSIGNMENTS.find((a) => a.id === input.id)
+  if (!assignment) throw new Error('Assignment not found')
+  assignment.status = 'submitted'
+  assignment.score = input.score ?? undefined
+  assignment.criticalFails = input.criticalFails
   return assignment
 }
 
@@ -912,6 +930,14 @@ export function useSubmitMsAssignment() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: submitMsAssignment,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['ms-assignments'] }),
+  })
+}
+
+export function useSubmitDynamicMsAssignment() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: submitDynamicMsAssignment,
     onSuccess: () => qc.invalidateQueries({ queryKey: ['ms-assignments'] }),
   })
 }

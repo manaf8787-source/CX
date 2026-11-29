@@ -74,7 +74,7 @@ public sealed record AiCallEventResult(AiCallAction Action, bool Duplicate, AiCa
 /// </summary>
 public sealed class AiCallService(
     IAiCallStore store, IBrightcallMappingSource mapping, ICallSurveyRuleSource ruleSource, CallSurveyService callSurveys, SignalService signals,
-    ICallContactDirectory contacts, IClock clock)
+    ICallContactDirectory contacts, IClock clock, ICampaignLinkSource links)
 {
     private static readonly Regex E164 = new(@"^\+[1-9]\d{6,14}$", RegexOptions.Compiled);
     public const int MaxRangeDays = 366;
@@ -129,17 +129,26 @@ public sealed class AiCallService(
         return ServiceResult<int>.Ok(campaigns.Count);
     }
 
-    /// <summary>The whole Overview for a filter. The period is the last <paramref name="days"/> days including today (Gulf time) [Proposed]; the user's environment scope applies first.</summary>
-    public async Task<ServiceResult<AiCallSummary>> SummaryAsync(Actor? actor, int days, EnvId? env, string? campaign, CancellationToken ct = default)
+    /// <summary>
+    /// The whole Overview for a filter. The period is a from-to range (both days included, Gulf time) or the last <paramref name="days"/> days including today [Proposed];
+    /// <paramref name="kinds"/> null means the customer campaigns (marketing and CX interviews). The user's environment scope applies first.
+    /// </summary>
+    public async Task<ServiceResult<AiCallSummary>> SummaryAsync(Actor? actor, int days, EnvId? env, string? campaign, DateOnly? from = null, DateOnly? to = null, IReadOnlyList<CampaignKind>? kinds = null, CancellationToken ct = default)
     {
         if (actor is null || !IsCx(actor)) return Deny<AiCallSummary>(actor);
-        if (days is < 1 or > 365) return Invalid<AiCallSummary>("The period is 1 to 365 days.");
+        var period = AiCallPeriod.Resolve(clock.UtcNow, days, from, to);
+        if (!period.IsOk) return ServiceResult<AiCallSummary>.Fail(period.Error!.Value, period.Message!);
         var scope = EnvAccess.Effective(actor, env);
         if (!scope.IsOk) return ServiceResult<AiCallSummary>.Fail(scope.Error!.Value, scope.Message!);
-        var from = DateOnly.FromDateTime(UaeTime.ToWall(clock.UtcNow)).AddDays(-(days - 1));
+        var overrides = await links.OverridesAsync(ct);
+        var kindsOk = AiCallPeriod.Counted(kinds, overrides);
         var rule = await ruleSource.RuleAsync(ct);
-        var s = AiCallSums.Summarize(await store.RowsAsync(ct), await store.ExtrasAsync(ct), await store.CampaignsAsync(ct), await mapping.OverridesAsync(ct),
-            rule.Results.Where(CallResults.Completed).ToHashSet(), new AiCallFilter(from, scope.Value, string.IsNullOrWhiteSpace(campaign) ? null : campaign));
+        var rows = await store.RowsAsync(ct);
+        var camps = await store.CampaignsAsync(ct);
+        var names = rows.Select(r => r.Campaign).Concat(camps.Select(c => c.Campaign)).Distinct().Where(kindsOk).ToHashSet();
+        var s = AiCallSums.Summarize(rows, await store.ExtrasAsync(ct), camps, await mapping.OverridesAsync(ct),
+            rule.Results.Where(CallResults.Completed).ToHashSet(),
+            new AiCallFilter(period.Value.From, scope.Value, string.IsNullOrWhiteSpace(campaign) ? null : campaign, period.Value.To, names));
         return ServiceResult<AiCallSummary>.Ok(s with { LastRefreshAt = await store.LastRefreshAsync(ct) });
     }
 

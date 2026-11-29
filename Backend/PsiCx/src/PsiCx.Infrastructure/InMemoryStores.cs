@@ -310,3 +310,38 @@ public sealed class InMemoryAiCallStore : IAiCallStore
     public Task<AiCallEvent?> GetEventAsync(string callId, CancellationToken ct = default) { lock (_gate) return Task.FromResult(_events.FirstOrDefault(e => e.CallId == callId.Trim())); }
     public Task<IReadOnlyList<AiCallEvent>> EventsAsync(CancellationToken ct = default) { lock (_gate) return Task.FromResult<IReadOnlyList<AiCallEvent>>(_events.ToList()); }
 }
+
+public sealed class InMemoryContactTouchStore : IContactTouchStore
+{
+    private readonly List<ContactTouch> _items = [];
+    private readonly HashSet<string> _keys = [];
+    private readonly object _gate = new();
+
+    public Task<int> AddRangeAsync(IReadOnlyList<ContactTouch> touches, CancellationToken ct = default)
+    {
+        lock (_gate)
+        {
+            var n = 0;
+            foreach (var t in touches)
+                if (_keys.Add(t.Key)) { _items.Add(t); n++; }
+            return Task.FromResult(n);
+        }
+    }
+
+    public Task<IReadOnlyList<ContactTouch>> ListAsync(CancellationToken ct = default)
+    { lock (_gate) return Task.FromResult<IReadOnlyList<ContactTouch>>(_items.ToList()); }
+}
+
+/// <summary>Development and tests: names and personas added by hand.</summary>
+public sealed class InMemoryContactProfiles : IContactProfiles
+{
+    private readonly Dictionary<string, ContactProfile> _items = [];
+    private readonly object _gate = new();
+
+    public void Set(string crmId, ContactProfile p) { lock (_gate) _items[crmId] = p; }
+
+    public Task<IReadOnlyDictionary<string, ContactProfile>> GetAsync(IEnumerable<string> crmContactIds, CancellationToken ct = default)
+    {
+        lock (_gate) return Task.FromResult<IReadOnlyDictionary<string, ContactProfile>>(crmContactIds.Where(_items.ContainsKey).Distinct().ToDictionary(i => i, i => _items[i]));
+    }
+}

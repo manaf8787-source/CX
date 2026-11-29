@@ -13,7 +13,12 @@ import {
   useMsShoppers,
   useSendMsAssignments,
   useSubmitMsAssignment,
+  useSubmitDynamicMsAssignment,
 } from '@/services/queries'
+import { DELIVERY_LABEL, useMsBuilder, type DeliveryMode } from '@/data/msBuilder'
+import { BuiltChecklists } from '@/components/mysteryShopper/BuiltChecklists'
+import { DynamicForm } from '@/components/mysteryShopper/DynamicForm'
+import { scoreDynamic, type Answers } from '@/utils/msDynamic'
 import { msSeverityFor } from '@/utils/mysteryShopper'
 import type { Bi, MsAssignment } from '@/types'
 import { CHECKLIST_STATUS_LABEL, MS_ASSIGNMENT_STATUS_LABEL, MS_ASSIGNMENT_STATUS_TONE } from '@/lib/status'
@@ -32,11 +37,13 @@ import { LoadingState } from '@/components/common/LoadingState'
 import { InlineNote } from '@/components/common/InlineNote'
 import { IN_CARD, SubPageHeader } from './SubPageHeader'
 
-const TABS = ['results', 'checklists', 'shoppers', 'distribution', 'review', 'cases'] as const
+const TABS = ['results', 'checklists', 'scenarios', 'shoppers', 'distribution', 'review', 'cases'] as const
 type Tab = (typeof TABS)[number]
 const TAB_LABEL: Record<Tab, Bi> = {
   results: { en: 'Results', ar: 'النتائج' },
   checklists: { en: 'Checklists', ar: 'القوائم' },
+  // 29 Nov (owner): the scenarios and their builder get their own tab
+  scenarios: { en: 'Scenarios', ar: 'السيناريوهات' },
   shoppers: { en: 'Shoppers', ar: 'المتسوقون' },
   distribution: { en: 'Distribution', ar: 'التوزيع' },
   review: { en: 'Review', ar: 'المراجعة' },
@@ -69,8 +76,12 @@ export default function MysteryShopper() {
 function MysteryShopperConsole() {
   const { t, L } = useI18n()
   const { role } = useRole()
-  const canManage = role.id === 'cxmgr' || role.id === 'cxteam'
-  const showCases = canManage
+  // 29 Nov (owner): the page is open to the CX side by default and to anyone the CX manager gives access; all of them can work here,
+  // the CX manager approves and publishes checklists
+  const canManage = role.id !== 'shopper'
+  const isManager = role.id === 'cxmgr'
+  const built = useMsBuilder()
+  const showCases = role.id === 'cxmgr' || role.id === 'cxteam'
   const [params, setParams] = useSearchParams()
   const rawTab = params.get('tab') as Tab | null
   const tab: Tab = rawTab && TABS.includes(rawTab) && (rawTab !== 'cases' || showCases) ? rawTab : 'results'
@@ -81,7 +92,7 @@ function MysteryShopperConsole() {
   const send = useSendMsAssignments()
   const decide = useDecideMsAssignment()
 
-  const [dist, setDist] = useState({ checklistId: '', scenarioId: '', via: 'email' as 'email' | 'wa' | 'sms', shopperIds: [] as string[] })
+  const [dist, setDist] = useState({ checklistId: '', scenarioId: '', delivery: 'wa_link' as DeliveryMode, shopperIds: [] as string[] })
 
   const list = assignments ?? []
   const scored = list.filter((a) => a.score != null)
@@ -89,8 +100,8 @@ function MysteryShopperConsole() {
   const toReview = list.filter((a) => a.status === 'submitted' || a.status === 'review')
   const criticalFails = list.reduce((s, a) => s + (a.criticalFails ?? 0), 0)
 
-  function checklistOf(id: string) {
-    return checklists?.find((c) => c.id === id)
+  function checklistOf(id: string): { name: Bi } | undefined {
+    return checklists?.find((c) => c.id === id) ?? built.checklists.find((c) => c.id === id)
   }
   function shopperOf(id: string) {
     return shoppers?.find((s) => s.id === id)
@@ -211,6 +222,20 @@ function MysteryShopperConsole() {
               </SectionCard>
             ))}
           </div>
+          {/* 29 Nov (owner): dynamic checklists and scenarios built in the portal, with approval */}
+          {canManage && (
+            <div className="mt-4">
+              <BuiltChecklists builtIn={checklists ?? []} isManager={isManager} />
+            </div>
+          )}
+        </TabsContent>
+
+        <TabsContent value="scenarios">
+          {canManage ? (
+            <BuiltChecklists builtIn={checklists ?? []} isManager={isManager} part="scenarios" builtInScenarios={scenarios ?? []} />
+          ) : (
+            <EmptyState title={t('CX only.', 'فريق تجربة العملاء فقط.')} />
+          )}
         </TabsContent>
 
         <TabsContent value="shoppers">
@@ -262,7 +287,13 @@ function MysteryShopperConsole() {
                 className="flex flex-col gap-6"
                 onSubmit={(e) => {
                   e.preventDefault()
-                  send.mutate(dist)
+                  send.mutate({
+                    checklistId: dist.checklistId,
+                    scenarioId: dist.scenarioId,
+                    shopperIds: dist.shopperIds,
+                    delivery: dist.delivery,
+                    via: dist.delivery.startsWith('wa') ? 'wa' : dist.delivery === 'sms_link' ? 'sms' : 'email',
+                  })
                   setDist((d) => ({ ...d, shopperIds: [] }))
                 }}
               >
@@ -280,6 +311,13 @@ function MysteryShopperConsole() {
                               {L(c.name)}
                             </SelectItem>
                           ))}
+                        {built.checklists
+                          .filter((c) => c.status === 'published')
+                          .map((c) => (
+                            <SelectItem key={c.id} value={c.id}>
+                              {L(c.name)} · v{c.version}
+                            </SelectItem>
+                          ))}
                       </SelectContent>
                     </Select>
                   </FieldBlock>
@@ -294,18 +332,27 @@ function MysteryShopperConsole() {
                             {L(s.title)}
                           </SelectItem>
                         ))}
+                        {built.scenarios
+                          .filter((s) => s.status === 'published')
+                          .map((s) => (
+                            <SelectItem key={s.id} value={s.id}>
+                              {L(s.title)}
+                            </SelectItem>
+                          ))}
                       </SelectContent>
                     </Select>
                   </FieldBlock>
-                  <FieldBlock id="ms-channel" label={t('Channel', 'القناة')}>
-                    <Select value={dist.via} onValueChange={(v) => setDist((d) => ({ ...d, via: v as typeof dist.via }))}>
+                  <FieldBlock id="ms-channel" label={t('How it reaches the shopper', 'كيف تصل إلى المتسوق')}>
+                    <Select value={dist.delivery} onValueChange={(v) => setDist((d) => ({ ...d, delivery: v as DeliveryMode }))}>
                       <SelectTrigger id="ms-channel" className="w-full">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="email">{t('Email', 'بريد إلكتروني')}</SelectItem>
-                        <SelectItem value="wa">WhatsApp</SelectItem>
-                        <SelectItem value="sms">SMS</SelectItem>
+                        {(Object.keys(DELIVERY_LABEL) as DeliveryMode[]).map((k) => (
+                          <SelectItem key={k} value={k}>
+                            {L(DELIVERY_LABEL[k])}
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                   </FieldBlock>
@@ -439,8 +486,14 @@ function ShopperMyTasks() {
 
   const mine = (assignments ?? []).filter((a) => a.shopperId === SIGNED_IN_SHOPPER_ID)
   const open = mine.find((a: MsAssignment) => a.id === openId)
+  const built = useMsBuilder()
+  const submitDynamic = useSubmitDynamicMsAssignment()
+  const [dyn, setDyn] = useState<Answers>({})
   const cl = open ? checklists?.find((c) => c.id === open.checklistId) : undefined
-  const sc = open ? scenarios?.find((s) => s.id === open.scenarioId) : undefined
+  const bc = open ? built.checklists.find((c) => c.id === open.checklistId) : undefined
+  const sc = open ? (scenarios?.find((s) => s.id === open.scenarioId) ?? built.scenarios.find((s) => s.id === open.scenarioId)) : undefined
+  const nameOf = (id: string) => checklists?.find((x) => x.id === id)?.name ?? built.checklists.find((x) => x.id === id)?.name
+  const scenarioOf = (id: string) => scenarios?.find((x) => x.id === id) ?? built.scenarios.find((x) => x.id === id)
 
   function submitOpen() {
     if (!open) return
@@ -463,14 +516,14 @@ function ShopperMyTasks() {
           <SectionCard>
             <ul className="flex flex-col">
               {mine.map((a) => {
-                const c = checklists?.find((x) => x.id === a.checklistId)
-                const s = scenarios?.find((x) => x.id === a.scenarioId)
+                const cName = nameOf(a.checklistId)
+                const s = scenarioOf(a.scenarioId)
                 const daysLeft = Math.ceil((new Date(a.dueAt).getTime() - now) / 86_400_000)
                 const canOpen = a.status === 'sent' || a.status === 'opened' || a.status === 'progress'
                 return (
                   <li key={a.id} className="row-divider flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex min-w-0 flex-col gap-0.5">
-                      <span className="t-ui-strong">{c && L(c.name)}</span>
+                      <span className="t-ui-strong">{cName && L(cName)}</span>
                       <span className="text-sm text-muted-foreground">{s && L(s.title)}</span>
                     </div>
                     <div className="flex flex-wrap items-center gap-3">
@@ -494,6 +547,34 @@ function ShopperMyTasks() {
         ) : (
           <EmptyState title={t('No tasks right now.', 'لا توجد مهام حالياً.')} />
         ))}
+
+      {open && bc && (
+        <SectionCard
+          title={L(bc.name)}
+          description={sc ? `${L(sc.title)} · ${L(sc.tests)}` : undefined}
+          actions={
+            <Button variant="ghost" size="sm" onClick={() => setOpenId(null)}>
+              {t('Back', 'رجوع')}
+            </Button>
+          }
+        >
+          <div className="flex flex-col gap-4">
+            <DynamicForm checklist={bc} answers={dyn} onChange={setDyn} showScore={false} />
+            <Button
+              className="self-end"
+              disabled={scoreDynamic(bc, dyn).missing.length > 0}
+              onClick={() => {
+                const r = scoreDynamic(bc, dyn)
+                submitDynamic.mutate({ id: open.id, score: r.score, criticalFails: r.criticalFails })
+                setOpenId(null)
+                setDyn({})
+              }}
+            >
+              {t('Submit', 'إرسال')}
+            </Button>
+          </div>
+        </SectionCard>
+      )}
 
       {open && cl && (
         <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-5">

@@ -22,6 +22,8 @@ import {
   resetUsers,
   setUserRole,
   setUserExport,
+  setUserMsAccess,
+  hasMsAccess,
   setUserStatus,
   useUsers,
   type PortalUser,
@@ -140,6 +142,8 @@ export default function Users() {
   const [roleFor, setRoleFor] = useState<PortalUser | null>(null)
   const [lastInvite, setLastInvite] = useState<PortalUser | null>(null)
   const [granting, setGranting] = useState<PortalUser | null>(null)
+  // 29 Nov (owner): the CX manager (or the Super admin) gives or takes Mystery shopper access per person
+  const canGrantMs = role.id === 'cxmgr' || role.id === 'admin'
 
   const sorted = useMemo(
     () =>
@@ -262,6 +266,7 @@ export default function Users() {
               <TableHead>{t('Role', 'الدور')}</TableHead>
               <TableHead>{t('Status', 'الحالة')}</TableHead>
               <TableHead>{t('Export data', 'تصدير البيانات')}</TableHead>
+              <TableHead>{t('Mystery shopper', 'التسوق السري')}</TableHead>
               <TableHead>{t('Since', 'منذ')}</TableHead>
               {canEdit && <TableHead className="text-end">{t('Actions', 'إجراءات')}</TableHead>}
             </TableRow>
@@ -310,6 +315,44 @@ export default function Users() {
                           />
                           <span className={u.canExport ? 'text-sm text-(--status-warning-text)' : 'text-sm text-muted-foreground'}>
                             {u.canExport ? t('Allowed', 'مسموح') : t('No', 'لا')}
+                          </span>
+                        </span>
+                      )
+                    })()}
+                  </TableCell>
+                  <TableCell>
+                    {(() => {
+                      // the CX manager always has it; a shopper uses its own task page; admins run users, not visits
+                      const fixed = u.roleId === 'cxmgr' || u.roleId === 'shopper' || u.roleId === 'admin' || u.roleId === 'useradmin'
+                      const on = hasMsAccess(u) && u.roleId !== 'admin' && u.roleId !== 'useradmin'
+                      return (
+                        <span className="flex items-center gap-2">
+                          <Switch
+                            size="sm"
+                            checked={on}
+                            disabled={!canGrantMs || fixed || u.status === 'disabled'}
+                            aria-label={t(`Mystery shopper access: ${u.email}`, `صلاحية التسوق السري: ${u.email}`)}
+                            onCheckedChange={(v) => {
+                              setUserMsAccess(u.id, v)
+                              log('action', {
+                                en: `${v ? 'Gave' : 'Removed'} Mystery shopper access ${v ? 'to' : 'from'} ${u.email}`,
+                                ar: `${v ? 'منح' : 'سحب'} صلاحية التسوق السري ${v ? 'لـ' : 'من'} ${u.email}`,
+                              })
+                              toast.success(
+                                v
+                                  ? t('Mystery shopper access given.', 'مُنحت صلاحية التسوق السري.')
+                                  : t('Mystery shopper access removed.', 'سُحبت صلاحية التسوق السري.'),
+                              )
+                            }}
+                          />
+                          <span className="text-sm text-muted-foreground">
+                            {u.roleId === 'cxmgr'
+                              ? t('Always', 'دائماً')
+                              : u.roleId === 'shopper'
+                                ? t('Own tasks', 'مهامه فقط')
+                                : on
+                                  ? t('Allowed', 'مسموح')
+                                  : t('No', 'لا')}
                           </span>
                         </span>
                       )

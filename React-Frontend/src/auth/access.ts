@@ -48,6 +48,7 @@ export const TEAM_PERFORMANCE_PAGE = '/performance'
 export const USER_PERFORMANCE_PAGE = '/admin/performance'
 
 import { customAllowedPaths } from '../data/customRoles'
+import { personGrants } from './grants'
 
 export const ROLE_PATHS: Record<RoleId, string[] | null> = {
   cxmgr: null,
@@ -150,6 +151,9 @@ function blocked(role: RoleId, path: string): boolean {
 
 export function canAccessPath(role: RoleId, path: string): boolean {
   if (blocked(role, path)) return false
+  const g = personGrants()
+  if (g.deny.some((p) => matches(path, p))) return false
+  if (g.allow.some((p) => matches(path, p))) return true
   const allowed = pathsFor(role)
   if (allowed === null) return true
   if (OPEN_TO_ALL.some((p) => matches(path, p))) return true
@@ -161,6 +165,9 @@ export function canAccessPath(role: RoleId, path: string): boolean {
 /** True only for an exact page or a child of one — '/settings' alone is not a page. */
 export function canOpenPage(role: RoleId, path: string): boolean {
   if (blocked(role, path)) return false
+  const g = personGrants()
+  if (g.deny.some((p) => matches(path, p))) return false
+  if (g.allow.some((p) => matches(path, p))) return true
   const allowed = pathsFor(role)
   if (allowed === null) return true
   if (OPEN_TO_ALL.some((p) => matches(path, p))) return true
