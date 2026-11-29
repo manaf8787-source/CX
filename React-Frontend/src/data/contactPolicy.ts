@@ -166,7 +166,7 @@ export function validatePolicy(p: ContactPolicy): string[] {
 
 const KEY = 'psicx.contactPolicy'
 /** 29 Nov: with the backend on, the policy is the server's (GET/PUT /surveys/contact-policy, a version per save). */
-interface ServerPolicy {
+export interface ServerPolicy {
   policy: ContactPolicy
   version: number
   updatedBy?: string | null
@@ -178,6 +178,8 @@ function fromServer(v: ServerPolicy | null): ContactPolicy {
   version = v.version
   return { ...DEFAULT_POLICY, ...v.policy, updatedBy: v.updatedBy ?? undefined, updatedAt: v.updatedAt ?? undefined }
 }
+/** The policy as the screens hold it, from GET /surveys/contact-policy (checked by the API contract test). */
+export const policyFromServer = fromServer
 function read(): ContactPolicy {
   if (apiEnabled) return fromServer(boot.contactPolicy as ServerPolicy | null)
   try {

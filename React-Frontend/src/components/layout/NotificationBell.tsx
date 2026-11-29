@@ -7,7 +7,7 @@ import { useI18n } from '@/i18n'
 import { apiEnabled } from '@/api/config'
 import { api } from '@/api/client'
 
-interface Notification {
+export interface Notification {
   id: string
   kind: 'inbox_new' | 'overdue' | 'escalation' | 'daily_brief'
   text: { en: string; ar: string }

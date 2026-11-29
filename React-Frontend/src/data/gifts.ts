@@ -462,6 +462,8 @@ function fromServer(raw: unknown): GiftState {
     adminEmail: v.adminEmail ?? 'administration@psi.sample',
   }
 }
+/** The register as the screens hold it, from GET /gifts/state (the API contract test checks it against GiftState). */
+export const giftStateFromServer = fromServer
 let queue: Promise<void> = Promise.resolve()
 /** Resolves once every change sent so far has been answered and the register reloaded. */
 export function giftsSettled(): Promise<void> {

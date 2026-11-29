@@ -41,6 +41,23 @@ PSICX_API=1 VITE_API_URL=http://localhost:5209 npx vitest run -c vitest.api.conf
 `api.integration` (sign-in, reads), `collections.integration` (load, save, version, conflict, HR kept from CX), `app.smoke` (the whole portal
 opens on the database and a change is saved; run it after the seed).
 
+## The portal and the API agree (29 Nov)
+
+Two checks catch a change on one side that the other side does not know about.
+
+- **Endpoints** (`routes.contract.test.ts`, part of `npm test`). The backend keeps its list of endpoints in `Backend/PsiCx/contract/routes.txt`;
+  its test `ApiContractTests` fails when that list is out of date and writes `contract/routes.actual.txt` to copy over it. This test reads
+  every `api.get/post/put/del(...)` in the portal and fails on a call the list does not have. It also fails on a call whose path is not
+  written as text, because that one cannot be checked. It is skipped when the backend folder is not next to `React-Frontend`.
+- **Shapes** (`contract.integration.test.ts`, with the backend running, after the seed). It takes the answer of every list the portal
+  reads when it opens, puts it through the portal's own conversion, and runs the TypeScript compiler on it against the screens' types. A
+  field the screens need that the server does not send, a number sent as text, a status the screens do not know, or a null where the
+  screens expect the field to be absent fails with the compiler's message, named by list. Extra fields are allowed. Lists that were empty
+  are named in a warning: an empty list proves nothing.
+
+The first run found one: `GET /patterns` sent `agentRef: null` where the type says absent. `api/reads.ts` now drops nulls, as the rest
+of the portal already did.
+
 ## Not on their engines yet
 
 The backend has engines for corrective actions, investigations, surveys, gifts, mystery shopper, AI calls and HR with their own endpoints.
