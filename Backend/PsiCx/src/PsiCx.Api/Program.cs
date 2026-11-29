@@ -11,46 +11,46 @@ builder.Services.AddSwaggerGen();
 builder.Services.AddSingleton<IClock, SystemClock>();
 builder.Services.AddHttpContextAccessor();
 
-// Storage: in memory until the database is chosen with the CTO (EF Core stores replace these two lines).
-builder.Services.AddSingleton<IAuditStore, InMemoryAuditStore>();
-builder.Services.AddSingleton<ISettingsStore, InMemorySettingsStore>();
-builder.Services.AddSingleton<IUserStore, InMemoryUserStore>();
-builder.Services.AddSingleton<ICustomRoleStore, InMemoryCustomRoleStore>();
+// Storage: PostgreSQL when ConnectionStrings:PsiCx is set, otherwise in memory (development and tests).
+var pgConnection = builder.Configuration.GetConnectionString("PsiCx");
+if (!string.IsNullOrWhiteSpace(pgConnection))
+{
+#if POSTGRES
+    builder.Services.AddPsiPostgresStores(Npgsql.NpgsqlDataSource.Create(pgConnection));
+#else
+    throw new InvalidOperationException("ConnectionStrings:PsiCx is set but this build has no PostgreSQL driver (build with UsePostgres=true).");
+#endif
+}
+else builder.Services.AddPsiInMemoryStores();
+
+// The web app (React) runs on another address, so the browser needs to be told it may call this API.
+var corsOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [];
+builder.Services.AddCors(o => o.AddPolicy("web", p => p.WithOrigins(corsOrigins).AllowAnyHeader().AllowAnyMethod()));
 builder.Services.AddSingleton<AuditService>();
 builder.Services.AddSingleton<UserService>();
 builder.Services.AddSingleton<SettingsService>();
-builder.Services.AddSingleton<IFixStore, InMemoryFixStore>();
-builder.Services.AddSingleton<IInvestigationStore, InMemoryInvestigationStore>();
 builder.Services.AddSingleton<IVipPatterns, NoVipPatterns>();
 builder.Services.AddSingleton<SettingsFixClockInputs>();
 builder.Services.AddSingleton<IFixClockInputs>(sp => sp.GetRequiredService<SettingsFixClockInputs>());
 builder.Services.AddSingleton<IRulesSource>(sp => sp.GetRequiredService<SettingsFixClockInputs>());
 builder.Services.AddSingleton<ISettingValidator, RulesValidator>();
-builder.Services.AddSingleton<ISignalStore, InMemorySignalStore>();
 builder.Services.AddSingleton<SignalService>();
 builder.Services.AddSingleton<IPatternDirectory>(sp => sp.GetRequiredService<SignalService>());
 builder.Services.AddSingleton<ISettingValidator, SurveySetsValidator>();
-builder.Services.AddSingleton<ISurveyResponseStore, InMemorySurveyResponseStore>();
 builder.Services.AddSingleton<SurveyService>();
 builder.Services.AddSingleton<ISettingValidator, CallSurveyRuleValidator>();
 builder.Services.AddSingleton<ICallSurveyRuleSource, SettingsCallSurveyRuleSource>();
-builder.Services.AddSingleton<ICallSurveyStore, InMemoryCallSurveyStore>();
 builder.Services.AddSingleton<ICallContactDirectory, InMemoryCallContactDirectory>(); // the CRM + DNCR reader replaces this
 builder.Services.AddSingleton<ICallSurveySender, NoCallSurveySender>(); // WhatsApp and SMS senders replace this
 builder.Services.AddSingleton<CallSurveyService>();
 builder.Services.AddSingleton<ISettingValidator, BrightcallMappingValidator>();
 builder.Services.AddSingleton<IBrightcallMappingSource, SettingsBrightcallMappingSource>();
-builder.Services.AddSingleton<IAiCallStore, InMemoryAiCallStore>();
 builder.Services.AddSingleton<ISettingValidator, CampaignLinksValidator>();
 builder.Services.AddSingleton<ISettingValidator, MarketingAiConfigValidator>();
 builder.Services.AddSingleton<IMarketingAiConfigSource, SettingsMarketingAiConfigSource>();
 builder.Services.AddSingleton<MarketingAiCampaignService>();
 builder.Services.AddSingleton<ICampaignLinkSource, SettingsCampaignLinkSource>();
-builder.Services.AddSingleton<IContactTouchStore, InMemoryContactTouchStore>();
 builder.Services.AddSingleton<IContactProfiles, NoContactProfiles>(); // the CRM and persona reader replaces this
-builder.Services.AddSingleton<IMsChecklistStore, InMemoryMsChecklistStore>();
-builder.Services.AddSingleton<IMsScenarioStore, InMemoryMsScenarioStore>();
-builder.Services.AddSingleton<IMsAssignmentStore, InMemoryMsAssignmentStore>();
 builder.Services.AddSingleton<IMsBuiltinSource, NoBuiltinChecklists>(); // the three built-in checklists replace this
 builder.Services.AddSingleton<MsAccessGate>();
 builder.Services.AddSingleton<MsChecklistService>();
@@ -60,7 +60,6 @@ builder.Services.AddSingleton<IInboxSource, MsInboxSource>();
 builder.Services.AddSingleton<ISettingValidator, HrPersonaThresholdsValidator>();
 builder.Services.AddSingleton<ISettingValidator, HrStageMapValidator>();
 builder.Services.AddSingleton<IHrConfigSource, SettingsHrConfigSource>();
-builder.Services.AddSingleton<IHrStore, InMemoryHrStore>();
 builder.Services.AddSingleton<HrEngine>();
 builder.Services.AddSingleton<HrDirectoryService>();
 builder.Services.AddSingleton<HrSlaService>();
@@ -72,17 +71,32 @@ builder.Services.AddSingleton<CampaignLinkService>();
 builder.Services.AddSingleton<ContactRepeatService>();
 builder.Services.AddHostedService<CallSurveyDispatcher>();
 builder.Services.AddSingleton<FixService>();
-builder.Services.AddSingleton<IGiftStore, InMemoryGiftStore>();
 builder.Services.AddSingleton<IGiftMailer, NoGiftMailer>();
 builder.Services.AddSingleton<GiftService>();
 builder.Services.AddSingleton<IInboxSource, FixInboxSource>();
 builder.Services.AddSingleton<InboxService>();
 
-// Who is calling: headers in Development only; everywhere else every call is 401 until sign-in (SSO) exists.
-if (builder.Environment.IsDevelopment()) builder.Services.AddScoped<ICurrentUser, DevCurrentUser>();
-else builder.Services.AddScoped<ICurrentUser, NoCurrentUser>();
+// Who is calling: a signed session token (Authorization: Bearer ...). Development may also use the X-Dev-* headers.
+// Auth:SessionKey is the secret that signs the tokens (32+ characters, kept in the server's secrets, never in the repository).
+var sessionKey = builder.Configuration["Auth:SessionKey"];
+if (string.IsNullOrWhiteSpace(sessionKey))
+{
+    if (!builder.Environment.IsDevelopment()) throw new InvalidOperationException("Auth:SessionKey is not set (32+ characters).");
+    sessionKey = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)); // development: new key at every start, so tokens die with the process
+}
+var sessionHours = builder.Configuration.GetValue("Auth:SessionHours", 12);
+builder.Services.AddSingleton(sp => new SessionTokens(sessionKey, sp.GetRequiredService<IClock>(), TimeSpan.FromHours(sessionHours)));
+builder.Services.AddSingleton<AuthService>();
+// The company sign-in (SSO) replaces this verifier; until then only the invitation link signs people in outside Development.
+if (builder.Environment.IsDevelopment()) builder.Services.AddSingleton<IIdentityVerifier, DevIdentityVerifier>();
+else builder.Services.AddSingleton<IIdentityVerifier, NoIdentityVerifier>();
+builder.Services.AddScoped<ICurrentUser, SessionCurrentUser>();
 
 var app = builder.Build();
+
+// Tables are created on first start (CREATE TABLE IF NOT EXISTS, safe to repeat). Turn off with Storage:CreateTables=false.
+if (app.Services.GetService<System.Data.Common.DbDataSource>() is { } dataSource && app.Configuration.GetValue("Storage:CreateTables", true))
+    await PsiCx.Infrastructure.Postgres.PgSchema.ApplyAsync(dataSource);
 
 // The sample directory (the prototype's people and two custom roles), for development only. Never in production.
 if (app.Environment.IsDevelopment())
@@ -95,6 +109,8 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+app.UseCors("web");
+app.UseMiddleware<SessionMiddleware>();
 app.UseAuthorization();
 app.MapControllers();
 app.Run();

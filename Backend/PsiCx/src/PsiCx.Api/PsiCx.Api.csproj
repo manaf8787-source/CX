@@ -6,8 +6,18 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
 
+  <PropertyGroup>
+    <!-- The PostgreSQL driver. Build with -p:UsePostgres=false on a machine that cannot reach nuget.org. -->
+    <UsePostgres Condition="'$(UsePostgres)' == ''">true</UsePostgres>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(UsePostgres)' == 'true'">
+    <DefineConstants>$(DefineConstants);POSTGRES</DefineConstants>
+  </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="Swashbuckle.AspNetCore" Version="6.6.2" />
+    <PackageReference Include="Npgsql" Version="8.0.5" Condition="'$(UsePostgres)' == 'true'" />
   </ItemGroup>
 
   <ItemGroup>

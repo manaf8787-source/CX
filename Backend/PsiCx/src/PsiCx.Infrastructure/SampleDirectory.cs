@@ -46,6 +46,7 @@ public static class SampleDirectory
 
     public static async Task SeedAsync(IUserStore users, ICustomRoleStore roles)
     {
+        if ((await users.ListAsync()).Count > 0) return; // a database that already has people keeps them
         foreach (var r in Roles) await roles.UpsertAsync(r);
         foreach (var u in Users) await users.AddAsync(u);
     }
