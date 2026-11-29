@@ -45,7 +45,14 @@ public static class SettingKeys
     };
 }
 
-public sealed class SettingsService(ISettingsStore store, AuditService audit, IClock clock, IEnumerable<ISettingValidator>? validators = null)
+/// <summary>Runs after a setting version is saved (for example the persona thresholds recompute every persona).</summary>
+public interface ISettingChangeHook
+{
+    bool Handles(string key);
+    Task OnChangedAsync(string key, CancellationToken ct = default);
+}
+
+public sealed class SettingsService(ISettingsStore store, AuditService audit, IClock clock, IEnumerable<ISettingValidator>? validators = null, IEnumerable<ISettingChangeHook>? hooks = null)
 {
     /// <summary>1 MiB of JSON per version is far more than any of these needs.</summary>
     public const int MaxJsonBytes = 1_048_576;
@@ -91,9 +98,12 @@ public sealed class SettingsService(ISettingsStore store, AuditService audit, IC
         if (!await store.TryAppendAsync(next, ct))
             return ServiceResult<SettingVersion>.Fail(Failure.Conflict, "Someone saved at the same moment. Reload and apply your change again.");
 
-        await audit.RecordAsync(actor, AuditKind.Action,
+        // 29 Nov: the persona thresholds have their own audit kind; a stage-map change is logged as an edit of an HR SLA rule setup.
+        var kind = key switch { SettingKeys.HrPersonaThresholds => AuditKind.HrPersonaThresholdsChanged, SettingKeys.HrStageMap => AuditKind.HrSlaRuleEdited, _ => AuditKind.Action };
+        await audit.RecordAsync(actor, kind,
             new Bi($"Changed setting {key} (version {next.Version})", $"غيّر الإعداد {key} (النسخة {next.Version})"),
             $"/settings/{key}", ct);
+        foreach (var h in hooks ?? []) if (h.Handles(key)) await h.OnChangedAsync(key, ct);
         return ServiceResult<SettingVersion>.Ok(next);
     }
 

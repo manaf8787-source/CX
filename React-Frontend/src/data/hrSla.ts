@@ -12,7 +12,7 @@ import { seededRandom, intBetween, pick } from '../utils/random'
  */
 export type SlaArea = 'ivr' | 'recruitment' | 'onboarding' | 'exit' | 'requests'
 export const AREA_LABEL: Record<SlaArea, Bi> = {
-  ivr: { en: 'Call-center requests (IVR)', ar: 'طلبات مركز الاتصال (IVR)' },
+  ivr: { en: 'IVR / AI requests', ar: 'طلبات IVR والذكاء الاصطناعي' },
   recruitment: { en: 'Recruitment', ar: 'التوظيف' },
   onboarding: { en: 'Onboarding', ar: 'التعيين والتهيئة' },
   exit: { en: 'Exit', ar: 'إنهاء الخدمة' },
@@ -25,7 +25,7 @@ export const EVENTS: Record<SlaArea, { id: string; label: Bi; odoo: string }[]> 
     {
       id: 'received',
       label: { en: 'Call received (HR option)', ar: 'استلام المكالمة (خيار الموارد البشرية)' },
-      odoo: 'IVR call time (call center) on the Odoo IVR record',
+      odoo: 'time the request was left through the IVR or the AI line',
     },
     { id: 'first_attempt', label: { en: 'First callback attempt', ar: 'أول محاولة اتصال' }, odoo: 'first callback attempt time' },
     { id: 'reached', label: { en: 'Caller reached', ar: 'الوصول إلى المتصل' }, odoo: 'first successful callback time' },

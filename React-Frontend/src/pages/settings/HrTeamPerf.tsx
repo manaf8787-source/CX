@@ -41,7 +41,7 @@ import { AppraisalsTab, EmployeePersonasTab, EmployeeProfile, LifecycleTab, Odoo
 
 /**
  * HR performance (Chairman's request, 22 Nov): four tabs. IVR callbacks (when HR called back the people who asked for HR through the
- * call center's IVR; the most important), Recruitment (candidates moving through Odoo), Operations (HR requests against their target
+ * IVR or the AI line (no call-center agents: the caller leaves a request, HR calls back); the most important), Recruitment (candidates moving through Odoo), Operations (HR requests against their target
  * days), Conduct cases (the mystery-shopper conduct cases, numbers only as before).
  * Open to the HR director, the Super admin and the Admin only (owner, 29 Nov); not to the CX side, the HR specialist or a custom role (see `blocked` in auth/access.ts).
  * The first three tabs are sample data until the IVR platform and Odoo are connected (data/hrOps.ts says what each API must give).
@@ -67,8 +67,8 @@ export default function HrTeamPerf() {
       <SubPageHeader
         title={t('HR team performance', 'أداء فريق الموارد البشرية')}
         description={t(
-          'How fast HR answers people who ask for it through the call center, how candidates move in recruitment, how HR requests are handled, and the conduct cases.',
-          'مدى سرعة رد الموارد البشرية على من طلبها عبر مركز الاتصال، وتقدّم المرشحين في التوظيف، ومعالجة طلبات الموارد البشرية، وحالات السلوك.',
+          'How fast HR calls back people who left a request for HR through the IVR or the AI line, how candidates move in recruitment, how HR requests are handled, and the conduct cases.',
+          'مدى سرعة معاودة الموارد البشرية الاتصال بمن ترك طلباً لها عبر IVR أو خط الذكاء الاصطناعي، وتقدّم المرشحين في التوظيف، ومعالجة طلبات الموارد البشرية، وحالات السلوك.',
         )}
       />
       {/* v40 F09: the HR manager lands here, not on Home, so the Daily brief sits at the top of this page. */}
@@ -79,7 +79,7 @@ export default function HrTeamPerf() {
         <div className="flex flex-wrap items-center gap-3">
           <div className="-m-1 max-w-full overflow-x-auto p-1">
             <TabsList className="min-w-max" aria-label={t('HR performance', 'أداء الموارد البشرية')}>
-              <TabsTrigger value="ivr">{t('Call-center requests (IVR)', 'طلبات مركز الاتصال (IVR)')}</TabsTrigger>
+              <TabsTrigger value="ivr">{t('IVR / AI requests', 'طلبات IVR والذكاء الاصطناعي')}</TabsTrigger>
               <TabsTrigger value="recruitment">{t('Recruitment (Odoo)', 'التوظيف (Odoo)')}</TabsTrigger>
               <TabsTrigger value="operations">{t('Operations', 'العمليات')}</TabsTrigger>
               <TabsTrigger value="lifecycle">{t('Onboarding and exit', 'التهيئة وإنهاء الخدمة')}</TabsTrigger>

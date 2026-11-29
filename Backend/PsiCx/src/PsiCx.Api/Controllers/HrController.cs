@@ -11,11 +11,23 @@ public sealed record SetActiveBody(bool Active);
 /// </summary>
 [ApiController]
 [Route("api/v1/hr")]
-public sealed class HrController(HrDirectoryService hr, HrSlaService sla, HrSyncService sync, HrKpiUploadService uploads, ICurrentUser me) : ControllerBase
+public sealed class HrController(HrDirectoryService hr, HrSlaService sla, HrSyncService sync, HrExportService export, ICurrentUser me) : ControllerBase
 {
+    /// <summary>Name, email and mobile come back for the three roles that open the page. q searches reference, name, email, department, division or job; a phone number matches on 3 or more digits.</summary>
     [HttpGet("employees")]
-    public async Task<IActionResult> Employees([FromQuery] EnvId? env, [FromQuery] int? department, [FromQuery] bool? customerFacing, [FromQuery] string? status, [FromQuery] int page = 1, [FromQuery] int size = 50, CancellationToken ct = default) =>
-        this.ToActionResult(await hr.EmployeesAsync(me.Actor, env, department, customerFacing, status, page, size, ct));
+    public async Task<IActionResult> Employees([FromQuery] EnvId? env, [FromQuery] string? q, [FromQuery] int? division, [FromQuery] int? department, [FromQuery] bool? customerFacing,
+        [FromQuery] string? persona, [FromQuery] string? status, [FromQuery] int page = 1, [FromQuery] int size = 50, CancellationToken ct = default) =>
+        this.ToActionResult(await hr.EmployeesAsync(me.Actor, new HrEmployeeQuery(env, q, division, department, customerFacing, persona, status), page, size, ct));
+
+    /// <summary>CSV of the same list and filters. Needs the export permission; written to the audit log.</summary>
+    [HttpGet("employees/export")]
+    public async Task<IActionResult> Export([FromQuery] EnvId? env, [FromQuery] string? q, [FromQuery] int? division, [FromQuery] int? department, [FromQuery] bool? customerFacing,
+        [FromQuery] string? persona, [FromQuery] string? status, CancellationToken ct = default)
+    {
+        var r = await export.ExportAsync(me.Actor, new HrEmployeeQuery(env, q, division, department, customerFacing, persona, status), ct);
+        if (!r.IsOk) return this.ToActionResult(r);
+        return File(System.Text.Encoding.UTF8.GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(r.Value!.Csv)).ToArray(), "text/csv; charset=utf-8", r.Value.FileName);
+    }
 
     [HttpGet("employees/{employeeRef}/profile")]
     public async Task<IActionResult> Profile(string employeeRef, [FromQuery] EnvId? env, CancellationToken ct) => this.ToActionResult(await hr.ProfileAsync(me.Actor, employeeRef, env, ct));
@@ -44,18 +56,11 @@ public sealed class HrController(HrDirectoryService hr, HrSlaService sla, HrSync
     [HttpPost("sync")]
     public async Task<IActionResult> Sync([FromBody] HrSyncBatch batch, CancellationToken ct) => this.ToActionResult(await sync.IngestAsync(me.Actor, batch, ct));
 
-    [HttpGet("kpi-uploads")]
-    public async Task<IActionResult> UploadList(CancellationToken ct) => this.ToActionResult(await uploads.ListAsync(me.Actor, ct));
+    [HttpGet("kpi-sources")]
+    public async Task<IActionResult> KpiSources([FromQuery] EnvId? env, CancellationToken ct) => this.ToActionResult(await hr.KpiSourcesAsync(me.Actor, env, ct));
 
-    [HttpPost("kpi-uploads")]
-    [RequestSizeLimit(HrKpiUploadService.MaxBytes + 4096)]
-    public async Task<IActionResult> Upload(IFormFile file, CancellationToken ct)
-    {
-        await using var s = file.OpenReadStream();
-        using var ms = new MemoryStream();
-        await s.CopyToAsync(ms, ct);
-        return this.ToActionResult(await uploads.UploadAsync(me.Actor, file.FileName, ms.ToArray(), ct));
-    }
+    [HttpGet("crm-links")]
+    public async Task<IActionResult> CrmLinks([FromQuery] EnvId? env, CancellationToken ct) => this.ToActionResult(await hr.CrmLinksAsync(me.Actor, env, ct));
 
     [HttpGet("sla/rules")]
     public async Task<IActionResult> Rules(CancellationToken ct) => this.ToActionResult(await sla.RulesAsync(me.Actor, ct));

@@ -18,7 +18,7 @@ HR performance page (`/settings/hr-team`). **Access (29 Nov, owner): HR director
 | **Appraisals** | `hr.appraisal` | Yes |
 | **Employee personas** | Computed from KPI scores + skill levels | Yes |
 | **SLAs and KPIs settings** | Rules stored in the portal, evaluated on Odoo events | Yes |
-| **Odoo connection** | Sync status per model + Excel KPI uploads | Yes |
+| **Odoo connection (data sources)** | Sync status per source (Odoo, CRM), source of each KPI, employees linked to the CRM | Yes |
 | Conduct cases | Mystery shopper | — |
 
 Plus the **employee profile panel**, opened by clicking an employee reference on Employees, Appraisals or Personas.
@@ -32,7 +32,7 @@ All tables carry `env_id` and `odoo_id`. Sync every 15 min on `write_date`; firs
 - `hr_employee`: ref, env_id, department_id, job_id, manager_ref, customer_facing (from the category tag, fallback: department flag), joined_on, active, departed_on.
 - `hr_department`: id, name_en/ar, parent → division, customer_facing.
 - `hr_job`: id, name_en/ar, department_id.
-- `hr_kpi`: id, job_id, name_en/ar, type (`quantitative` | `soft_skill`), weight % (sum 100 per job, validate on sync), objective, target, unit, higher_is_better, cycle (`monthly|quarterly|half_year|yearly`), source (`odoo|excel|not_recorded`).
+- `hr_kpi`: id, job_id, name_en/ar, type (`quantitative` | `soft_skill`), weight % (sum 100 per job, validate on sync), objective, target, unit, higher_is_better, cycle (`monthly|quarterly|half_year|yearly`), source (`odoo|crm|not_recorded`).
 - `hr_kpi_score`: employee_ref, kpi_id, **env_id at that period**, period (YYYY-MM or cycle id), actual, score (actual vs target, cap 120).
 - `hr_event`: the events feed for SLAs (section 3): record_id, area, env_id, type (request type), event_id, at (UTC), source.
 
@@ -159,7 +159,7 @@ A **performance pattern from work data only** (KPI results, skills vs job target
 
 Thresholds (90, 70, 80, ±8) should be config, editable later by the HR director. Store the target level per skill per job (`hr_skill_target`: job_id, skill_id, level), from Odoo if HR keeps it there, else set in the portal.
 
-Recompute nightly and after each KPI sync or Excel upload; store `hr_employee_persona` (employee_ref, persona_id, results, skills, trend, computed_at) so history can be shown later.
+Recompute nightly and after each Odoo or CRM sync; store `hr_employee_persona` (employee_ref, persona_id, results, skills, trend, computed_at) so history can be shown later.
 
 `GET /api/v1/hr/personas?env&customerFacing&department` → counts per persona + employees of a persona.
 
@@ -177,19 +177,21 @@ Source: Odoo activity plans per case (onboarding, offboarding).
 
 `GET /api/v1/hr/lifecycle?kind&env`
 
-## 10. Odoo connection tab
+## 10. Data sources tab (was "Odoo connection")
 
-- Per model: label, Odoo model, record count, last sync, state (`ok` · `late` = no sync for over 1 hour · `not_connected`). From the sync job log.
-- **Excel upload for KPIs Odoo does not hold**: columns employee_ref, kpi_id, period, actual. Validate each row (employee exists and active in that period, KPI belongs to the employee's job, number); store valid rows in `hr_kpi_score` with source `excel`; return rejected rows with the reason. Keep `hr_kpi_upload` (file, period, kpi_ids, rows, rejected, uploaded_by, uploaded_on) and the file itself for audit.
-- KPIs with source `not_recorded`: listed so HR decides (Odoo or Excel).
+- Per source: label, system and model, record count, last sync, state (`ok` · `late` = no sync for over 1 hour · `not_connected`). From the sync job log. Sources: the Odoo models, plus **CRM results** (leads, activities, deals, leases, maintenance).
+- **Source of each KPI**, one table: KPI, job, read from (`odoo` | `crm` | `not_recorded`).
+- **Employees linked to the CRM**: count of active employees in CRM-measured jobs that have a `crm_user_id`, and the ones still missing it.
+- **KPIs no system records yet** (`not_recorded`): listed as gaps for HR to decide where they are recorded.
+- **No file upload.** There is no Excel or manual entry path for KPI results (owner, 29 Nov). Remove `POST/GET /api/v1/hr/kpi-uploads`, the `hr_kpi_upload` table and the `HrKpiUploaded` audit kind if already built.
 
-`GET /api/v1/hr/sync-status` · `POST /api/v1/hr/kpi-uploads` (multipart) · `GET /api/v1/hr/kpi-uploads`
+`GET /api/v1/hr/sync-status` · `GET /api/v1/hr/kpi-sources` · `GET /api/v1/hr/crm-links`
 
 ## 11. Extra acceptance (29 Nov)
 
 - An HR specialist, CX manager or custom role opening `/settings/hr-team` or any `/api/v1/hr/*` gets 403; HR director, Super admin and Admin get the page.
 - Clicking an employee anywhere opens the same profile; all numbers respect the environment filter.
-- Personas recompute after an Excel upload; the rule text and action shown match section 8.2.
+- Personas recompute after each Odoo or CRM sync; the rule text and action shown match section 8.2.
 - An exit case past the last day with access not removed is counted and shown red.
 
 ## 12. Changes of 29 Nov (second round) and alignment with the backend build
@@ -231,12 +233,47 @@ The SLA engine takes the working weekdays and holidays from the rules setting (S
 
 ### 12.7 Audit kinds (frontend extended)
 
-`hr_sla_rule_added`, `hr_sla_rule_edited` (also used for a stage-map change), `hr_sla_rule_switched`, `hr_kpi_uploaded` (= backend HrSlaRuleAdded, HrSlaRuleEdited, HrSlaRuleSwitched, HrKpiUploaded) and a new one, **`hr_persona_thresholds_changed`**, which the backend should add as `HrPersonaThresholdsChanged`.
+`hr_sla_rule_added`, `hr_sla_rule_edited` (also used for a stage-map change), `hr_sla_rule_switched` (= backend HrSlaRuleAdded, HrSlaRuleEdited, HrSlaRuleSwitched; **HrKpiUploaded is dropped**, see 13) and a new one, **`hr_persona_thresholds_changed`**, which the backend should add as `HrPersonaThresholdsChanged`.
 
 ### 12.8 Excel upload
 
-The upload card lists the KPIs that can be uploaded (source `excel` or `not_recorded`) and says an Odoo-sourced KPI is rejected, as in the backend.
+Removed (see section 13).
 
 ### 12.9 Route prefix
 
 Every path in this spec now uses `/api/v1/hr` as built.
+
+## 13. Changes of 29 Nov (third round): one source per number, no files, no call-center agents
+
+### 13.1 KPI results come from the system that records the work
+
+`hr_kpi.source` is now `odoo` | `crm` | `not_recorded` (`excel` removed).
+
+| Job | KPIs | Read from |
+|---|---|---|
+| Sales agent | First response within SLA %, lead activities on time %, lead conversion %, customer score /5 | **CRM**, the same records and formulas as the Sales agents report (`agentMetrics` in `data/agents.ts`: `firstOnTimePct`, `actsOnTimePct`, `conversionPct`, `avgScore`), per calendar month |
+| Leasing agent | Leases signed, renewal rate | CRM |
+| After-Sales officer | Maintenance closed on time | CRM |
+| Sales support officer | Requests answered the same day | CRM |
+| Recruiter | Time to hire, hires against target | Odoo |
+| Purchasing officer | Discount negotiated, delivery on time | Odoo (Purchase) |
+| Accountant | Month-end close on time | not recorded yet (gap) |
+| All | Soft skills, appraisals | Odoo |
+
+Rule: the HR page never computes its own version of a CRM number. A sales agent's KPI actual for a month = the Sales agents report's figure for that agent and month. Build one CRM metrics service and call it from both.
+`hr_kpi_score` keeps only Odoo-recorded results; CRM results are computed from the CRM records per employee and period (cache them if needed, with `source = crm`).
+
+### 13.2 Identity mapping Odoo ↔ CRM
+
+New field `hr_employee.crm_user_id` (from Odoo `x_crm_user_id`, or matched on identical work email). An employee in a CRM-measured job without it gets **no** CRM KPI results (empty, flagged on the Data sources tab); nothing is guessed. Requested from Mahmoud in the Odoo doc (section 5, "Employee ↔ CRM link").
+
+### 13.3 No call-center agents
+
+PSI has no inbound call-center agents: inbound goes to the IVR or the AI line, outbound is AI. The IVR / AI does not transfer to HR or Sales; it records a request and HR (or Sales) calls back. So:
+- the "Call center" department and the "Call center agent" job are removed from the sample data, with their KPIs (calls handled, QA score, engagement);
+- the IVR area of the SLAs is "IVR / AI requests" (request left → HR reached the caller → closed);
+- the Odoo IVR record (doc section 4.1) is the HR follow-up of a request left through the IVR or the AI line.
+
+### 13.4 Removed
+
+`excel` KPI source · `hr_kpi_upload` · `POST/GET /api/v1/hr/kpi-uploads` · audit kind `HrKpiUploaded` (frontend `hr_kpi_uploaded` removed) · the call-center job and department in seeders.

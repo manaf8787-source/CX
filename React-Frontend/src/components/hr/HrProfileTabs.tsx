@@ -1,17 +1,17 @@
 import { useMemo, useState } from 'react'
-import { ChevronRight, SlidersHorizontal, Upload } from 'lucide-react'
+import { ChevronRight, ExternalLink, SlidersHorizontal } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { useAuditActor } from '@/auth/useAuditActor'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useI18n } from '@/i18n'
 import { ENVIRONMENTS } from '@/data/environments'
-import { CONTRACT_LABEL, DEPARTMENTS, EMPLOYEES, KPIS, KPI_SCORES, PERIODS, departmentOf, employeeOf, jobOf } from '@/data/hrPeople'
+import { CONTRACT_LABEL, DEPARTMENTS, EMPLOYEES, KPIS, KPI_SCORES, KPI_SOURCE_LABEL, PERIODS, departmentOf, employeeOf, jobOf } from '@/data/hrPeople'
 import {
   APPRAISALS,
   APPRAISAL_STATUS_LABEL,
   CYCLES,
   ENV_MOVES,
-  KPI_UPLOADS,
   LIFECYCLE_CASES,
   ODOO_MODELS,
   OWNER_LABEL,
@@ -150,11 +150,25 @@ export function EmployeeProfile({ employeeRef, onClose, onOpen }: { employeeRef:
               )}
 
               <section className="flex flex-col gap-2">
-                <h3 className="text-sm font-medium">{t('Scorecard by month', 'بطاقة الأداء شهرياً')}</h3>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-medium">{t('Scorecard by month', 'بطاقة الأداء شهرياً')}</h3>
+                  {e.crmUserId && (
+                    <Link to="/agents/sales" className="text-primary inline-flex items-center gap-1 text-xs font-medium hover:underline">
+                      {t('Same numbers in the Sales agents report', 'نفس الأرقام في تقرير وكلاء المبيعات')}
+                      <ExternalLink aria-hidden className="size-3.5" />
+                    </Link>
+                  )}
+                </div>
+                {KPIS.some((k) => k.jobId === e.jobId && k.source === 'crm') && !e.crmUserId && (
+                  <p className="text-muted-foreground text-xs">
+                    {t('Not linked to a CRM user yet, so the CRM KPIs are empty.', 'غير مربوط بمستخدم في CRM بعد، لذلك مؤشرات CRM فارغة.')}
+                  </p>
+                )}
                 <Table>
                   <TableHeader>
                     <TableRow>
                       <TableHead>{t('KPI', 'المؤشر')}</TableHead>
+                      <TableHead>{t('Source', 'المصدر')}</TableHead>
                       <TableHead className="text-end">{t('Weight', 'الوزن')}</TableHead>
                       {PERIODS.map((pr) => (
                         <TableHead key={pr} className="text-end">
@@ -167,6 +181,7 @@ export function EmployeeProfile({ employeeRef, onClose, onOpen }: { employeeRef:
                     {KPIS.filter((k) => k.jobId === e.jobId).map((k) => (
                       <TableRow key={k.id}>
                         <TableCell>{L(k.name)}</TableCell>
+                        <TableCell className="text-muted-foreground text-xs">{L(KPI_SOURCE_LABEL[k.source])}</TableCell>
                         <TableCell className="text-end tabular-nums">{k.weight}%</TableCell>
                         {PERIODS.map((pr) => {
                           const s = KPI_SCORES.find((x) => x.employeeRef === e.ref && x.kpiId === k.id && x.period === pr)
@@ -789,19 +804,19 @@ function ThresholdsDialog({ onClose }: { onClose: () => void }) {
 
 export function OdooConnectionTab() {
   const { t, L } = useI18n()
-  const [uploaded, setUploaded] = useState<string | null>(null)
-  const { log } = useAuditActor()
-  const uploadable = KPIS.filter((k) => k.source !== 'odoo')
   const gaps = KPIS.filter((k) => k.source === 'not_recorded')
+  const crmJobs = [...new Set(KPIS.filter((k) => k.source === 'crm').map((k) => k.jobId))]
+  const crmPeople = EMPLOYEES.filter((e) => e.active && crmJobs.includes(e.jobId))
+  const linked = crmPeople.filter((e) => e.crmUserId)
   const fmt = (iso?: string) =>
     iso ? new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Dubai', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—'
   return (
     <div className="flex flex-col gap-4">
       <SectionCard
-        title={t('Odoo models', 'موديلات Odoo')}
+        title={t('Data sources', 'مصادر البيانات')}
         description={t(
-          'What the portal reads from Odoo, how many records, and the last sync (every 15 minutes). Read-only.',
-          'ما تقرأه البوابة من Odoo، وعدد السجلات، وآخر مزامنة (كل 15 دقيقة). قراءة فقط.',
+          'What the portal reads, from which system, and the last sync (every 15 minutes). Read-only. Nothing is typed in or uploaded from a file.',
+          'ما تقرأه البوابة، ومن أي نظام، وآخر مزامنة (كل 15 دقيقة). قراءة فقط. لا شيء يُدخل يدوياً أو يُرفع من ملف.',
         )}
         contentClassName={IN_CARD}
       >
@@ -809,7 +824,7 @@ export function OdooConnectionTab() {
           <TableHeader>
             <TableRow>
               <TableHead>{t('Data', 'البيانات')}</TableHead>
-              <TableHead>{t('Odoo model', 'موديل Odoo')}</TableHead>
+              <TableHead>{t('System and model', 'النظام والموديل')}</TableHead>
               <TableHead className="text-end">{t('Records', 'السجلات')}</TableHead>
               <TableHead>{t('Last sync (Gulf time)', 'آخر مزامنة (توقيت الخليج)')}</TableHead>
               <TableHead>{t('Status', 'الحالة')}</TableHead>
@@ -819,7 +834,7 @@ export function OdooConnectionTab() {
             {ODOO_MODELS.map((m) => (
               <TableRow key={m.model}>
                 <TableCell>{L(m.label)}</TableCell>
-                <TableCell className="font-mono text-xs">{m.model}</TableCell>
+                <TableCell className="font-mono text-xs">{m.model.startsWith('CRM') ? m.model : `Odoo · ${m.model}`}</TableCell>
                 <TableCell className="text-end tabular-nums">{m.state === 'not_connected' ? '—' : m.records.toLocaleString('en')}</TableCell>
                 <TableCell className="tabular-nums">{fmt(m.lastSync)}</TableCell>
                 <TableCell>
@@ -834,80 +849,74 @@ export function OdooConnectionTab() {
       </SectionCard>
       <div className="grid gap-4 lg:grid-cols-2">
         <SectionCard
-          title={t('KPIs from Excel', 'مؤشرات من Excel')}
+          title={t('Where each KPI is read from', 'من أين يُقرأ كل مؤشر')}
           description={t(
-            'For KPIs Odoo does not hold: one row per employee and period (employee id, KPI, period, actual). Rows that do not match an employee or a KPI are rejected and listed.',
-            'للمؤشرات غير الموجودة في Odoo: صف لكل موظف وفترة (رقم الموظف، المؤشر، الفترة، الفعلي). الصفوف التي لا تطابق موظفاً أو مؤشراً تُرفض وتُعرض.',
+            'Odoo holds what each job is measured on (KPI, weight, target, cycle) and the appraisals. The actual result is read from the system that records the work: the CRM for sales, leasing and After-Sales (the same records as the Sales agents report), Odoo for HR and purchasing.',
+            'Odoo يحمل ما تُقاس عليه كل وظيفة (المؤشر، الوزن، المستهدف، الدورة) والتقييمات. والنتيجة الفعلية تُقرأ من النظام الذي يسجّل العمل: CRM للمبيعات والتأجير وما بعد البيع (نفس سجلات تقرير وكلاء المبيعات)، وOdoo للموارد البشرية والمشتريات.',
           )}
-          actions={
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                setUploaded('kpi-upload-2026-11.xlsx')
-                log('hr_kpi_uploaded', { en: 'Uploaded kpi-upload-2026-11.xlsx (sample)', ar: 'رفع kpi-upload-2026-11.xlsx (تجريبي)' })
-              }}
-            >
-              <Upload aria-hidden className="size-4" />
-              {t('Upload Excel', 'رفع Excel')}
-            </Button>
-          }
           contentClassName={IN_CARD}
         >
-          <p className="text-muted-foreground mb-2 text-xs">
-            {t('KPIs that can be uploaded (those not held in Odoo): ', 'المؤشرات التي يمكن رفعها (غير الموجودة في Odoo): ')}
-            {uploadable.map((k) => `${L(k.name)} (${L(jobOf(k.jobId).name)})`).join(' · ')}.{' '}
-            {t('A KPI that comes from Odoo is rejected in an upload.', 'المؤشر الذي يأتي من Odoo يُرفض عند الرفع.')}
-          </p>
-          {uploaded && (
-            <p role="status" className="text-muted-foreground mb-2 text-sm">
-              {t(
-                `${uploaded}: checked in the prototype only; the backend validates and stores it.`,
-                `${uploaded}: فُحص في النموذج فقط؛ الباك إند يتحقق منه ويحفظه.`,
-              )}
-            </p>
-          )}
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>{t('File', 'الملف')}</TableHead>
-                <TableHead>{t('Period', 'الفترة')}</TableHead>
-                <TableHead className="text-end">{t('Rows', 'الصفوف')}</TableHead>
-                <TableHead className="text-end">{t('Rejected', 'مرفوض')}</TableHead>
-                <TableHead>{t('Uploaded', 'رُفع')}</TableHead>
+                <TableHead>{t('KPI', 'المؤشر')}</TableHead>
+                <TableHead>{t('Job position', 'المسمى الوظيفي')}</TableHead>
+                <TableHead>{t('Read from', 'يُقرأ من')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {KPI_UPLOADS.map((u) => (
-                <TableRow key={u.id}>
-                  <TableCell className="font-mono text-xs">{u.file}</TableCell>
-                  <TableCell>{u.period}</TableCell>
-                  <TableCell className="text-end tabular-nums">{u.rows}</TableCell>
-                  <TableCell className="text-end tabular-nums">{u.rejected}</TableCell>
+              {KPIS.filter((k) => k.type === 'quantitative').map((k) => (
+                <TableRow key={k.id}>
+                  <TableCell>{L(k.name)}</TableCell>
+                  <TableCell>{L(jobOf(k.jobId).name)}</TableCell>
                   <TableCell>
-                    {u.uploadedOn} · {L(u.by)}
+                    {k.source === 'not_recorded' ? <StatusBadge tone="warning">{L(KPI_SOURCE_LABEL[k.source])}</StatusBadge> : L(KPI_SOURCE_LABEL[k.source])}
                   </TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
         </SectionCard>
-        <SectionCard
-          title={t(`KPIs not recorded anywhere (${gaps.length})`, `مؤشرات غير مسجّلة في أي نظام (${gaps.length})`)}
-          description={t(
-            'Defined for a job but with no source yet. HR decides: record in Odoo, or upload by Excel.',
-            'معرّفة لوظيفة لكن بلا مصدر بعد. الموارد البشرية تقرر: تسجيلها في Odoo أو رفعها بملف Excel.',
-          )}
-        >
-          <ul className="flex flex-col gap-2 text-sm">
-            {gaps.map((k) => (
-              <li key={k.id} className="flex justify-between gap-3">
-                <span>{L(k.name)}</span>
-                <span className="text-muted-foreground">{L(jobOf(k.jobId).name)}</span>
-              </li>
-            ))}
-          </ul>
-        </SectionCard>
+        <div className="flex flex-col gap-4">
+          <SectionCard
+            title={t('Employees linked to the CRM', 'الموظفون المربوطون بـ CRM')}
+            description={t(
+              'Each employee measured by the CRM needs their CRM user id in Odoo (matched on the work email). Without it their CRM KPIs stay empty; nothing is guessed.',
+              'كل موظف تقيسه CRM يحتاج رقم مستخدمه في CRM داخل Odoo (المطابقة بالبريد الوظيفي). بدونه تبقى مؤشرات CRM فارغة؛ لا شيء يُفترض.',
+            )}
+          >
+            <p className="text-2xl tabular-nums">
+              {linked.length} / {crmPeople.length}
+            </p>
+            {crmPeople.length > linked.length && (
+              <p className="text-muted-foreground mt-1 text-sm">
+                {t(`${crmPeople.length - linked.length} not linked yet: `, `${crmPeople.length - linked.length} غير مربوطين بعد: `)}
+                {crmPeople
+                  .filter((e) => !e.crmUserId)
+                  .slice(0, 6)
+                  .map((e) => `${L(e.name)} (${L(jobOf(e.jobId).name)})`)
+                  .join(' · ')}
+                {crmPeople.length - linked.length > 6 ? ' …' : ''}
+              </p>
+            )}
+          </SectionCard>
+          <SectionCard
+            title={t(`KPIs no system records yet (${gaps.length})`, `مؤشرات لا يسجّلها أي نظام بعد (${gaps.length})`)}
+            description={t(
+              'Defined for a job but no system holds the result. HR decides where it is recorded (Odoo) before it is measured.',
+              'معرّفة لوظيفة لكن لا يوجد نظام يحمل النتيجة. الموارد البشرية تقرر أين تُسجّل (Odoo) قبل قياسها.',
+            )}
+          >
+            <ul className="flex flex-col gap-2 text-sm">
+              {gaps.map((k) => (
+                <li key={k.id} className="flex justify-between gap-3">
+                  <span>{L(k.name)}</span>
+                  <span className="text-muted-foreground">{L(jobOf(k.jobId).name)}</span>
+                </li>
+              ))}
+            </ul>
+          </SectionCard>
+        </div>
       </div>
     </div>
   )

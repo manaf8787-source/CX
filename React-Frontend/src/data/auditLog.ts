@@ -22,11 +22,10 @@ export type AuditKind =
   | 'export_revoked'
   | 'data_exported'
   | 'action'
-  // 29 Nov: HR performance (backend AuditKind HrSlaRuleAdded, HrSlaRuleEdited, HrSlaRuleSwitched, HrKpiUploaded, HrPersonaThresholdsChanged)
+  // 29 Nov: HR performance (backend AuditKind HrSlaRuleAdded, HrSlaRuleEdited, HrSlaRuleSwitched, HrPersonaThresholdsChanged)
   | 'hr_sla_rule_added'
   | 'hr_sla_rule_edited'
   | 'hr_sla_rule_switched'
-  | 'hr_kpi_uploaded'
   | 'hr_persona_thresholds_changed'
 
 export interface AuditEntry {
@@ -62,7 +61,6 @@ export const AUDIT_KIND_LABEL: Record<AuditKind, Bi> = {
   hr_sla_rule_added: { en: 'Added an HR SLA', ar: 'أضاف اتفاقية خدمة للموارد البشرية' },
   hr_sla_rule_edited: { en: 'Changed an HR SLA', ar: 'عدّل اتفاقية خدمة للموارد البشرية' },
   hr_sla_rule_switched: { en: 'Switched an HR SLA on or off', ar: 'فعّل أو أوقف اتفاقية خدمة للموارد البشرية' },
-  hr_kpi_uploaded: { en: 'Uploaded HR KPIs (Excel)', ar: 'رفع مؤشرات الموارد البشرية (Excel)' },
   hr_persona_thresholds_changed: { en: 'Changed the employee persona thresholds', ar: 'عدّل حدود أنماط الموظفين' },
 }
 

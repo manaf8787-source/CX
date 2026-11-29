@@ -67,7 +67,7 @@ export const PERSONAS: Record<PersonaId, { name: Bi; rule: Bi; action: Bi; tone:
   no_data: {
     name: { en: 'Not enough data', ar: 'بيانات غير كافية' },
     rule: { en: 'No KPI results recorded for this employee yet.', ar: 'لا نتائج مؤشرات مسجلة لهذا الموظف بعد.' },
-    action: { en: 'Record the KPIs for the job (Odoo or Excel upload).', ar: 'تسجيل مؤشرات الوظيفة (Odoo أو رفع Excel).' },
+    action: { en: 'Link the employee to the system that records the KPIs (Odoo or the CRM).', ar: 'ربط الموظف بالنظام الذي يسجّل المؤشرات (Odoo أو CRM).' },
     tone: 'neutral',
   },
 }
@@ -252,7 +252,12 @@ export const PERSONA_DETAIL: Record<PersonaId, { who: Bi; why: Bi; actions: Bi[]
   no_data: {
     who: { en: 'No KPI result recorded for them yet.', ar: 'لا نتيجة مؤشرات مسجلة لهم بعد.' },
     why: { en: 'A persona needs results; without them the employee is not classified.', ar: 'النمط يحتاج إلى نتائج؛ بدونها لا يُصنّف الموظف.' },
-    actions: [{ en: 'Record the KPIs for the job, in Odoo or by Excel upload.', ar: 'تسجيل مؤشرات الوظيفة، في Odoo أو برفع Excel.' }],
+    actions: [
+      {
+        en: 'Link the employee to the system that records the KPIs (Odoo or the CRM), or record the KPI in Odoo.',
+        ar: 'ربط الموظف بالنظام الذي يسجّل المؤشرات (Odoo أو CRM)، أو تسجيل المؤشر في Odoo.',
+      },
+    ],
   },
 }
 

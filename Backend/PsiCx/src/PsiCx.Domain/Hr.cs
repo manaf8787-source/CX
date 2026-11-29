@@ -5,7 +5,9 @@ namespace PsiCx.Domain;
 
 public enum HrKpiType { Quantitative, SoftSkill }
 public enum HrKpiCycle { Monthly, Quarterly, HalfYear, Yearly }
-public enum HrKpiSource { Odoo, Excel, NotRecorded }
+/// <summary>Where a KPI result is read from (29 Nov, third round): Odoo, the CRM (same records as the Sales agents report) or nowhere yet. No Excel or manual entry.</summary>
+public enum HrKpiSource { Odoo, Crm, NotRecorded }
+public enum HrContract { FullTime, PartTime, Probation }
 
 public enum SlaArea { Ivr, Recruitment, Onboarding, Exit, Requests }
 public enum SlaUnit { WorkingDays, Hours }
@@ -18,9 +20,17 @@ public enum LifecycleOwner { Hr, It, Manager, Finance }
 public sealed record HrDepartment(int Id, EnvId EnvId, string NameEn, string NameAr, int? ParentId, bool CustomerFacing);
 public sealed record HrJob(int Id, EnvId EnvId, string NameEn, string NameAr, int DepartmentId);
 
-/// <summary>Shown by reference and job, never by name.</summary>
+/// <summary>A training completed or a recognition received, with its date.</summary>
+public sealed record HrDated(string Name, DateOnly On);
+
+/// <summary>
+/// An employee from Odoo. Name, work email and mobile are returned only to the HR director, the Super admin and the Admin (the only roles that open the page).
+/// <c>CrmUserId</c> links the Odoo employee to the CRM user; without it an employee in a CRM-measured job gets no CRM results.
+/// </summary>
 public sealed record HrEmployee(
-    string Ref, EnvId EnvId, int DepartmentId, int JobId, string? ManagerRef, bool CustomerFacing, DateOnly JoinedOn, bool Active, DateOnly? DepartedOn);
+    string Ref, EnvId EnvId, int DepartmentId, int JobId, string? ManagerRef, bool CustomerFacing, DateOnly JoinedOn, bool Active, DateOnly? DepartedOn,
+    Bi? Name = null, string? WorkEmail = null, string? MobilePhone = null, string? Grade = null, HrContract? Contract = null, string? WorkLocation = null,
+    IReadOnlyList<string>? Languages = null, string? CrmUserId = null, IReadOnlyList<HrDated>? Trainings = null, IReadOnlyList<HrDated>? Recognitions = null);
 
 public sealed record HrEnvMove(string EmployeeRef, EnvId From, EnvId To, DateOnly On);
 
@@ -59,6 +69,3 @@ public sealed record HrPersonaRow(string EmployeeRef, string PersonaId, decimal?
 
 /// <summary>Which Odoo model was synced last, and how many records it holds.</summary>
 public sealed record HrSyncEntry(string Model, string Label, int Count, DateTimeOffset? LastSync);
-
-public sealed record HrKpiUpload(
-    string Id, string FileName, string Period, IReadOnlyList<int> KpiIds, int Rows, int Rejected, string UploadedBy, DateTimeOffset UploadedOn);

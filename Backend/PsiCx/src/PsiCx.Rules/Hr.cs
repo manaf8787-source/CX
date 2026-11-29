@@ -143,8 +143,8 @@ public static class HrKpiScoring
     }
 }
 
-/// <summary>Thresholds of the persona rules (90, 70, 80, ±8); a setting the HR director can edit later.</summary>
-public sealed record PersonaThresholds(decimal Star = 90, decimal Needs = 70, decimal Relationship = 80, decimal Trend = 8, decimal Skills = 100);
+/// <summary>Thresholds of the persona rules: high 90, gap 80, low 70, trend ±8, skills 100 (spec 12.4). Setting hr_persona_thresholds, edited by the HR director and the admins.</summary>
+public sealed record PersonaThresholds(decimal High = 90, decimal Gap = 80, decimal Low = 70, decimal Trend = 8, decimal Skills = 100);
 
 public sealed record PersonaResult(string PersonaId, string ActionId, decimal? Results, decimal? Skills, decimal? Trend);
 
@@ -179,12 +179,12 @@ public static class HrPersonas
         t ??= new PersonaThresholds();
         PersonaResult R(string id, string action) => new(id, action, results, skills, trend);
         if (results is null) return R(NotEnoughData, "record_kpis");
-        if (results >= t.Star && (skills is null || skills >= t.Skills)) return R(Star, "recognise");
-        if (results < t.Needs && (skills is null || skills < t.Skills)) return R(NeedsSupport, "development_plan");
+        if (results >= t.High && (skills is null || skills >= t.Skills)) return R(Star, "recognise");
+        if (results < t.Low && (skills is null || skills < t.Skills)) return R(NeedsSupport, "development_plan");
         if (trend is { } up && up >= t.Trend) return R(Rising, "acknowledge");
         if (trend is { } down && down <= -t.Trend) return R(Slipping, "manager_check_in");
-        if (results >= t.Star) return R(ResultsDriven, "soft_skills_coaching");
-        if (skills is { } s && s >= t.Skills && results < t.Relationship) return R(RelationshipBuilder, "conversion_coaching");
+        if (results >= t.High) return R(ResultsDriven, "soft_skills_coaching");
+        if (skills is { } s && s >= t.Skills && results < t.Gap) return R(RelationshipBuilder, "conversion_coaching");
         return R(Steady, "normal_appraisal");
     }
 }

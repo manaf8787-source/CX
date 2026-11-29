@@ -1,4 +1,3 @@
-using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 using PsiCx.Application;
@@ -17,7 +16,7 @@ public class HrTests
     private static readonly Actor AdminU = new("u-ad", "ad@psi.sample", Useradmin);
     private static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-11-29T08:00:00Z"); // Sunday 12:00 Gulf
 
-    private sealed record Rig(HrDirectoryService Dir, HrSlaService Sla, HrSyncService Sync, HrKpiUploadService Up, InMemoryHrStore Store, InMemoryAuditStore Audit, ISettingsStore Settings, FakeClock Clock);
+    private sealed record Rig(HrDirectoryService Dir, HrSlaService Sla, HrSyncService Sync, HrExportService Export, InMemoryHrStore Store, InMemoryAuditStore Audit, ISettingsStore Settings, FakeClock Clock, HrEngine Engine, AuditService AuditSvc, InMemoryUserStore Users);
 
     private static Rig Make()
     {
@@ -28,8 +27,9 @@ public class HrTests
         var cfg = new SettingsHrConfigSource(settings);
         var engine = new HrEngine(store, cfg, new DefaultRules(), clock);
         var auditSvc = new AuditService(audit, clock);
-        return new Rig(new HrDirectoryService(store, cfg, clock), new HrSlaService(store, engine, auditSvc, clock), new HrSyncService(store, cfg, engine, clock),
-            new HrKpiUploadService(store, engine, auditSvc, clock), store, audit, settings, clock);
+        var users = new InMemoryUserStore();
+        var dir = new HrDirectoryService(store, cfg, clock);
+        return new Rig(dir, new HrSlaService(store, engine, auditSvc, clock), new HrSyncService(store, cfg, engine, clock), new HrExportService(dir, users, auditSvc, clock), store, audit, settings, clock, engine, auditSvc, users);
     }
 
     private static DateTimeOffset At(string gulf) => new DateTimeOffset(DateTime.Parse(gulf), TimeSpan.FromHours(4)).ToUniversalTime();
@@ -209,7 +209,7 @@ public class HrTests
         foreach (var role in new[] { Cxmgr, Cxteam, Hrspec, Envmgmt, Exec, Custom })
         {
             var a = new Actor("u", "u@x", role, EnvId.Dub);
-            Assert.Equal(Failure.Forbidden, (await r.Dir.EmployeesAsync(a, null, null, null, null, 1, 10)).Error);
+            Assert.Equal(Failure.Forbidden, (await r.Dir.EmployeesAsync(a, new HrEmployeeQuery(), 1, 10)).Error);
             Assert.Equal(Failure.Forbidden, (await r.Dir.KpisAsync(a, null, null, null, null)).Error);
             Assert.Equal(Failure.Forbidden, (await r.Dir.ProfileAsync(a, "E1", null)).Error);
             Assert.Equal(Failure.Forbidden, (await r.Dir.PersonasAsync(a, null, null, null)).Error);
@@ -221,11 +221,13 @@ public class HrTests
             Assert.Equal(Failure.Forbidden, (await r.Sla.SummaryAsync(a, null, null, null)).Error);
             Assert.Equal(Failure.Forbidden, r.Sla.Events(a).Error);
             Assert.Equal(Failure.Forbidden, (await r.Sync.IngestAsync(a, new HrSyncBatch())).Error);
-            Assert.Equal(Failure.Forbidden, (await r.Up.UploadAsync(a, "a.csv", [1])).Error);
+            Assert.Equal(Failure.Forbidden, (await r.Export.ExportAsync(a, new HrEmployeeQuery())).Error);
+            Assert.Equal(Failure.Forbidden, (await r.Dir.KpiSourcesAsync(a, null)).Error);
+            Assert.Equal(Failure.Forbidden, (await r.Dir.CrmLinksAsync(a, null)).Error);
         }
-        Assert.Equal(Failure.Unauthenticated, (await r.Dir.EmployeesAsync(null, null, null, null, null, 1, 10)).Error);
+        Assert.Equal(Failure.Unauthenticated, (await r.Dir.EmployeesAsync(null, new HrEmployeeQuery(), 1, 10)).Error);
         Assert.Equal(Failure.Unauthenticated, (await r.Sla.RulesAsync(null)).Error);
-        foreach (var ok in new[] { Hr, SuperAdmin, AdminU }) Assert.True((await r.Dir.EmployeesAsync(ok, null, null, null, null, 1, 10)).IsOk);
+        foreach (var ok in new[] { Hr, SuperAdmin, AdminU }) Assert.True((await r.Dir.EmployeesAsync(ok, new HrEmployeeQuery(), 1, 10)).IsOk);
     }
 
     // ------- data
@@ -235,15 +237,17 @@ public class HrTests
         Jobs: [new(10, EnvId.Dub, "Sales agent", "وكيل", 3), new(20, EnvId.Auh, "Sales agent", "وكيل", 2)],
         Employees:
         [
-            new("E1", EnvId.Dub, 3, 10, "M1", true, new DateOnly(2025, 1, 1), true, null),
-            new("E2", EnvId.Dub, 3, 10, "M1", true, new DateOnly(2025, 1, 1), true, null),
-            new("E3", EnvId.Auh, 2, 20, "M2", true, new DateOnly(2025, 1, 1), true, null),
-            new("E4", EnvId.Dub, 3, 10, "M1", true, new DateOnly(2024, 1, 1), false, new DateOnly(2026, 6, 30)),
+            new("E1", EnvId.Dub, 3, 10, "M1", true, new DateOnly(2025, 1, 1), true, null, new Bi("Layla Haddad", "ليلى حداد"), "layla@psi.sample", "+971 50 123 4567", "G3", HrContract.FullTime, "Dubai office", ["en", "ar"], "crm-1",
+                [new("Negotiation skills", new DateOnly(2026, 3, 1))], [new("Employee of the month", new DateOnly(2026, 5, 1))]),
+            new("E2", EnvId.Dub, 3, 10, "M1", true, new DateOnly(2025, 1, 1), true, null, new Bi("Omar Nasser", "عمر ناصر"), "omar@psi.sample", "+971 55 765 4321", "G2", HrContract.Probation),
+            new("E3", EnvId.Auh, 2, 20, "M2", true, new DateOnly(2025, 1, 1), true, null, new Bi("Sara Khalil", "سارة خليل"), "sara@psi.sample", "+971 52 000 1111"),
+            new("E4", EnvId.Dub, 3, 10, "M1", true, new DateOnly(2024, 1, 1), false, new DateOnly(2026, 6, 30), new Bi("Yousef Ali", "يوسف علي")),
+            new("M1", EnvId.Dub, 3, 10, null, false, new DateOnly(2020, 1, 1), true, null, new Bi("Mona Said", "منى سعيد")),
         ],
         Kpis:
         [
             new(100, 10, "Conversion", "التحويل", HrKpiType.Quantitative, 60, null, 50, "%", true, HrKpiCycle.Monthly, HrKpiSource.Odoo),
-            new(101, 10, "Quality", "الجودة", HrKpiType.Quantitative, 40, null, 90, "%", true, HrKpiCycle.Monthly, HrKpiSource.Excel),
+            new(101, 10, "Quality", "الجودة", HrKpiType.Quantitative, 40, null, 90, "%", true, HrKpiCycle.Monthly, HrKpiSource.Crm),
             new(102, 10, "Teamwork", "العمل الجماعي", HrKpiType.SoftSkill, 0, null, null, null, true, HrKpiCycle.Yearly, HrKpiSource.NotRecorded),
             new(200, 20, "Conversion", "التحويل", HrKpiType.Quantitative, 100, null, 50, "%", true, HrKpiCycle.Monthly, HrKpiSource.Odoo),
         ],
@@ -266,13 +270,13 @@ public class HrTests
     public async Task The_environment_filter_narrows_every_list_and_a_profile_outside_it_is_not_found()
     {
         var r = await Loaded();
-        Assert.Equal(4, (await r.Dir.EmployeesAsync(Hr, null, null, null, null, 1, 50)).Value!.Total);
-        Assert.Equal(3, (await r.Dir.EmployeesAsync(Hr, null, null, null, "active", 1, 50)).Value!.Total);
-        Assert.Equal(3, (await r.Dir.EmployeesAsync(Hr, EnvId.Dub, null, null, null, 1, 50)).Value!.Total); // E1, E2 and the leaver E4
-        Assert.Equal(2, (await r.Dir.EmployeesAsync(Hr, EnvId.Dub, null, null, "active", 1, 50)).Value!.Total);
-        Assert.Equal(1, (await r.Dir.EmployeesAsync(Hr, EnvId.Auh, null, null, null, 1, 50)).Value!.Total);
+        Assert.Equal(5, (await r.Dir.EmployeesAsync(Hr, new HrEmployeeQuery(), 1, 50)).Value!.Total);
+        Assert.Equal(4, (await r.Dir.EmployeesAsync(Hr, new HrEmployeeQuery(Status: "active"), 1, 50)).Value!.Total);
+        Assert.Equal(4, (await r.Dir.EmployeesAsync(Hr, new HrEmployeeQuery(EnvId.Dub), 1, 50)).Value!.Total); // E1, E2, M1 and the leaver E4
+        Assert.Equal(3, (await r.Dir.EmployeesAsync(Hr, new HrEmployeeQuery(EnvId.Dub, Status: "active"), 1, 50)).Value!.Total);
+        Assert.Equal(1, (await r.Dir.EmployeesAsync(Hr, new HrEmployeeQuery(EnvId.Auh), 1, 50)).Value!.Total);
         Assert.Equal(Failure.NotFound, (await r.Dir.ProfileAsync(Hr, "E3", EnvId.Dub)).Error);
-        Assert.Equal(Failure.Invalid, (await r.Dir.EmployeesAsync(Hr, null, null, null, "gone", 1, 50)).Error);
+        Assert.Equal(Failure.Invalid, (await r.Dir.EmployeesAsync(Hr, new HrEmployeeQuery(Status: "gone"), 1, 50)).Error);
         Assert.Equal("100,101,102", string.Join(",", (await r.Dir.KpisAsync(Hr, null, null, EnvId.Dub, null)).Value!.Select(k => k.Kpi.Id)));
         Assert.Equal("200", string.Join(",", (await r.Dir.KpisAsync(Hr, null, null, EnvId.Auh, null)).Value!.Select(k => k.Kpi.Id)));
     }
@@ -320,27 +324,39 @@ public class HrTests
     {
         var r = await Loaded();
         var o = (await r.Dir.PersonasAsync(Hr, EnvId.Dub, null, null)).Value!;
-        Assert.Equal(2, o.Total); // E1 and E2; the leaver is not active
+        Assert.Equal(3, o.Total); // E1, E2 and M1; the leaver is not active
         Assert.Equal(8, o.Personas.Count);
         Assert.Equal(1, o.Personas.Single(x => x.PersonaId == "needs_support").Count); // E2: 60% results, skills 50%
         Assert.Equal("E2", o.Personas.Single(x => x.PersonaId == "needs_support").Employees.Single());
         Assert.Equal(1, o.Personas.Single(x => x.PersonaId == "rising").Count); // E1: 50, 80, 100: trend up
         Assert.Equal(1, (await r.Dir.PersonasAsync(Hr, EnvId.Auh, null, null)).Value!.Total);
-        Assert.Equal(0, (await r.Dir.PersonasAsync(Hr, EnvId.Dub, false, null)).Value!.Total);
+        Assert.Equal(1, (await r.Dir.PersonasAsync(Hr, EnvId.Dub, false, null)).Value!.Total); // only the manager M1 is not customer-facing
     }
 
     [Fact]
-    public async Task Persona_thresholds_are_a_setting_and_a_change_moves_the_persona()
+    public async Task Persona_criteria_are_validated_saved_with_their_own_audit_kind_and_every_persona_is_recomputed_on_save()
     {
         var r = await Loaded();
-        var el = JsonSerializer.Deserialize<JsonElement>("{\"star\":99,\"needs\":70,\"relationship\":80,\"trend\":60,\"skills\":100}");
-        Assert.Null(new HrPersonaThresholdsValidator().Validate(el, null));
-        await r.Settings.TryAppendAsync(new SettingVersion(SettingKeys.HrPersonaThresholds, 1, el, Now, "u-hr", Hrmgr, null));
-        await r.Sync.IngestAsync(Hr, new HrSyncBatch());
-        var o = (await r.Dir.PersonasAsync(Hr, EnvId.Dub, null, null)).Value!;
-        Assert.Equal(0, o.Personas.Single(x => x.PersonaId == "rising").Count); // E1's trend is 50 and the limit is now 60
-        Assert.Equal(1, o.Personas.Single(x => x.PersonaId == "relationship_builder").Count);
-        Assert.NotNull(new HrPersonaThresholdsValidator().Validate(JsonSerializer.Deserialize<JsonElement>("{\"star\":60,\"needs\":70}"), null));
+        var settings = new SettingsService(r.Settings, r.AuditSvc, r.Clock, [new HrPersonaThresholdsValidator()], [new HrSettingsHook(r.Engine)]);
+        JsonElement J(string t) => JsonSerializer.Deserialize<JsonElement>(t);
+        var v = new HrPersonaThresholdsValidator();
+        Assert.Null(v.Validate(J("{\"high\":90,\"gap\":80,\"low\":70,\"trend\":8,\"skills\":100}"), null));
+        Assert.NotNull(v.Validate(J("{\"high\":90,\"gap\":70,\"low\":70,\"trend\":8,\"skills\":100}"), null)); // low must be under gap
+        Assert.NotNull(v.Validate(J("{\"high\":70,\"gap\":80,\"low\":50,\"trend\":8,\"skills\":100}"), null)); // gap above high
+        Assert.NotNull(v.Validate(J("{\"high\":101,\"gap\":80,\"low\":70,\"trend\":8,\"skills\":100}"), null));
+        Assert.NotNull(v.Validate(J("{\"high\":90,\"gap\":80,\"low\":70,\"trend\":0,\"skills\":100}"), null));
+        Assert.NotNull(v.Validate(J("{\"high\":90,\"gap\":80,\"low\":70,\"trend\":51,\"skills\":100}"), null));
+        Assert.NotNull(v.Validate(J("{\"high\":90,\"gap\":80,\"low\":70,\"trend\":8,\"skills\":49}"), null));
+        Assert.NotNull(v.Validate(J("{\"high\":90,\"gap\":80,\"low\":70,\"trend\":8,\"skills\":151}"), null));
+
+        var before = (await r.Dir.PersonasAsync(Hr, EnvId.Dub, null, null)).Value!;
+        Assert.Equal(1, before.Personas.Single(x => x.PersonaId == "needs_support").Count); // E2: results 60 under the low limit 70
+        var saved = await settings.PutAsync(Hr, SettingKeys.HrPersonaThresholds, J("{\"high\":99,\"gap\":80,\"low\":55,\"trend\":8,\"skills\":100}"), 0, null);
+        Assert.True(saved.IsOk);
+        var after = (await r.Dir.PersonasAsync(Hr, EnvId.Dub, null, null)).Value!; // no sync in between: the save recomputed
+        Assert.Equal(0, after.Personas.Single(x => x.PersonaId == "needs_support").Count);
+        Assert.Equal(1, after.Personas.Single(x => x.PersonaId == "steady").Count);
+        Assert.Contains(AuditKind.HrPersonaThresholdsChanged, (await r.Audit.QueryAsync(new AuditQuery())).Items.Select(x => x.Kind));
         Assert.True(SettingKeys.CanEdit(SettingKeys.HrPersonaThresholds, Hrmgr));
         Assert.False(SettingKeys.CanEdit(SettingKeys.HrStageMap, Cxmgr));
     }
@@ -481,77 +497,152 @@ public class HrTests
         Assert.Equal("late", (await r.Dir.SyncStatusAsync(Hr)).Value!.Single(x => x.Model == "hr.employee").State);
     }
 
-    // ------- Excel upload
+    // ------- 29 Nov, second and third round
 
-    private static byte[] Csv(string text) => Encoding.UTF8.GetBytes(text);
-
-    [Fact]
-    public async Task A_csv_upload_stores_the_valid_rows_returns_the_rejected_ones_and_recomputes_the_personas()
+    private static async Task<Rig> WithExportUser(bool canExport)
     {
         var r = await Loaded();
-        var file = Csv("employee_ref,kpi_id,period,actual\nE1,101,2026-10,90\nE2,101,2026-10,45\nZZ,101,2026-10,10\nE1,100,2026-10,10\nE1,999,2026-10,10\nE1,101,2026-10,abc\nE4,101,2026-10,50\nE1,101,2026-13,50\nE3,101,2026-10,5\n");
-        var res = (await r.Up.UploadAsync(Hr, "quality.csv", file)).Value!;
-        Assert.Equal(9, res.Rows);
-        Assert.Equal(2, res.Accepted);
-        Assert.Equal(7, res.Rejected.Count);
-        Assert.Contains("No employee", res.Rejected.Single(x => x.Row == 4).Reason);
-        Assert.Contains("Odoo", res.Rejected.Single(x => x.Row == 5).Reason);
-        Assert.Contains("No KPI", res.Rejected.Single(x => x.Row == 6).Reason);
-        Assert.Contains("not a number", res.Rejected.Single(x => x.Row == 7).Reason);
-        Assert.Contains("not active", res.Rejected.Single(x => x.Row == 8).Reason);
-        Assert.Contains("period", res.Rejected.Single(x => x.Row == 9).Reason);
-        Assert.Contains("job", res.Rejected.Single(x => x.Row == 10).Reason);
-        var q = (await r.Dir.KpisAsync(Hr, 10, null, EnvId.Dub, "2026-10")).Value!.Single(x => x.Kpi.Id == 101);
-        Assert.Equal(2, q.Scored);
-        Assert.Equal(75m, q.AverageScore); // 90/90 = 100 and 45/90 = 50
-        Assert.Equal(1, (await r.Up.ListAsync(Hr)).Value!.Count);
-        Assert.Equal(1, r.Store.Files.Count);
-        Assert.Contains(AuditKind.HrKpiUploaded, (await r.Audit.QueryAsync(new AuditQuery())).Items.Select(x => x.Kind));
+        await r.Users.AddAsync(new PortalUser("u-hr", "hr@psi.sample", "HR", Hrmgr, null, null, UserStatus.Active, Now, Now, null, null, canExport));
+        return r;
     }
 
     [Fact]
-    public async Task An_upload_takes_the_environment_the_employee_had_in_that_period()
+    public async Task The_list_returns_names_and_contacts_and_searches_them_and_a_phone_matches_on_three_digits_ignoring_spaces_and_plus()
     {
         var r = await Loaded();
-        await r.Sync.IngestAsync(Hr, new HrSyncBatch(EnvMoves: [new("E1", EnvId.Auh, EnvId.Dub, new DateOnly(2026, 9, 15))]));
-        await r.Up.UploadAsync(Hr, "q.csv", Csv("employee_ref,kpi_id,period,actual\nE1,101,2026-08,90\nE1,101,2026-10,90\n"));
-        var all = await r.Store.ScoresAsync();
-        Assert.Equal(EnvId.Auh, all.Single(s => s.KpiId == 101 && s.Period == "2026-08").EnvId);
-        Assert.Equal(EnvId.Dub, all.Single(s => s.KpiId == 101 && s.Period == "2026-10").EnvId);
+        async Task<string> Find(string q, string? persona = null, int? division = null) =>
+            string.Join(",", (await r.Dir.EmployeesAsync(Hr, new HrEmployeeQuery(Q: q, Persona: persona, Division: division), 1, 50)).Value!.Items.Select(x => x.Ref));
+        var e1 = (await r.Dir.EmployeesAsync(Hr, new HrEmployeeQuery(Q: "E1"), 1, 50)).Value!.Items.Single();
+        Assert.Equal("Layla Haddad", e1.Name!.En);
+        Assert.Equal("layla@psi.sample", e1.WorkEmail);
+        Assert.Equal("+971 50 123 4567", e1.MobilePhone);
+        Assert.Equal("Sales", e1.Division.En);
+        Assert.Equal(1, e1.DivisionId);
+        Assert.Equal("E1", await Find("layla"));
+        Assert.Equal("E1", await Find("ليلى"));
+        Assert.Equal("E2", await Find("OMAR@psi"));
+        Assert.Equal("E1,E2,E3,E4,M1", await Find("sales agent")); // job name (both environments)
+        Assert.Equal("E1,E2,E4,M1", await Find("sales team")); // department
+        Assert.Equal("E1,E2,E3,E4,M1", await Find("sales")); // division, department and job
+        Assert.Equal("E1", await Find("+971 50 123"));
+        Assert.Equal("E1", await Find("501 234"));
+        Assert.Equal("", await Find("97")); // fewer than 3 digits do not match a phone
+        Assert.Equal("E3", await Find("5200011"));
+        var persona = (await r.Dir.EmployeesAsync(Hr, new HrEmployeeQuery(Persona: "needs_support"), 1, 50)).Value!.Items.Select(x => x.Ref);
+        Assert.Equal("E2", string.Join(",", persona));
+        Assert.Equal("E2", (await r.Dir.EmployeesAsync(Hr, new HrEmployeeQuery(Persona: "needs_support"), 1, 50)).Value!.Items.Single().Ref);
+        Assert.Equal(60m, (await r.Dir.EmployeesAsync(Hr, new HrEmployeeQuery(Q: "E2"), 1, 50)).Value!.Items.Single().Results);
+        Assert.Equal("E3", await Find("", division: 2));
+        Assert.Equal(Failure.Invalid, (await r.Dir.EmployeesAsync(Hr, new HrEmployeeQuery(Persona: "wizard"), 1, 50)).Error);
     }
 
     [Fact]
-    public async Task An_xlsx_file_is_read_and_a_bad_file_or_header_is_refused()
+    public async Task The_export_needs_the_export_permission_writes_the_audit_log_and_keeps_formulas_from_running()
     {
-        var r = await Loaded();
-        var xlsx = Xlsx([["employee_ref", "kpi_id", "period", "actual"], ["E1", "101", "2026-10", "81"], ["E2", "101", "2026-10", "90"]]);
-        var res = (await r.Up.UploadAsync(Hr, "q.xlsx", xlsx)).Value!;
-        Assert.Equal(2, res.Accepted);
-        Assert.Equal(Failure.Invalid, (await r.Up.UploadAsync(Hr, "q.txt", Csv("x"))).Error);
-        Assert.Equal(Failure.Invalid, (await r.Up.UploadAsync(Hr, "q.csv", Csv("employee,kpi\nE1,101"))).Error);
-        Assert.Equal(Failure.Invalid, (await r.Up.UploadAsync(Hr, "q.xlsx", Csv("not a zip"))).Error);
-        Assert.Equal(Failure.Invalid, (await r.Up.UploadAsync(Hr, "q.csv", [])).Error);
+        var no = await WithExportUser(false);
+        Assert.Equal(Failure.Forbidden, (await no.Export.ExportAsync(Hr, new HrEmployeeQuery())).Error);
+        var r = await WithExportUser(true);
+        await r.Sync.IngestAsync(Hr, new HrSyncBatch(Employees: [new("E9", EnvId.Dub, 3, 10, null, true, new DateOnly(2025, 1, 1), true, null, new Bi("=HYPERLINK(\"x\")", "س"), "a,b@psi.sample")]));
+        var e = (await r.Export.ExportAsync(Hr, new HrEmployeeQuery(EnvId.Dub, Status: "active"))).Value!;
+        Assert.Equal("hr-employees-2026-11-29.csv", e.FileName);
+        var lines = e.Csv.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal("reference,name,email,phone,environment,division,department,job,grade,contract,manager,customer_facing,joined,status,persona,results_pct,skills_vs_target_pct,trend", lines[0]);
+        Assert.Equal(e.Rows + 1, lines.Length);
+        var e1 = lines.Single(l => l.StartsWith("E1,"));
+        Assert.Contains("Layla Haddad,layla@psi.sample,'+971 50 123 4567,dub,Sales,Sales team,Sales agent,G3,full_time,M1,yes,2025-01-01,active,", e1);
+        Assert.Contains("\"'=HYPERLINK(\"\"x\"\")\"", e.Csv);
+        Assert.Contains("\"a,b@psi.sample\"", e.Csv);
+        Assert.DoesNotContain("E3,", e.Csv); // the environment filter applies
+        Assert.Contains(AuditKind.DataExported, (await r.Audit.QueryAsync(new AuditQuery())).Items.Select(x => x.Kind));
+        Assert.Equal(Failure.Unauthenticated, (await r.Export.ExportAsync(null, new HrEmployeeQuery())).Error);
     }
 
-    private static byte[] Xlsx(string[][] rows)
+    [Fact]
+    public async Task The_profile_adds_the_manager_team_size_years_of_service_languages_training_and_recognition()
     {
-        var shared = new List<string>();
-        int Ix(string s) { var i = shared.IndexOf(s); if (i < 0) { shared.Add(s); i = shared.Count - 1; } return i; }
-        var sheet = new StringBuilder("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>");
-        for (var r = 0; r < rows.Length; r++)
-        {
-            sheet.Append($"<row r=\"{r + 1}\">");
-            for (var c = 0; c < rows[r].Length; c++) sheet.Append($"<c r=\"{(char)('A' + c)}{r + 1}\" t=\"s\"><v>{Ix(rows[r][c])}</v></c>");
-            sheet.Append("</row>");
-        }
-        sheet.Append("</sheetData></worksheet>");
-        var ss = "<sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">" + string.Concat(shared.Select(s => $"<si><t>{s}</t></si>")) + "</sst>";
-        using var ms = new MemoryStream();
-        using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, true))
-        {
-            foreach (var (name, text) in new[] { ("xl/sharedStrings.xml", ss), ("xl/worksheets/sheet1.xml", sheet.ToString()) })
-                using (var w = new StreamWriter(zip.CreateEntry(name).Open())) w.Write(text);
-        }
-        return ms.ToArray();
+        var r = await Loaded();
+        var p = (await r.Dir.ProfileAsync(Hr, "E1", null)).Value!;
+        Assert.Equal("Layla Haddad", p.Header.Name!.En);
+        Assert.Equal("layla@psi.sample", p.Header.WorkEmail);
+        Assert.Equal("Dubai office", p.Office);
+        Assert.Equal("M1", p.Manager!.Ref);
+        Assert.Equal("Mona Said", p.Manager.Name!.En);
+        Assert.Equal(HrContract.FullTime, p.Header.Contract);
+        Assert.Equal("G3", p.Header.Grade);
+        Assert.Equal(1.9m, p.YearsOfService); // 1 Jan 2025 to 29 Nov 2026
+        Assert.Equal("en,ar", string.Join(",", p.Languages));
+        Assert.Equal("Negotiation skills", p.Trainings.Single().Name);
+        Assert.Equal("Employee of the month", p.Recognitions.Single().Name);
+        var boss = (await r.Dir.ProfileAsync(Hr, "M1", null)).Value!;
+        Assert.Equal(2, boss.TeamSize); // E1 and E2; the leaver E4 does not count
+        Assert.Null(boss.Manager);
+    }
+
+    [Fact]
+    public async Task A_crm_result_needs_the_crm_user_id_and_the_source_of_each_kpi_and_the_missing_links_are_listed()
+    {
+        var r = await Loaded();
+        var res = (await r.Sync.IngestAsync(Hr, new HrSyncBatch(Scores:
+        [
+            new("E1", 101, EnvId.Dub, "2026-10", 81, 0, HrKpiSource.Crm), // linked: kept
+            new("E2", 101, EnvId.Dub, "2026-10", 90, 0, HrKpiSource.Crm), // no crm_user_id: left out, never guessed
+            new("E1", 100, EnvId.Dub, "2026-09", 99, 0, HrKpiSource.Crm), // KPI 100 is read from Odoo: left out
+        ]))).Value!;
+        Assert.Equal(2, res.Problems.Count(p => p.Contains("left out")));
+        Assert.Contains(res.Problems, p => p.Contains("E2") && p.Contains("crm_user_id"));
+        var k = (await r.Dir.KpisAsync(Hr, 10, null, EnvId.Dub, "2026-10")).Value!.Single(x => x.Kpi.Id == 101);
+        Assert.Equal(1, k.Scored);
+        Assert.Equal(90m, k.AverageScore); // 81/90
+
+        var src = (await r.Dir.KpiSourcesAsync(Hr, EnvId.Dub)).Value!;
+        Assert.Equal(HrKpiSource.Crm, src.Lines.Single(l => l.Kpi.Id == 101).Source);
+        Assert.Equal(HrKpiSource.Odoo, src.Lines.Single(l => l.Kpi.Id == 100).Source);
+        Assert.Equal("102", string.Join(",", src.Gaps.Select(g => g.Kpi.Id)));
+        Assert.Equal("200", string.Join(",", (await r.Dir.KpiSourcesAsync(Hr, EnvId.Auh)).Value!.Lines.Select(l => l.Kpi.Id)));
+
+        var links = (await r.Dir.CrmLinksAsync(Hr, null)).Value!;
+        Assert.Equal(3, links.Measured); // E1, E2 and M1 are active in a job with a CRM KPI
+        Assert.Equal(1, links.Linked);
+        Assert.Equal("E2,M1", string.Join(",", links.Missing.Select(m => m.Ref)));
+        Assert.Equal(0, (await r.Dir.CrmLinksAsync(Hr, EnvId.Auh)).Value!.Measured);
+    }
+
+    [Fact]
+    public async Task Sync_status_lists_the_crm_results_beside_the_odoo_models()
+    {
+        var r = Make();
+        var all = (await r.Dir.SyncStatusAsync(Hr)).Value!;
+        Assert.Equal(5, all.Count(x => x.System == "crm"));
+        Assert.True(all.All(x => x.State == "not_connected"));
+        await r.Sync.IngestAsync(Hr, new HrSyncBatch(CrmSync: [new("crm.leads", 1200), new("crm.maintenance", 40)]));
+        var leads = (await r.Dir.SyncStatusAsync(Hr)).Value!.Single(x => x.Model == "crm.leads");
+        Assert.Equal("ok", leads.State);
+        Assert.Equal(1200, leads.Count);
+        Assert.Equal(Failure.Invalid, (await r.Sync.IngestAsync(Hr, new HrSyncBatch(CrmSync: [new("hr.employee", 1)]))).Error);
+    }
+
+    [Fact]
+    public async Task The_stage_map_can_tell_a_model_apart_ignore_a_stage_or_cancel_a_record()
+    {
+        var r = Make();
+        var map = JsonSerializer.Deserialize<JsonElement>("{\"Done\":\"closed\",\"hr.applicant|Done\":\"hired\",\"Draft\":\"ignore\",\"Refused\":\"cancelled\"}");
+        Assert.Null(new HrStageMapValidator().Validate(map, null));
+        Assert.NotNull(new HrStageMapValidator().Validate(JsonSerializer.Deserialize<JsonElement>("{\"X\":\"nope\"}"), null));
+        var settings = new SettingsService(r.Settings, r.AuditSvc, r.Clock, [new HrStageMapValidator()]);
+        Assert.True((await settings.PutAsync(Hr, SettingKeys.HrStageMap, map, 0, null)).IsOk);
+        Assert.Contains(AuditKind.HrSlaRuleEdited, (await r.Audit.QueryAsync(new AuditQuery())).Items.Select(x => x.Kind));
+        var res = (await r.Sync.IngestAsync(Hr, new HrSyncBatch(StageChanges:
+        [
+            new("a1", SlaArea.Recruitment, EnvId.Dub, null, "Done", At("2026-11-10 09:00"), "hr.applicant"),
+            new("q1", SlaArea.Requests, EnvId.Dub, null, "Done", At("2026-11-10 09:00"), "approval.request"),
+            new("q1", SlaArea.Requests, EnvId.Dub, null, "Draft", At("2026-11-09 09:00"), "approval.request"),
+            new("q2", SlaArea.Requests, EnvId.Dub, null, "Refused", At("2026-11-10 09:00"), "approval.request"),
+        ]))).Value!;
+        Assert.Empty(res.UnmappedStages);
+        var ev = (await r.Store.EventsAsync()).ToDictionary(e => e.RecordId + "/" + e.EventId);
+        Assert.True(ev.ContainsKey("a1/hired"));
+        Assert.True(ev.ContainsKey("q1/closed"));
+        Assert.True(ev.ContainsKey("q2/cancelled"));
+        Assert.Equal(3, ev.Count); // the ignored stage made no event
     }
 }

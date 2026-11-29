@@ -5,7 +5,7 @@ import { EMPLOYEES, JOBS } from './hrPeople'
 /**
  * The rest of the Odoo HR picture (29 Nov, owner): skill levels per employee (hr.employee.skill), appraisal cycles (hr.appraisal),
  * environment history (the employee's environment by period), onboarding and exit cases with their steps (activity plans), and the
- * sync status of every Odoo model plus the Excel uploads for KPIs Odoo does not hold. HR director, Super admin and Admin only.
+ * sync status of every source (Odoo and the CRM). No KPI is typed in or uploaded from a file. HR director, Super admin and Admin only.
  *
  * Prototype: generated sample data, the same on every load.
  */
@@ -22,15 +22,15 @@ export interface HrSkill {
   target: Record<string, number>
 }
 export const SKILLS: HrSkill[] = [
-  { id: 'sk-comm', name: { en: 'Communication', ar: 'التواصل' }, target: { 'j-agent': 4, 'j-lease': 4, 'j-cc': 4, 'j-as': 4, 'j-ss': 3, 'j-rec': 4 } },
+  { id: 'sk-comm', name: { en: 'Communication', ar: 'التواصل' }, target: { 'j-agent': 4, 'j-lease': 4, 'j-as': 4, 'j-ss': 3, 'j-rec': 4 } },
   { id: 'sk-neg', name: { en: 'Negotiation', ar: 'التفاوض' }, target: { 'j-agent': 4, 'j-lease': 3, 'j-pur': 4 } },
-  { id: 'sk-prod', name: { en: 'Product knowledge', ar: 'المعرفة بالمنتج' }, target: { 'j-agent': 4, 'j-lease': 4, 'j-cc': 3, 'j-as': 3, 'j-ss': 3 } },
-  { id: 'sk-cmp', name: { en: 'Complaint handling', ar: 'التعامل مع الشكاوى' }, target: { 'j-cc': 4, 'j-as': 4, 'j-lease': 3, 'j-agent': 3 } },
-  { id: 'sk-crm', name: { en: 'CRM use', ar: 'استخدام CRM' }, target: { 'j-agent': 4, 'j-lease': 3, 'j-cc': 4, 'j-ss': 4 } },
+  { id: 'sk-prod', name: { en: 'Product knowledge', ar: 'المعرفة بالمنتج' }, target: { 'j-agent': 4, 'j-lease': 4, 'j-as': 3, 'j-ss': 3 } },
+  { id: 'sk-cmp', name: { en: 'Complaint handling', ar: 'التعامل مع الشكاوى' }, target: { 'j-as': 4, 'j-lease': 3, 'j-agent': 3 } },
+  { id: 'sk-crm', name: { en: 'CRM use', ar: 'استخدام CRM' }, target: { 'j-agent': 4, 'j-lease': 3, 'j-ss': 4 } },
   {
     id: 'sk-team',
     name: { en: 'Teamwork', ar: 'العمل الجماعي' },
-    target: { 'j-agent': 3, 'j-lease': 3, 'j-cc': 3, 'j-as': 3, 'j-ss': 3, 'j-rec': 3, 'j-pur': 3, 'j-acc': 3 },
+    target: { 'j-agent': 3, 'j-lease': 3, 'j-as': 3, 'j-ss': 3, 'j-rec': 3, 'j-pur': 3, 'j-acc': 3 },
   },
   { id: 'sk-acc', name: { en: 'Accuracy', ar: 'الدقة' }, target: { 'j-acc': 4, 'j-pur': 4, 'j-ss': 4 } },
 ]
@@ -125,7 +125,7 @@ export interface LifecycleCase {
   done: Record<string, string>
 }
 
-// --- Odoo sync and Excel uploads ---------------------------------------------------------------------------------------------
+// --- Sync status per source --------------------------------------------------------------------------------------------------
 
 export type SyncState = 'ok' | 'late' | 'not_connected'
 export interface OdooModelSync {
@@ -134,16 +134,6 @@ export interface OdooModelSync {
   records: number
   lastSync?: string
   state: SyncState
-}
-export interface KpiUpload {
-  id: string
-  file: string
-  period: string
-  kpiIds: string[]
-  rows: number
-  rejected: number
-  uploadedOn: string
-  by: Bi
 }
 
 function build() {
@@ -222,10 +212,17 @@ export const ODOO_MODELS: OdooModelSync[] = [
     state: 'ok',
   },
   {
-    model: 'KPI definitions and scores',
-    label: { en: 'KPIs (custom model, to be confirmed)', ar: 'المؤشرات (موديل مخصص، بانتظار التأكيد)' },
+    model: 'KPI definitions (per job)',
+    label: { en: 'KPI definitions, weights and targets (model to be confirmed)', ar: 'تعريفات المؤشرات وأوزانها ومستهدفاتها (الموديل بانتظار التأكيد)' },
     records: 0,
     state: 'not_connected',
+  },
+  {
+    model: 'CRM: leads, activities, deals, leases, maintenance',
+    label: { en: 'CRM results for sales, leasing and After-Sales KPIs', ar: 'نتائج CRM لمؤشرات المبيعات والتأجير وما بعد البيع' },
+    records: EMPLOYEES.filter((e) => e.active && e.crmUserId).length,
+    lastSync: '2026-11-29T06:30:00Z',
+    state: 'ok',
   },
   {
     model: 'mail.activity (plans)',
@@ -235,8 +232,8 @@ export const ODOO_MODELS: OdooModelSync[] = [
     state: 'ok',
   },
   {
-    model: 'IVR requests (doc 4.1)',
-    label: { en: 'Call-center requests to HR', ar: 'طلبات مركز الاتصال للموارد البشرية' },
+    model: 'IVR / AI requests to HR (doc 4.1)',
+    label: { en: 'Requests left for HR through the IVR or the AI line', ar: 'الطلبات المتروكة للموارد البشرية عبر IVR أو خط الذكاء الاصطناعي' },
     records: 0,
     state: 'not_connected',
   },
@@ -246,37 +243,5 @@ export const ODOO_MODELS: OdooModelSync[] = [
     records: 4812,
     lastSync: '2026-11-29T06:30:00Z',
     state: 'ok',
-  },
-]
-export const KPI_UPLOADS: KpiUpload[] = [
-  {
-    id: 'up-3',
-    file: 'cc-qa-scores-2026-11.xlsx',
-    period: '2026-11',
-    kpiIds: ['k9'],
-    rows: 64,
-    rejected: 2,
-    uploadedOn: '2026-11-27',
-    by: { en: 'HR director', ar: 'مدير الموارد البشرية' },
-  },
-  {
-    id: 'up-2',
-    file: 'leads-1h-2026-11.xlsx',
-    period: '2026-11',
-    kpiIds: ['k2'],
-    rows: 88,
-    rejected: 0,
-    uploadedOn: '2026-11-26',
-    by: { en: 'HR director', ar: 'مدير الموارد البشرية' },
-  },
-  {
-    id: 'up-1',
-    file: 'purchasing-q3.xlsx',
-    period: '2026-Q3',
-    kpiIds: ['k17', 'k18'],
-    rows: 14,
-    rejected: 1,
-    uploadedOn: '2026-10-05',
-    by: { en: 'Admin', ar: 'المسؤول' },
   },
 ]

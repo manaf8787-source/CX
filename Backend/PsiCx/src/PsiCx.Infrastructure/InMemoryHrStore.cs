@@ -24,8 +24,6 @@ public sealed class InMemoryHrStore : IHrStore
     private readonly Dictionary<(string, string), HrLifecycleStep> _steps = [];
     private List<HrPersonaRow> _personas = [];
     private readonly Dictionary<string, HrSyncEntry> _sync = [];
-    private readonly List<HrKpiUpload> _uploads = [];
-    public readonly Dictionary<string, byte[]> Files = [];
 
     private Task Put<TKey, T>(Dictionary<TKey, T> d, IEnumerable<T> items, Func<T, TKey> key) where TKey : notnull
     {
@@ -74,10 +72,4 @@ public sealed class InMemoryHrStore : IHrStore
     public Task<IReadOnlyList<HrPersonaRow>> PersonasAsync(CancellationToken ct = default) => All(_personas);
     public Task RecordSyncAsync(string model, string label, int count, DateTimeOffset at, CancellationToken ct = default) { lock (_gate) _sync[model] = new HrSyncEntry(model, label, count, at); return Task.CompletedTask; }
     public Task<IReadOnlyList<HrSyncEntry>> SyncLogAsync(CancellationToken ct = default) => All(_sync.Values);
-    public Task AddUploadAsync(HrKpiUpload upload, byte[]? file, CancellationToken ct = default)
-    {
-        lock (_gate) { _uploads.Add(upload); if (file is not null) Files[upload.Id] = file; }
-        return Task.CompletedTask;
-    }
-    public Task<IReadOnlyList<HrKpiUpload>> UploadsAsync(CancellationToken ct = default) => All(_uploads);
 }

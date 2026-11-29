@@ -1,5 +1,6 @@
 import type { Bi, EnvId } from '../types'
 import { seededRandom, intBetween, pick } from '../utils/random'
+import { AGENTS, agentHistory, agentMetrics } from './agents'
 
 /**
  * Employees and their performance (29 Nov, owner), as the portal will read them from Odoo (see the doc "CX Portal: Odoo HR
@@ -22,7 +23,6 @@ export interface HrDepartment {
 export const DEPARTMENTS: HrDepartment[] = [
   { id: 'd-sales', name: { en: 'Sales', ar: 'المبيعات' }, division: { en: 'Commercial', ar: 'التجاري' }, customerFacing: true },
   { id: 'd-leasing', name: { en: 'Leasing', ar: 'التأجير' }, division: { en: 'Commercial', ar: 'التجاري' }, customerFacing: true },
-  { id: 'd-cc', name: { en: 'Call center', ar: 'مركز الاتصال' }, division: { en: 'Customer service', ar: 'خدمة العملاء' }, customerFacing: true },
   { id: 'd-as', name: { en: 'After-Sales', ar: 'ما بعد البيع' }, division: { en: 'Customer service', ar: 'خدمة العملاء' }, customerFacing: true },
   { id: 'd-ss', name: { en: 'Sales support', ar: 'دعم المبيعات' }, division: { en: 'Operations', ar: 'العمليات' }, customerFacing: false },
   {
@@ -43,7 +43,6 @@ export interface HrJob {
 export const JOBS: HrJob[] = [
   { id: 'j-agent', name: { en: 'Sales agent', ar: 'وكيل مبيعات' }, departmentId: 'd-sales' },
   { id: 'j-lease', name: { en: 'Leasing agent', ar: 'وكيل تأجير' }, departmentId: 'd-leasing' },
-  { id: 'j-cc', name: { en: 'Call center agent', ar: 'موظف مركز اتصال' }, departmentId: 'd-cc' },
   { id: 'j-as', name: { en: 'After-Sales officer', ar: 'موظف ما بعد البيع' }, departmentId: 'd-as' },
   { id: 'j-ss', name: { en: 'Sales support officer', ar: 'موظف دعم مبيعات' }, departmentId: 'd-ss' },
   { id: 'j-rec', name: { en: 'Recruiter', ar: 'موظف توظيف' }, departmentId: 'd-hr' },
@@ -61,6 +60,8 @@ export interface HrEmployee {
   customerFacing: boolean
   joinedOn: string
   active: boolean
+  /** The employee's user id in the CRM (identity mapping Odoo ↔ CRM). Set for the people the CRM measures (sales agents). */
+  crmUserId?: string
   /** Odoo: name, work_email, mobile_phone (sample, invented). */
   name: Bi
   email: string
@@ -162,8 +163,10 @@ function addDetails(employees: HrEmployee[]) {
       key = f[0] + l[0]
     } while (used.has(key) && used.size < FIRST.length * LAST.length)
     used.add(key)
-    e.name = { en: `${f[0]} ${l[0]}`, ar: `${f[1]} ${l[1]}` }
-    e.email = `${f[0]}.${l[0]}`.toLowerCase() + '@psinv.sample'
+    if (!e.crmUserId) {
+      e.name = { en: `${f[0]} ${l[0]}`, ar: `${f[1]} ${l[1]}` }
+      e.email = `${f[0]}.${l[0]}`.toLowerCase() + '@psinv.sample'
+    }
     e.phone = `+971 5${intBetween(rng, 0, 8)} ${intBetween(rng, 100, 999)} ${intBetween(rng, 1000, 9999)}`
     const team = `${e.envId}|${e.departmentId}`
     if (firstOf.has(team)) e.managerRef = firstOf.get(team)
@@ -181,12 +184,17 @@ function addDetails(employees: HrEmployee[]) {
 }
 
 export type KpiType = 'quantitative' | 'soft_skill'
-export type KpiSource = 'odoo' | 'excel' | 'not_recorded'
+/**
+ * Where a KPI's actual is read from (29 Nov, owner): always the system that records the work, never a file. Sales and leasing
+ * (leads, activities, conversion, customer score, leases, maintenance) from the CRM, the same records the Sales agents report reads;
+ * HR, purchasing and appraisals from Odoo; `not_recorded` = no system records it yet (a gap to close, never a number to type in).
+ */
+export type KpiSource = 'odoo' | 'crm' | 'not_recorded'
 export type KpiCycle = 'monthly' | 'quarterly' | 'half_year' | 'yearly'
 
 export const KPI_SOURCE_LABEL: Record<KpiSource, Bi> = {
   odoo: { en: 'Odoo', ar: 'Odoo' },
-  excel: { en: 'Excel upload', ar: 'رفع ملف Excel' },
+  crm: { en: 'CRM', ar: 'CRM' },
   not_recorded: { en: 'Not recorded', ar: 'غير مسجّل' },
 }
 export const KPI_CYCLE_LABEL: Record<KpiCycle, Bi> = {
@@ -243,36 +251,22 @@ const O_EFF: Bi = { en: 'Efficiency', ar: 'الكفاءة' }
 const O_PEOPLE: Bi = { en: 'People and conduct', ar: 'الأفراد والسلوك' }
 
 export const KPIS: HrKpi[] = [
-  k('k1', 'j-agent', 'Deals closed', 'الصفقات المغلقة', 'quantitative', 40, O_REV, 4, 'deals', 'monthly', 'odoo'),
-  k(
-    'k2',
-    'j-agent',
-    'Leads contacted within 1 hour',
-    'العملاء المحتملون الذين تم التواصل معهم خلال ساعة',
-    'quantitative',
-    25,
-    O_CX,
-    90,
-    '%',
-    'monthly',
-    'excel',
-  ),
-  k('k3', 'j-agent', 'Communication skills', 'مهارات التواصل', 'soft_skill', 20, O_CX, 4, '/5', 'quarterly', 'odoo'),
-  k('k4', 'j-agent', 'Product knowledge', 'المعرفة بالمنتج', 'soft_skill', 15, O_CX, 4, '/5', 'quarterly', 'odoo'),
-  k('k5', 'j-lease', 'Leases signed', 'عقود الإيجار الموقعة', 'quantitative', 40, O_REV, 8, 'leases', 'monthly', 'odoo'),
-  k('k6', 'j-lease', 'Renewal rate', 'نسبة التجديد', 'quantitative', 30, O_REV, 75, '%', 'quarterly', 'excel'),
+  // Sales agent: the same four measures as the Sales agents report (CRM lead and activity SLAs, conversion, customer score)
+  k('k1', 'j-agent', 'First response within SLA', 'الرد الأول ضمن المهلة', 'quantitative', 30, O_CX, 90, '%', 'monthly', 'crm'),
+  k('k2', 'j-agent', 'Lead activities on time', 'أنشطة العملاء المحتملين في موعدها', 'quantitative', 25, O_CX, 85, '%', 'monthly', 'crm'),
+  k('k3', 'j-agent', 'Lead conversion', 'تحويل العملاء المحتملين', 'quantitative', 25, O_REV, 20, '%', 'monthly', 'crm'),
+  k('k4', 'j-agent', 'Customer score', 'تقييم العملاء', 'quantitative', 20, O_CX, 4.2, '/5', 'monthly', 'crm'),
+  k('k5', 'j-lease', 'Leases signed', 'عقود الإيجار الموقعة', 'quantitative', 40, O_REV, 8, 'leases', 'monthly', 'crm'),
+  k('k6', 'j-lease', 'Renewal rate', 'نسبة التجديد', 'quantitative', 30, O_REV, 75, '%', 'quarterly', 'crm'),
   k('k7', 'j-lease', 'Attitude', 'السلوك', 'soft_skill', 30, O_PEOPLE, 4, '/5', 'half_year', 'odoo'),
-  k('k8', 'j-cc', 'Calls handled per day', 'المكالمات اليومية', 'quantitative', 30, O_EFF, 60, 'calls', 'monthly', 'odoo'),
-  k('k9', 'j-cc', 'QA score', 'درجة الجودة', 'quantitative', 40, O_CX, 85, '%', 'monthly', 'excel'),
-  k('k10', 'j-cc', 'Engagement with people', 'التفاعل مع الناس', 'soft_skill', 30, O_PEOPLE, 4, '/5', 'quarterly', 'not_recorded'),
-  k('k11', 'j-as', 'Maintenance closed on time', 'الصيانة المغلقة في موعدها', 'quantitative', 50, O_CX, 90, '%', 'monthly', 'odoo'),
+  k('k11', 'j-as', 'Maintenance closed on time', 'الصيانة المغلقة في موعدها', 'quantitative', 50, O_CX, 90, '%', 'monthly', 'crm'),
   k('k12', 'j-as', 'Customer handling', 'التعامل مع العملاء', 'soft_skill', 50, O_CX, 4, '/5', 'quarterly', 'odoo'),
-  k('k13', 'j-ss', 'Requests answered same day', 'الطلبات المجابة في نفس اليوم', 'quantitative', 60, O_EFF, 95, '%', 'monthly', 'not_recorded'),
+  k('k13', 'j-ss', 'Requests answered same day', 'الطلبات المجابة في نفس اليوم', 'quantitative', 60, O_EFF, 95, '%', 'monthly', 'crm'),
   k('k14', 'j-ss', 'Communication skills', 'مهارات التواصل', 'soft_skill', 40, O_PEOPLE, 4, '/5', 'half_year', 'odoo'),
   k('k15', 'j-rec', 'Time to hire', 'وقت التوظيف', 'quantitative', 50, O_EFF, 30, 'days', 'monthly', 'odoo', false),
   k('k16', 'j-rec', 'Hires against target', 'التعيينات مقابل الهدف', 'quantitative', 50, O_PEOPLE, 100, '%', 'monthly', 'odoo'),
-  k('k17', 'j-pur', 'Discount negotiated', 'الخصم المتفاوض عليه', 'quantitative', 50, O_EFF, 8, '%', 'quarterly', 'excel'),
-  k('k18', 'j-pur', 'Delivery on time', 'التسليم في الموعد', 'quantitative', 50, O_EFF, 95, '%', 'monthly', 'excel'),
+  k('k17', 'j-pur', 'Discount negotiated', 'الخصم المتفاوض عليه', 'quantitative', 50, O_EFF, 8, '%', 'quarterly', 'odoo'),
+  k('k18', 'j-pur', 'Delivery on time', 'التسليم في الموعد', 'quantitative', 50, O_EFF, 95, '%', 'monthly', 'odoo'),
   k('k19', 'j-acc', 'Month-end close on time', 'الإقفال الشهري في موعده', 'quantitative', 100, O_EFF, 100, '%', 'monthly', 'not_recorded'),
 ]
 
@@ -290,6 +284,27 @@ export interface KpiScore {
 const ENVS: EnvId[] = ['dub', 'auh', 'ast', 'ai']
 export const PERIODS = ['2026-09', '2026-10', '2026-11'] as const
 
+const SCORE_NOW = Date.parse('2026-11-29T06:40:00Z')
+
+/** A sales agent's monthly KPI results, computed from the CRM records the Sales agents report uses (data/agents.ts). */
+function crmScores(e: HrEmployee): KpiScore[] {
+  const ag = AGENTS.find((a) => a.id === e.crmUserId)
+  if (!ag) return []
+  const history = agentHistory(ag, SCORE_NOW)
+  const out: KpiScore[] = []
+  for (const period of PERIODS) {
+    const m = agentMetrics(history.filter((r) => r.at.startsWith(period)))
+    const actuals: Record<string, number | null> = { k1: m.firstOnTimePct, k2: m.actsOnTimePct, k3: m.conversionPct, k4: m.avgScore }
+    for (const kpi of KPIS.filter((k) => k.jobId === 'j-agent')) {
+      const a = actuals[kpi.id]
+      if (a === null || a === undefined) continue
+      const actual = Math.round(a * 10) / 10
+      out.push({ employeeRef: e.ref, kpiId: kpi.id, envId: e.envId, period, actual, score: Math.min(120, Math.round((actual / kpi.target) * 100)) })
+    }
+  }
+  return out
+}
+
 function build() {
   const rng = seededRandom(29_1126)
   const employees: HrEmployee[] = []
@@ -297,9 +312,10 @@ function build() {
   for (const env of ENVS) {
     for (const j of JOBS) {
       // PSI Assets has leasing, not sales; PSI-AI is small
-      if (env === 'ast' && j.id === 'j-agent') continue
+      // sales agents are the CRM's agents (added below), so their numbers are the Sales agents report's numbers
+      if (j.id === 'j-agent') continue
       if (env !== 'ast' && j.id === 'j-lease' && env !== 'dub') continue
-      const count = env === 'ai' ? intBetween(rng, 1, 3) : j.id === 'j-agent' || j.id === 'j-cc' ? intBetween(rng, 8, 14) : intBetween(rng, 2, 5)
+      const count = env === 'ai' ? intBetween(rng, 1, 3) : intBetween(rng, 2, 5)
       const dep = DEPARTMENTS.find((d) => d.id === j.departmentId)!
       for (let i = 0; i < count; i++) {
         n++
@@ -311,13 +327,36 @@ function build() {
           customerFacing: dep.customerFacing,
           joinedOn: `20${intBetween(rng, 19, 26)}-${String(intBetween(rng, 1, 12)).padStart(2, '0')}-01`,
           active: rng() > 0.05,
+          // everyone measured by the CRM carries their CRM user id (sample); the sales agents use the real agent ids below
+          crmUserId: KPIS.some((k) => k.jobId === j.id && k.source === 'crm') ? `crm-u-${1000 + n}` : undefined,
         } as HrEmployee)
       }
     }
   }
+  // Sales agents: one employee per CRM sales agent, linked by the CRM user id
+  for (const ag of AGENTS.filter((x) => x.kind === 'sales' && x.crm && x.envId)) {
+    n++
+    const [first, ...rest] = ag.name.split(' ')
+    employees.push({
+      ref: `E-${String(1000 + n)}`,
+      envId: ag.envId!,
+      departmentId: 'd-sales',
+      jobId: 'j-agent',
+      customerFacing: true,
+      joinedOn: `20${intBetween(rng, 19, 25)}-${String(intBetween(rng, 1, 12)).padStart(2, '0')}-01`,
+      active: true,
+      crmUserId: ag.id,
+      name: { en: ag.name, ar: ag.name },
+      email: `${first}.${rest.join('')}`.toLowerCase() + '@psinv.sample',
+    } as HrEmployee)
+  }
   const scores: KpiScore[] = []
   for (const e of employees) {
     if (!e.active) continue
+    if (e.jobId === 'j-agent') {
+      scores.push(...crmScores(e))
+      continue
+    }
     // each employee has a level and, for a few, a drift over the months, so the trend means something
     const base = 0.62 + rng() * 0.5
     const drift = rng() < 0.15 ? (rng() < 0.5 ? -0.06 : 0.06) : 0

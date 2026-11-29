@@ -42,7 +42,6 @@ const KIND_GROUP: Record<AuditKind, Exclude<KindFilter, 'all'>> = {
   hr_sla_rule_added: 'actions',
   hr_sla_rule_edited: 'actions',
   hr_sla_rule_switched: 'actions',
-  hr_kpi_uploaded: 'actions',
   hr_persona_thresholds_changed: 'actions',
 }
 

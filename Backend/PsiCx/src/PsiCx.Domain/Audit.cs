@@ -7,7 +7,7 @@ public enum AuditKind
     UserInvited, UserReinvited, UserRoleChanged, UserDeactivated, UserReactivated, InviteWithdrawn, UsersReset,
     ExportGranted, ExportRevoked, DataExported, Action,
     MsAccessGranted, MsAccessRevoked,
-    HrSlaRuleAdded, HrSlaRuleEdited, HrSlaRuleSwitched, HrKpiUploaded
+    HrSlaRuleAdded, HrSlaRuleEdited, HrSlaRuleSwitched, HrPersonaThresholdsChanged
 }
 
 /// <summary>One line of the audit log: who did what, where and when. Written once, never edited or deleted.</summary>
