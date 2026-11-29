@@ -47,6 +47,10 @@ const KIND_GROUP: Record<AuditKind, Exclude<KindFilter, 'all'>> = {
   propx_survey_skipped: 'actions',
   propx_suppression_changed: 'actions',
   propx_alert_created: 'actions',
+  contact_policy_changed: 'admin',
+  hr_survey_launched: 'actions',
+  hr_survey_closed: 'actions',
+  hr_survey_copied: 'actions',
 }
 
 const ALL = 'all'

@@ -220,6 +220,7 @@ public sealed class PgMsChecklistStore(IDocs d) : IMsChecklistStore
     public Task<IReadOnlyList<MsChecklist>> ListAsync(CancellationToken ct = default) => d.ListAsync<MsChecklist>(T, null, ct);
     public Task AddAsync(MsChecklist c, CancellationToken ct = default) => d.UpsertAsync(T, [(c.Id, "", c)], ct);
     public Task UpdateAsync(IReadOnlyList<MsChecklist> changed, CancellationToken ct = default) => d.UpsertAsync(T, changed.Select(c => (c.Id, "", c)).ToList(), ct);
+    public Task RemoveAsync(string id, CancellationToken ct = default) => d.DeleteAsync(T, id, ct);
 }
 
 public sealed class PgMsScenarioStore(IDocs d) : IMsScenarioStore
@@ -332,4 +333,35 @@ public sealed class PgShopperCaseStore(IDocs d) : IShopperCaseStore
         => d.ReplaceIfAsync(T, next.Id, next, "rev", expectedRev.ToString(System.Globalization.CultureInfo.InvariantCulture), ct);
     public Task<int> ImportAsync(IReadOnlyList<ShopperCase> items, CancellationToken ct = default)
         => items.Count == 0 ? Task.FromResult(0) : d.InsertManyIfNewAsync(T, items.Select(i => (i.Id, i.EnvId.ToString().ToLowerInvariant(), i)).ToList(), ct);
+}
+
+/// <summary>29 Nov: survey invitations per person (group = contact id), the send log (group = day) and in-app answer ids. Also used in memory.</summary>
+public sealed class PgSurveyContactStore(IDocs d) : ISurveyContactStore
+{
+    private const string Inv = "psi_survey_invitations";
+    private const string Log = "psi_survey_send_log";
+    private const string App = "psi_survey_app_answers";
+    public Task<IReadOnlyList<PsiCx.Rules.SurveyInvitation>> InvitationsAsync(string contactId, CancellationToken ct = default) => d.ListAsync<PsiCx.Rules.SurveyInvitation>(Inv, contactId, ct);
+    public Task AddInvitationAsync(PsiCx.Rules.SurveyInvitation i, CancellationToken ct = default) => d.InsertAsync(Inv, i.Id, i, i.ContactId, ct);
+    public Task AddLogAsync(SurveySendLogLine line, CancellationToken ct = default) => d.InsertAsync(Log, line.Id, line, line.At.ToString("yyyy-MM-dd"), ct);
+    public Task<IReadOnlyList<SurveySendLogLine>> LogAsync(CancellationToken ct = default) => d.ListAsync<SurveySendLogLine>(Log, null, ct);
+    public Task<bool> TryAddAppAnswerAsync(string answerId, JsonElement raw, CancellationToken ct = default) => d.InsertAsync(App, answerId, raw, "", ct);
+}
+
+/// <summary>29 Nov: employee surveys, their frozen recipients (group = survey) and answers (group = survey; the id survey|key makes one answer per employee).</summary>
+public sealed class PgHrSurveyStore(IDocs d) : IHrSurveyStore
+{
+    private const string S = "psi_hr_surveys";
+    private const string R = "psi_hr_survey_recipients";
+    private const string A = "psi_hr_survey_responses";
+    public Task<IReadOnlyList<HrSurvey>> ListAsync(CancellationToken ct = default) => d.ListAsync<HrSurvey>(S, null, ct);
+    public Task<HrSurvey?> GetAsync(string id, CancellationToken ct = default) => d.GetAsync<HrSurvey>(S, id, ct);
+    public Task SaveAsync(HrSurvey s, CancellationToken ct = default) => d.UpsertAsync(S, [(s.Id, "", s)], ct);
+    public Task<IReadOnlyList<HrSurveyRecipient>> RecipientsAsync(string surveyId, CancellationToken ct = default) => d.ListAsync<HrSurveyRecipient>(R, surveyId, ct);
+    public Task<IReadOnlyList<HrSurveyRecipient>> AllRecipientsAsync(CancellationToken ct = default) => d.ListAsync<HrSurveyRecipient>(R, null, ct);
+    public Task<HrSurveyRecipient?> RecipientByTokenHashAsync(string hash, CancellationToken ct = default) => d.FindAsync<HrSurveyRecipient>(R, "tokenHash", hash, ct);
+    public Task SaveRecipientsAsync(IReadOnlyList<HrSurveyRecipient> items, CancellationToken ct = default) =>
+        items.Count == 0 ? Task.CompletedTask : d.UpsertAsync(R, items.Select(r => (r.Id, r.SurveyId, r)).ToList(), ct);
+    public Task<bool> TryAddResponseAsync(HrSurveyResponse r, CancellationToken ct = default) => d.InsertAsync(A, r.Id, r, r.SurveyId, ct);
+    public Task<IReadOnlyList<HrSurveyResponse>> ResponsesAsync(string surveyId, CancellationToken ct = default) => d.ListAsync<HrSurveyResponse>(A, surveyId, ct);
 }

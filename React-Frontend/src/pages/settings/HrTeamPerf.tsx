@@ -37,6 +37,7 @@ import { LoadingState } from '@/components/common/LoadingState'
 import { RankedBars } from '@/components/common/charts'
 import { IN_CARD, SubPageHeader } from './SubPageHeader'
 import { EmployeesTab, PerformanceTab, SlaSettingsTab } from '@/components/hr/HrPeopleTabs'
+import { HrSurveysTab } from '@/components/hr/HrSurveys'
 import { AppraisalsTab, EmployeePersonasTab, EmployeeProfile, LifecycleTab, OdooConnectionTab } from '@/components/hr/HrProfileTabs'
 
 /**
@@ -46,7 +47,7 @@ import { AppraisalsTab, EmployeePersonasTab, EmployeeProfile, LifecycleTab, Odoo
  * Open to the HR director, the Super admin and the Admin only (owner, 29 Nov); not to the CX side, the HR specialist or a custom role (see `blocked` in auth/access.ts).
  * The first three tabs are sample data until the IVR platform and Odoo are connected (data/hrOps.ts says what each API must give).
  */
-const TABS = ['ivr', 'recruitment', 'operations', 'lifecycle', 'employees', 'performance', 'appraisals', 'personas', 'sla', 'odoo', 'conduct'] as const
+const TABS = ['ivr', 'recruitment', 'operations', 'lifecycle', 'employees', 'performance', 'appraisals', 'personas', 'surveys', 'sla', 'odoo', 'conduct'] as const
 type Tab = (typeof TABS)[number]
 type Period = '7' | '30' | '60'
 const ALL = 'all'
@@ -87,6 +88,7 @@ export default function HrTeamPerf() {
               <TabsTrigger value="performance">{t('Performance (KPIs)', 'الأداء (المؤشرات)')}</TabsTrigger>
               <TabsTrigger value="appraisals">{t('Appraisals', 'التقييمات')}</TabsTrigger>
               <TabsTrigger value="personas">{t('Employee personas', 'أنماط الموظفين')}</TabsTrigger>
+              <TabsTrigger value="surveys">{t('Employee surveys', 'استبيانات الموظفين')}</TabsTrigger>
               <TabsTrigger value="sla">{t('SLAs and KPIs settings', 'إعدادات SLAs والمؤشرات')}</TabsTrigger>
               <TabsTrigger value="odoo">{t('Odoo connection', 'الربط مع Odoo')}</TabsTrigger>
               <TabsTrigger value="conduct">{t('Conduct cases', 'حالات السلوك')}</TabsTrigger>
@@ -142,6 +144,9 @@ export default function HrTeamPerf() {
         </TabsContent>
         <TabsContent value="personas">
           <EmployeePersonasTab env={env} onOpen={setProfile} />
+        </TabsContent>
+        <TabsContent value="surveys">
+          <HrSurveysTab env={env} />
         </TabsContent>
         <TabsContent value="sla">
           <SlaSettingsTab env={env} since={since} />

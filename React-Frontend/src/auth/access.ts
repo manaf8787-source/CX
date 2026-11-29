@@ -106,9 +106,9 @@ export const ROLE_PATHS: Record<RoleId, string[] | null> = {
   shopper: ['/settings/mystery-shopper'],
   // v43: the super admin runs the user directory and nothing else.
   // 22 Nov (Chairman): the HR performance page is the HR roles', the Super admin's and the Admin's, not the CX side's.
-  admin: [USERS_PAGE, AUDIT_PAGE, USER_PERFORMANCE_PAGE, '/settings/hr-team', '/admin/integrations', '/admin/products'],
+  admin: [USERS_PAGE, AUDIT_PAGE, USER_PERFORMANCE_PAGE, '/settings/hr-team', '/admin/integrations', '/admin/products', '/admin/contact-rules'],
   // v43.2: the Admin runs the user list; the audit log stays with the super admin.
-  useradmin: [USERS_PAGE, USER_PERFORMANCE_PAGE, '/settings/hr-team', '/admin/integrations', '/admin/products'],
+  useradmin: [USERS_PAGE, USER_PERFORMANCE_PAGE, '/settings/hr-team', '/admin/integrations', '/admin/products', '/admin/contact-rules'],
   // v43.1: a custom role's pages come from the role the super admin built (data/customRoles.ts), read live.
   custom: [],
 }
@@ -142,6 +142,8 @@ function blocked(role: RoleId, path: string): boolean {
   if (isCx(role) && matches(path, '/settings/ld')) return true
   // 23 Nov: integrations and the data feeds are the Super admin's and the Admin's, not the CX side's
   if (isCx(role) && (matches(path, '/admin/integrations') || matches(path, '/settings/feeds') || matches(path, '/admin/products'))) return true
+  // 29 Nov (owner): survey contact rules are the Super admin's and the Admin's; the CX side reads them in the Surveys hub
+  if (matches(path, '/admin/contact-rules') && role !== 'admin' && role !== 'useradmin') return true
   // 23 Nov (owner): the audit log is the Super admin's; the CX team does not see the user directory, nor the settings it does not
   // edit (the weekly sample is the auditor's; rules, routing and CRM values are the CX manager's)
   if (isCx(role) && matches(path, AUDIT_PAGE)) return true

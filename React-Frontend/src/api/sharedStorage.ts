@@ -28,7 +28,7 @@ export const SHARED_KEYS = new Set([
   'psicx.brightcallMapping',
   'psicx.callSurveyRule',
   'psicx.campaignLinks',
-  'psicx.msBuilder',
+  // 'psicx.msBuilder': 29 Nov, on the server's /ms/checklists and /ms/scenarios (data/msBuilder.ts)
 ])
 
 const shared = (key: string) => apiEnabled && SHARED_KEYS.has(key)

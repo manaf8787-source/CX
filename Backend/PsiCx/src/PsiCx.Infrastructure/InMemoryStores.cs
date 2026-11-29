@@ -390,6 +390,7 @@ public sealed class InMemoryMsChecklistStore : IMsChecklistStore
     public Task<IReadOnlyList<MsChecklist>> ListAsync(CancellationToken ct = default) { lock (_gate) return Task.FromResult<IReadOnlyList<MsChecklist>>(_items.Values.ToList()); }
     public Task AddAsync(MsChecklist c, CancellationToken ct = default) { lock (_gate) _items[c.Id] = c; return Task.CompletedTask; }
     public Task UpdateAsync(IReadOnlyList<MsChecklist> changed, CancellationToken ct = default) { lock (_gate) foreach (var c in changed) _items[c.Id] = c; return Task.CompletedTask; }
+    public Task RemoveAsync(string id, CancellationToken ct = default) { lock (_gate) _items.Remove(id); return Task.CompletedTask; }
 }
 
 public sealed class InMemoryMsScenarioStore : IMsScenarioStore

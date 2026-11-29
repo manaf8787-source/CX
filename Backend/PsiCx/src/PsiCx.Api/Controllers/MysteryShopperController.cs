@@ -23,7 +23,15 @@ public sealed class MysteryShopperController(MsChecklistService checklists, MsSc
     public async Task<IActionResult> Get(string id, CancellationToken ct) => this.ToActionResult(await checklists.GetAsync(me.Actor, id, ct));
 
     [HttpPost("checklists")]
-    public async Task<IActionResult> Create([FromBody] MsChecklistInput b, CancellationToken ct) => this.ToActionResult(await checklists.CreateAsync(me.Actor, b, ct));
+    public async Task<IActionResult> Create([FromBody] MsChecklistInput b, [FromQuery] string? id, CancellationToken ct) => this.ToActionResult(await checklists.CreateAsync(me.Actor, b, ct, id));
+
+    /// <summary>29 Nov: a draft or a checklist sent back.</summary>
+    [HttpDelete("checklists/{id}")]
+    public async Task<IActionResult> DeleteDraft(string id, CancellationToken ct)
+    {
+        var r = await checklists.DeleteDraftAsync(me.Actor, id, ct);
+        return r.IsOk ? NoContent() : this.ToActionResult(r);
+    }
 
     [HttpPut("checklists/{id}")]
     public async Task<IActionResult> Update(string id, [FromBody] MsChecklistInput b, CancellationToken ct) => this.ToActionResult(await checklists.UpdateAsync(me.Actor, id, b, ct));
@@ -38,7 +46,7 @@ public sealed class MysteryShopperController(MsChecklistService checklists, MsSc
     public async Task<IActionResult> SendBack(string id, [FromBody] NoteRequest b, CancellationToken ct) => this.ToActionResult(await checklists.SendBackAsync(me.Actor, id, b.Note, ct));
 
     [HttpPost("checklists/{id}/new-version")]
-    public async Task<IActionResult> NewVersion(string id, CancellationToken ct) => this.ToActionResult(await checklists.NewVersionAsync(me.Actor, id, ct));
+    public async Task<IActionResult> NewVersion(string id, [FromQuery] string? newId, CancellationToken ct) => this.ToActionResult(await checklists.NewVersionAsync(me.Actor, id, ct, newId));
 
     [HttpPost("checklists/copy-from/{sourceId}")]
     public async Task<IActionResult> Copy(string sourceId, CancellationToken ct) => this.ToActionResult(await checklists.CopyFromAsync(me.Actor, sourceId, ct));
@@ -59,7 +67,7 @@ public sealed class MysteryShopperController(MsChecklistService checklists, MsSc
     public async Task<IActionResult> GetScenario(string id, CancellationToken ct) => this.ToActionResult(await scenarios.GetAsync(me.Actor, id, ct));
 
     [HttpPost("scenarios")]
-    public async Task<IActionResult> CreateScenario([FromBody] MsScenarioInput b, CancellationToken ct) => this.ToActionResult(await scenarios.CreateAsync(me.Actor, b, ct));
+    public async Task<IActionResult> CreateScenario([FromBody] MsScenarioInput b, [FromQuery] string? id, CancellationToken ct) => this.ToActionResult(await scenarios.CreateAsync(me.Actor, b, ct, id));
 
     [HttpPut("scenarios/{id}")]
     public async Task<IActionResult> UpdateScenario(string id, [FromBody] MsScenarioInput b, CancellationToken ct) => this.ToActionResult(await scenarios.UpdateAsync(me.Actor, id, b, ct));

@@ -185,6 +185,27 @@ public class MsBuilderServiceTests
     }
 
     [Fact]
+    public async Task The_screen_keeps_its_own_ids_and_deletes_only_drafts()
+    {
+        var r = await Make();
+        var c = (await r.Checklists.CreateAsync(Team, Valid(), withId: "clx-abc123")).Value!;
+        Assert.Equal("clx-abc123", c.Id);
+        Assert.Equal("clx-abc123", c.FamilyId);
+        Assert.Equal(Failure.Conflict, (await r.Checklists.CreateAsync(Team, Valid(), withId: "clx-abc123")).Error);
+        Assert.Equal(Failure.Invalid, (await r.Checklists.CreateAsync(Team, Valid(), withId: "bad id!")).Error);
+        await r.Checklists.SubmitAsync(Team, c.Id);
+        Assert.Equal(Failure.Conflict, (await r.Checklists.DeleteDraftAsync(Team, c.Id)).Error); // waiting for approval
+        await r.Checklists.PublishAsync(Mgr, c.Id);
+        var v2 = (await r.Checklists.NewVersionAsync(Team, c.Id, withId: "clx-abc123-v2")).Value!;
+        Assert.Equal(("clx-abc123-v2", 2, "clx-abc123"), (v2.Id, v2.Version, v2.FamilyId));
+        Assert.True((await r.Checklists.DeleteDraftAsync(Team, v2.Id)).IsOk);
+        Assert.Equal(Failure.NotFound, (await r.Checklists.GetAsync(Team, v2.Id)).Error);
+        Assert.Equal(Failure.Forbidden, (await r.Checklists.DeleteDraftAsync(Shop, c.Id)).Error);
+        var s = (await r.Scenarios.CreateAsync(Team, new MsScenarioInput("Ask for price", null, "Disclosure", null, MsChannel.Phone), withId: "scx-1")).Value!;
+        Assert.Equal("scx-1", s.Id);
+    }
+
+    [Fact]
     public async Task The_team_drafts_and_submits_the_manager_publishes_and_the_team_cannot()
     {
         var r = await Make();

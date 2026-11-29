@@ -43,6 +43,29 @@ run('move corrective actions and investigations into the fix engine', () => {
     const onServerCases = (await api.get<unknown[]>('/ms/cases')).length
     if (onServerCases === 0 && cases.length) await api.post('/ms/cases/import', { cases })
     console.log(onServerCases === 0 ? `moved ${cases.length} mystery shopper cases` : `the server already held mystery shopper cases: nothing moved`)
+    // 29 Nov: checklists and scenarios built in the portal move to /ms, keeping their ids. Published ones are published again (the
+    // server checks them); drafts, sent back and waiting ones arrive as drafts; replaced (retired) versions are not moved.
+    const { checklistInput } = await import('../data/msBuilder')
+    const builder = await api.get<CollectionDoc>('/collections/store-msbuilder').catch(() => undefined)
+    const bv = (builder?.value ?? {}) as { checklists?: Parameters<typeof checklistInput>[0][]; scenarios?: { id: string; title: { en: string; ar: string }; tests: { en: string; ar: string }; channel: string; status: string }[] }
+    const haveCl = new Set((await api.get<{ id: string }[]>('/ms/checklists')).map((x) => x.id))
+    const haveSc = new Set((await api.get<{ id: string }[]>('/ms/scenarios')).map((x) => x.id))
+    const notes: string[] = []
+    let movedCl = 0
+    for (const c of [...(bv.checklists ?? [])].sort((a, b) => a.version - b.version)) {
+      if (haveCl.has(c.id) || c.status === 'retired') continue
+      await api.post(`/ms/checklists?id=${encodeURIComponent(c.id)}`, checklistInput(c))
+      movedCl++
+      if (c.status === 'published') await api.post(`/ms/checklists/${encodeURIComponent(c.id)}/publish`).catch((e: ApiError) => notes.push(`${c.id} stays a draft: ${e.message}`))
+    }
+    let movedSc = 0
+    for (const x of bv.scenarios ?? []) {
+      if (haveSc.has(x.id)) continue
+      await api.post(`/ms/scenarios?id=${encodeURIComponent(x.id)}`, { titleEn: x.title.en, titleAr: x.title.ar, testsEn: x.tests.en, testsAr: x.tests.ar, channel: x.channel })
+      movedSc++
+      if (x.status === 'published') await api.post(`/ms/scenarios/${encodeURIComponent(x.id)}/publish`).catch((e: ApiError) => notes.push(`${x.id} stays a draft: ${e.message}`))
+    }
+    console.log(`moved ${movedCl} checklists and ${movedSc} scenarios to /ms${notes.length ? `; ${notes.join('; ')}` : ''}`)
     await signOutOfApi()
 
     // 29 Nov: custom roles saved by the Users screen move to /custom-roles, keeping their ids (people given them keep pointing at them).

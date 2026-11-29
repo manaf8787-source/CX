@@ -59,6 +59,7 @@ const SupportAgents = lazy(() => import('./pages/agents/SupportAgents'))
 const UserPerformance = lazy(() => import('./pages/admin/UserPerformance'))
 const Integrations = lazy(() => import('./pages/admin/Integrations'))
 const ProductLaunch = lazy(() => import('./pages/admin/ProductLaunch'))
+const ContactPolicyPage = lazy(() => import('./pages/admin/ContactPolicy'))
 const TeamAvailability = lazy(() => import('./pages/settings/TeamAvailability'))
 const HrTeamPerf = lazy(pageLoaders.hrTeamPerf)
 const MaintenancePerf = lazy(pageLoaders.maintenancePerf)
@@ -141,6 +142,7 @@ export default function App() {
                       <Route path="/admin/performance" element={<UserPerformance />} />
                       <Route path="/admin/integrations" element={<Integrations />} />
                       <Route path="/admin/products" element={<ProductLaunch />} />
+                      <Route path="/admin/contact-rules" element={<ContactPolicyPage />} />
                       <Route path="/performance" element={<Performance />} />
                       <Route path="/gifts" element={<Gifts />} />
                       <Route path="/reports" element={<CxReports />} />

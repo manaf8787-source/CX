@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using PsiCx.Domain;
+using PsiCx.Rules;
 using PsiCx.Rules.Access;
 
 namespace PsiCx.Application;
@@ -121,8 +122,15 @@ public static class PropxRules
 public sealed record PropxIngestResult(string EventId, bool Duplicate);
 
 public sealed class PropxService(
-    IPropxStore store, ISignalStore signals, IPropxSurveySender sender, IDncrRegistry dncr, AuditService audit, IClock clock, PropxOptions options)
+    IPropxStore store, ISignalStore signals, IPropxSurveySender sender, IDncrRegistry dncr, AuditService audit, IClock clock, PropxOptions options,
+    IContactGate? gate = null)
 {
+    /// <summary>29 Nov: the PropX survey as a contact-policy candidate (product pm; the moment of each survey code, spec part A 1.2).</summary>
+    private static SurveyCandidate Candidate(PropxSurvey s) => new(s.ContactId, "pm",
+        s.Instruments.Contains("nps") ? ContactPolicyRules.Nps : ContactPolicyRules.CsatCes,
+        s.Code switch { "S1" => "maintenance_repair", "S2" => "amc_visit", "S3" => "move_in", "S4" => "lease_renewal", "S5" => "deposit_moveout", _ => "owner_agreement" },
+        s.TriggerEventId, s.DueAt);
+
     private const string Page = "/settings/maintenance";
     private static readonly JsonSerializerOptions Json = PsiJson.Create();
 
@@ -359,17 +367,37 @@ public sealed class PropxService(
         var sent = 0;
         foreach (var group in due.GroupBy(s => s.ContactId))
         {
-            var ordered = group.OrderBy(s => PropxCatalog.ByCode(s.Code)?.Priority ?? 9).ThenBy(s => s.DueAt).ToList();
-            var first = ordered[0];
-            foreach (var other in ordered.Skip(1)) await SkipAsync(other, "skipped_cap", ct); // two due together: send one
-            if (suppressions.Any(x => x.ContactId == first.ContactId && x.To is null)) { await SkipAsync(first, "skipped_suppressed", ct); continue; }
-            if (CapReached(all, first, now)) { await SkipAsync(first, "skipped_cap", ct); continue; }
+            PropxSurvey first;
+            if (gate is null)
+            {
+                var ordered = group.OrderBy(s => PropxCatalog.ByCode(s.Code)?.Priority ?? 9).ThenBy(s => s.DueAt).ToList();
+                first = ordered[0];
+                foreach (var other in ordered.Skip(1)) await SkipAsync(other, "skipped_cap", ct); // two due together: send one
+                if (suppressions.Any(x => x.ContactId == first.ContactId && x.To is null)) { await SkipAsync(first, "skipped_suppressed", ct); continue; }
+                if (CapReached(all, first, now)) { await SkipAsync(first, "skipped_cap", ct); continue; }
+            }
+            else
+            {
+                // 29 Nov: the contact policy decides (all products, priority order, queue): the losers stay planned until queueDays, then drop
+                if (suppressions.Any(x => x.ContactId == group.Key && x.To is null))
+                {
+                    foreach (var s in group) { await SkipAsync(s, "skipped_suppressed", ct); await gate.LogSkipAsync(Candidate(s), ContactReason.Suppressed, ct); }
+                    continue;
+                }
+                var result = await gate.CompeteAsync(group.Select(s => (Candidate(s), s.DueAt)).ToList(), ct);
+                foreach (var (c, reason) in result.Dropped)
+                    if (group.FirstOrDefault(s => s.TriggerEventId == c.EventId && Candidate(s).Moment == c.Moment) is { } lost)
+                        await SkipAsync(lost, reason == ContactReason.QueueExpired ? "skipped_queue_expired" : $"skipped_{System.Text.Json.JsonNamingPolicy.SnakeCaseLower.ConvertName(reason.ToString())}", ct);
+                if (result.Send is not { } win) continue;
+                first = group.First(s => s.TriggerEventId == win.EventId && Candidate(s).Moment == win.Moment);
+            }
             var channels = new List<ChannelId>();
             if (!string.IsNullOrWhiteSpace(first.Mobile) && !await dncr.IsBlockedAsync(first.Mobile, ct)) channels.AddRange([ChannelId.Whatsapp, ChannelId.Sms]);
             if (!string.IsNullOrWhiteSpace(first.Email)) channels.Add(ChannelId.Email);
             if (channels.Count == 0)
             {
                 await SkipAsync(first, string.IsNullOrWhiteSpace(first.Mobile) && string.IsNullOrWhiteSpace(first.Email) ? "skipped_no_contact" : "skipped_dncr", ct);
+                if (gate is not null) await gate.LogSkipAsync(Candidate(first), string.IsNullOrWhiteSpace(first.Mobile) && string.IsNullOrWhiteSpace(first.Email) ? ContactReason.NoContact : ContactReason.Dncr, ct);
                 continue;
             }
             foreach (var ch in channels)
@@ -379,6 +407,7 @@ public sealed class PropxService(
                 if (outcome != SendOutcome.Sent) continue;
                 var done = first with { Status = PropxSurveyStatus.Sent, SentAt = now, Channel = ch };
                 await store.UpdateSurveyAsync(done, ct);
+                if (gate is not null) await gate.RecordSentAsync(Candidate(first), ch.ToString().ToLowerInvariant(), ct);
                 await LogAsync(done, "sent", ch, ct);
                 await audit.RecordSystemAsync("PropX", AuditKind.PropxSurveySent, new Bi($"PropX survey {done.Code} sent by {ch}", $"أُرسل استبيان PropX {done.Code} عبر {ch}"), Page, ct);
                 sent++;

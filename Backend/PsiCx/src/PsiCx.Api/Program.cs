@@ -37,6 +37,15 @@ builder.Services.AddSingleton<IDncrRegistry, NoDncrRegistry>();
 builder.Services.AddSingleton<IPropxSurveySender, NoPropxSurveySender>();
 builder.Services.AddSingleton<PropxService>();
 builder.Services.AddSingleton<ShopperCaseService>();
+// 29 Nov: survey contact policy (all products) and employee surveys (Survey-Contact-Policy-Backend-Spec.md)
+builder.Services.AddSingleton<ISettingValidator, ContactPolicyValidator>();
+builder.Services.AddSingleton<ContactPolicyService>();
+builder.Services.AddSingleton<IContactGate>(sp => sp.GetRequiredService<ContactPolicyService>());
+builder.Services.AddSingleton<SurveyAppService>();
+builder.Services.AddSingleton<IHrSurveySender, NoHrSurveySender>();
+builder.Services.AddSingleton(new HrSurveyOptions(builder.Configuration["Integrations:HrSurveys:Secret"] ?? "dev-only-hr-survey-secret", builder.Configuration["Integrations:HrSurveys:LinkBase"] ?? "https://cx.psi.example/s/"));
+builder.Services.AddSingleton<HrSurveyService>();
+builder.Services.AddHostedService<PsiCx.Api.Controllers.HrSurveyWorker>();
 builder.Services.AddHostedService<PsiCx.Api.Controllers.PropxDispatchWorker>();
 builder.Services.AddSingleton<IVipPatterns, NoVipPatterns>();
 builder.Services.AddSingleton<SettingsFixClockInputs>();

@@ -56,6 +56,8 @@ export const PRIMARY_NAV: NavGroup[] = [
       { path: '/admin/integrations', label: { en: 'Integrations', ar: 'الربط والتكاملات' } },
       // 23 Nov: which products are live; moved from the CX manager's Settings to the Super admin and Admin.
       { path: '/admin/products', label: { en: 'Product launch', ar: 'إطلاق المنتجات' } },
+      // 29 Nov (owner): how often one person may be surveyed across all products; Super admin and Admin only.
+      { path: '/admin/contact-rules', label: { en: 'Survey contact rules', ar: 'قواعد التواصل للاستبيانات' } },
     ],
   },
 ]

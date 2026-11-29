@@ -1,3 +1,4 @@
+import { apiEnabled } from '@/api/config'
 import { useState } from 'react'
 import { Copy, Eye, Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -76,7 +77,11 @@ export function BuiltChecklists({
 }) {
   const { t, L } = useI18n()
   const { session } = useAuth()
-  const { log } = useAuditActor()
+  const { log: logLocal } = useAuditActor()
+  // 29 Nov: with the backend on, the server writes these audit lines itself (one line per step, never two)
+  const log: typeof logLocal = (...a) => {
+    if (!apiEnabled) logLocal(...a)
+  }
   const st = useMsBuilder()
   const me = session?.email ?? 'you'
   const [editing, setEditing] = useState<BuiltChecklist | null>(null)

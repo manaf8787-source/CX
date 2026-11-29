@@ -167,6 +167,9 @@ function addDetails(employees: HrEmployee[]) {
       e.name = { en: `${f[0]} ${l[0]}`, ar: `${f[1]} ${l[1]}` }
       e.email = `${f[0]}.${l[0]}`.toLowerCase() + '@psinv.sample'
     }
+    // 29 Nov: employee surveys need a name and a work email for everyone; an employee linked to the CRM keeps the CRM name
+    if (!e.name?.en) e.name = { en: `${f[0]} ${l[0]}`, ar: `${f[1]} ${l[1]}` }
+    if (!e.email) e.email = `${e.name.en.replace(/\s+/g, '.')}`.toLowerCase() + '@psinv.sample'
     e.phone = `+971 5${intBetween(rng, 0, 8)} ${intBetween(rng, 100, 999)} ${intBetween(rng, 1000, 9999)}`
     const team = `${e.envId}|${e.departmentId}`
     if (firstOf.has(team)) e.managerRef = firstOf.get(team)

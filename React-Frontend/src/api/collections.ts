@@ -36,6 +36,11 @@ export const boot = {
   investigations: [] as Investigation[],
   /** 29 Nov: the mystery shopper cases (GET /ms/cases), see api/shopperCases.ts. */
   shopperCases: [] as ShopperCase[],
+  /** 29 Nov: checklists and scenarios built in the portal, as the server keeps them (data/msBuilder.ts converts them). */
+  msChecklists: [] as unknown[],
+  msScenarios: [] as unknown[],
+  /** 29 Nov: the survey contact policy (GET /surveys/contact-policy; data/contactPolicy.ts). */
+  contactPolicy: null as unknown,
   /** 29 Nov: the custom roles from /custom-roles (all of them for the Users page readers, else only the person's own). */
   customRoles: [] as { id: string; name: string; screens: Record<string, 'view' | 'edit'> }[],
   /** The audit log, for the Super admin only (newest first, the last 500). */
@@ -113,6 +118,14 @@ export async function hydrateFromApi(): Promise<void> {
   await loadEngine()
   const { loadShopperCases } = await import('./shopperCases')
   await loadShopperCases()
+  // the builder is open to the CX side and to people given access; anyone else gets 403 and an empty list
+  const [msChecklists, msScenarios] = await Promise.all([
+    api.get<unknown[]>('/ms/checklists').catch(() => [] as unknown[]),
+    api.get<unknown[]>('/ms/scenarios').catch(() => [] as unknown[]),
+  ])
+  boot.msChecklists = msChecklists
+  boot.msScenarios = msScenarios
+  boot.contactPolicy = await api.get<unknown>('/surveys/contact-policy').catch(() => null)
   if (me.roleId === 'admin') boot.audit = (await api.get<{ items: AuditEntry[] }>('/audit?take=500').catch(() => ({ items: [] }))).items
 }
 

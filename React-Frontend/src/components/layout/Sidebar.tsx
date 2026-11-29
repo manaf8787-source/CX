@@ -25,6 +25,7 @@ import {
   Users,
   X,
   type LucideIcon,
+  Timer,
 } from 'lucide-react'
 import {
   SidebarContent,
@@ -82,6 +83,7 @@ const ICONS: Record<string, LucideIcon> = {
   '/admin/performance': Activity,
   '/admin/integrations': Plug,
   '/admin/products': Rocket,
+  '/admin/contact-rules': Timer,
 }
 
 /** One entry of the menu after labels are resolved to the active language. `children` and `count` are supported (the skill's nested items

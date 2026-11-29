@@ -135,6 +135,14 @@ public sealed class SurveyService(ISurveyResponseStore store, IClock clock)
     {
         if (actor is null) return ServiceResult<SurveyResponse>.Fail(Failure.Unauthenticated, "Sign in first.");
         if (actor.Role is not (RoleId.Cxmgr or RoleId.Cxteam)) return ServiceResult<SurveyResponse>.Fail(Failure.Forbidden, "Only CX records a survey answer by hand.");
+        return await RecordCoreAsync(r, ct);
+    }
+
+    /// <summary>29 Nov: an answer given inside a product's app (spec part A, section 4: POST /surveys/answers), same checks as a manual one.</summary>
+    public Task<ServiceResult<SurveyResponse>> RecordFromAppAsync(RecordResponse r, CancellationToken ct = default) => RecordCoreAsync(r, ct);
+
+    private async Task<ServiceResult<SurveyResponse>> RecordCoreAsync(RecordResponse r, CancellationToken ct)
+    {
         if (string.IsNullOrWhiteSpace(r.PersonId)) return Invalid("An unidentified customer is never surveyed.");
         if (SurveyRules.IsPublicChannel(r.Source)) return Invalid("Public channels are never surveyed.");
         if (r.At > clock.UtcNow.AddMinutes(5)) return Invalid("An answer cannot be in the future.");

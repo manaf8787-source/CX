@@ -9,7 +9,9 @@ public enum AuditKind
     MsAccessGranted, MsAccessRevoked,
     HrSlaRuleAdded, HrSlaRuleEdited, HrSlaRuleSwitched, HrPersonaThresholdsChanged,
     // 29 Nov: PropX (spec section 11)
-    PropxSurveySent, PropxSurveySkipped, PropxSuppressionChanged, PropxAlertCreated
+    PropxSurveySent, PropxSurveySkipped, PropxSuppressionChanged, PropxAlertCreated,
+    // 29 Nov: survey contact rules and employee surveys (Survey-Contact-Policy-Backend-Spec.md)
+    ContactPolicyChanged, HrSurveyLaunched, HrSurveyClosed, HrSurveyCopied
 }
 
 /// <summary>One line of the audit log: who did what, where and when. Written once, never edited or deleted.</summary>

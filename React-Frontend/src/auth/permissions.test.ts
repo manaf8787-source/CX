@@ -109,6 +109,9 @@ describe('page access per role (Modules KB §2)', () => {
     for (const r of ['hrspec', 'cxmgr', 'cxteam', 'envmgmt', 'exec', 'ld', 'shopper', 'custom'] as RoleId[])
       expect(canOpenPage(r, '/settings/hr-team'), r).toBe(false)
     for (const r of ['admin', 'useradmin'] as RoleId[]) expect(canOpenPage(r, '/settings/hr-team'), r).toBe(true)
+    // 29 Nov: survey contact rules, Super admin and Admin only
+    for (const r of ['admin', 'useradmin'] as RoleId[]) expect(canOpenPage(r, '/admin/contact-rules'), r).toBe(true)
+    for (const r of ['cxmgr', 'cxteam', 'hrmgr', 'hrofficer', 'custom'] as RoleId[]) expect(canOpenPage(r, '/admin/contact-rules'), r).toBe(false)
     expect(canOpenPage('hrmgr', '/actions')).toBe(false)
   })
   it('finds the first allowed sub-page in a section', () => {

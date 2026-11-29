@@ -104,8 +104,12 @@ public sealed record CallSurveyPreview(int Calls, int SendNow, int SendDraft, IR
 /// </summary>
 public sealed class CallSurveyService(
     ICallSurveyStore store, ICallContactDirectory contacts, ICallSurveySender sender, ICallSurveyRuleSource ruleSource, IRulesSource rules,
-    ISurveyResponseStore responses, SurveyService surveys, IClock clock)
+    ISurveyResponseStore responses, SurveyService surveys, IClock clock, IContactGate? gate = null)
 {
+    /// <summary>29 Nov: with the contact policy on (gate), the policy decides at send time instead of the single CSAT cap (spec part A, migration 2).</summary>
+    private static SurveyCandidate Candidate(CallSurveyItem i, string personId) =>
+        new(personId, i.Product.ToString().ToLowerInvariant(), ContactPolicyRules.CsatCes, "call_survey", i.CallId, i.EndedAt);
+
     private static readonly Regex E164 = new(@"^\+[1-9]\d{6,14}$", RegexOptions.Compiled);
 
     private static bool IsCx(Actor a) => a.Role is RoleId.Cxmgr or RoleId.Cxteam;
@@ -127,7 +131,7 @@ public sealed class CallSurveyService(
         if (existing is not null) return ServiceResult<CallIngest>.Ok(new CallIngest(existing with { Phone = null }, true));
 
         var rule = await ruleSource.RuleAsync(ct);
-        var cap = (await rules.RulesAsync(ct)).CsatCapDays;
+        var cap = gate is null ? (await rules.RulesAsync(ct)).CsatCapDays : 0;
 
         CallContact? contact = null;
         if (!string.IsNullOrWhiteSpace(e.ContactId)) contact = await contacts.GetAsync(e.ContactId, ct);
@@ -172,7 +176,9 @@ public sealed class CallSurveyService(
             var contact = i.PersonId is null ? null : await contacts.GetAsync(i.PersonId, ct);
             if (contact is null) { await store.TryReplaceAsync(i with { Status = CallSurveyStatus.Skipped, SkipReason = CallSkip.NotInCrm }, CallSurveyStatus.Scheduled, ct); skipped++; continue; }
             if (contact.Dncr) { await store.TryReplaceAsync(i with { Status = CallSurveyStatus.Skipped, SkipReason = CallSkip.Dncr, OnDncrAtCall = true }, CallSurveyStatus.Scheduled, ct); skipped++; continue; }
-            if (await LastAskedAsync(contact.PersonId, i.Id, ct) is { } last && (int)Math.Floor((now - last).TotalDays) < cap && last <= i.EndedAt)
+            if (gate is null && await LastAskedAsync(contact.PersonId, i.Id, ct) is { } last && (int)Math.Floor((now - last).TotalDays) < cap && last <= i.EndedAt)
+            { await store.TryReplaceAsync(i with { Status = CallSurveyStatus.Skipped, SkipReason = CallSkip.Cap }, CallSurveyStatus.Scheduled, ct); skipped++; continue; }
+            if (gate is not null && !(await gate.CheckAsync(Candidate(i, contact.PersonId), ct)).Send)
             { await store.TryReplaceAsync(i with { Status = CallSurveyStatus.Skipped, SkipReason = CallSkip.Cap }, CallSurveyStatus.Scheduled, ct); skipped++; continue; }
 
             // outside the sending hours, or later than the rule allows: wait for the next opening
@@ -193,6 +199,7 @@ public sealed class CallSurveyService(
                 if (outcome != SendOutcome.Sent) continue;
                 done = await store.TryReplaceAsync(i with { Status = CallSurveyStatus.Sent, SentAt = now, Channel = ch }, CallSurveyStatus.Scheduled, ct);
                 if (done) sent++;
+                if (done && gate is not null) await gate.RecordSentAsync(Candidate(i, contact.PersonId), ch.ToString().ToLowerInvariant(), ct);
                 break;
             }
             if (done) continue;

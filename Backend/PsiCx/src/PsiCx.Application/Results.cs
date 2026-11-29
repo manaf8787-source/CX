@@ -1,6 +1,7 @@
 namespace PsiCx.Application;
 
-public enum Failure { Unauthenticated, Forbidden, NotFound, Conflict, Invalid }
+/// <summary>Gone (29 Nov): the thing exists but is over, e.g. a closed employee survey (HTTP 410).</summary>
+public enum Failure { Unauthenticated, Forbidden, NotFound, Conflict, Invalid, Gone }
 
 /// <summary>What a service returns: a value, or a reason it refused. The API maps the reason to an HTTP status.</summary>
 public sealed class ServiceResult<T>

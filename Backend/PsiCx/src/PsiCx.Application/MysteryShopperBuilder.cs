@@ -12,6 +12,7 @@ public interface IMsChecklistStore
     Task<IReadOnlyList<MsChecklist>> ListAsync(CancellationToken ct = default);
     Task AddAsync(MsChecklist c, CancellationToken ct = default);
     Task UpdateAsync(IReadOnlyList<MsChecklist> changed, CancellationToken ct = default);
+    Task RemoveAsync(string id, CancellationToken ct = default);
 }
 
 public interface IMsScenarioStore
@@ -78,6 +79,9 @@ public sealed class MsChecklistService(IMsChecklistStore store, IMsBuiltinSource
     private static ServiceResult<T> Invalid<T>(string m) => ServiceResult<T>.Fail(Failure.Invalid, m);
     private static string NewId() => "ck-" + Guid.NewGuid().ToString("N")[..12];
 
+    /// <summary>29 Nov: the screen may give the id it already shows (a draft made and published in one click). Letters, digits and dashes only.</summary>
+    internal static bool IdOk(string? id) => id is not null && System.Text.RegularExpressions.Regex.IsMatch(id, "^[A-Za-z0-9-]{3,80}$");
+
     private static IReadOnlyList<MsQuestion> Normalise(IReadOnlyList<MsQuestion>? qs) =>
         (qs ?? []).Select((q, i) => q with
         {
@@ -95,11 +99,13 @@ public sealed class MsChecklistService(IMsChecklistStore store, IMsBuiltinSource
 
     private static string Title(MsChecklist c) => c.NameEn.Length > 0 ? c.NameEn : c.NameAr;
 
-    public async Task<ServiceResult<MsChecklist>> CreateAsync(Actor? actor, MsChecklistInput input, CancellationToken ct = default)
+    public async Task<ServiceResult<MsChecklist>> CreateAsync(Actor? actor, MsChecklistInput input, CancellationToken ct = default, string? withId = null)
     {
         var g = await gate.CxSideAsync(actor, ct);
         if (!g.IsOk) return ServiceResult<MsChecklist>.Fail(g.Error!.Value, g.Message!);
-        var id = NewId();
+        if (withId is not null && !IdOk(withId)) return Invalid<MsChecklist>("A checklist id is letters, digits and dashes.");
+        if (withId is not null && await store.GetAsync(withId, ct) is not null) return ServiceResult<MsChecklist>.Fail(Failure.Conflict, "A checklist with this id exists.");
+        var id = withId ?? NewId();
         var c = new MsChecklist(id, id, 1, input.NameEn?.Trim() ?? "", input.NameAr?.Trim() ?? "", input.Product, input.Channel, MsStatus.Draft, actor!.UserId, clock.UtcNow, null, null, null, null, null, Normalise(input.Questions));
         await store.AddAsync(c, ct);
         await Log(actor, $"Created Mystery shopper checklist draft '{Title(c)}'", $"أنشأ مسودة قائمة المتسوق السري '{Title(c)}'", ct);
@@ -180,10 +186,12 @@ public sealed class MsChecklistService(IMsChecklistStore store, IMsBuiltinSource
     }
 
     /// <summary>Editing a published checklist: a new draft with the next version number. One open edit per checklist. [Proposed]</summary>
-    public async Task<ServiceResult<MsChecklist>> NewVersionAsync(Actor? actor, string id, CancellationToken ct = default)
+    public async Task<ServiceResult<MsChecklist>> NewVersionAsync(Actor? actor, string id, CancellationToken ct = default, string? withId = null)
     {
         var g = await gate.CxSideAsync(actor, ct);
         if (!g.IsOk) return ServiceResult<MsChecklist>.Fail(g.Error!.Value, g.Message!);
+        if (withId is not null && !IdOk(withId)) return Invalid<MsChecklist>("A checklist id is letters, digits and dashes.");
+        if (withId is not null && await store.GetAsync(withId, ct) is not null) return ServiceResult<MsChecklist>.Fail(Failure.Conflict, "A checklist with this id exists.");
         await Lock.WaitAsync(ct);
         try
         {
@@ -195,7 +203,7 @@ public sealed class MsChecklistService(IMsChecklistStore store, IMsBuiltinSource
                 return ServiceResult<MsChecklist>.Fail(Failure.Conflict, "A newer version is already being prepared.");
             var next = c with
             {
-                Id = NewId(), Version = family.Max(x => x.Version) + 1, Status = MsStatus.Draft, CreatedBy = actor!.UserId, CreatedAt = clock.UtcNow,
+                Id = withId ?? NewId(), Version = family.Max(x => x.Version) + 1, Status = MsStatus.Draft, CreatedBy = actor!.UserId, CreatedAt = clock.UtcNow,
                 SubmittedBy = null, SubmittedAt = null, DecidedBy = null, DecidedAt = null, Note = null,
             };
             await store.AddAsync(next, ct);
@@ -203,6 +211,19 @@ public sealed class MsChecklistService(IMsChecklistStore store, IMsBuiltinSource
             return ServiceResult<MsChecklist>.Ok(next);
         }
         finally { Lock.Release(); }
+    }
+
+    /// <summary>29 Nov: a draft or a checklist sent back can be deleted (by whoever has access; a published or waiting one cannot).</summary>
+    public async Task<ServiceResult<bool>> DeleteDraftAsync(Actor? actor, string id, CancellationToken ct = default)
+    {
+        var g = await gate.CxSideAsync(actor, ct);
+        if (!g.IsOk) return ServiceResult<bool>.Fail(g.Error!.Value, g.Message!);
+        var c = await store.GetAsync(id, ct);
+        if (c is null) return ServiceResult<bool>.Fail(Failure.NotFound, "No such checklist.");
+        if (c.Status is not (MsStatus.Draft or MsStatus.SentBack)) return ServiceResult<bool>.Fail(Failure.Conflict, "Only a draft or a checklist sent back can be deleted.");
+        await store.RemoveAsync(id, ct);
+        await Log(actor!, $"Deleted Mystery shopper checklist draft '{Title(c)}'", $"حذف مسودة قائمة المتسوق السري '{Title(c)}'", ct);
+        return ServiceResult<bool>.Ok(true);
     }
 
     /// <summary>A copy of a built-in or built checklist, as a new draft of its own.</summary>
@@ -250,11 +271,13 @@ public sealed class MsScenarioService(IMsScenarioStore store, MsAccessGate gate,
         return p;
     }
 
-    public async Task<ServiceResult<MsScenario>> CreateAsync(Actor? actor, MsScenarioInput i, CancellationToken ct = default)
+    public async Task<ServiceResult<MsScenario>> CreateAsync(Actor? actor, MsScenarioInput i, CancellationToken ct = default, string? withId = null)
     {
         var g = await gate.CxSideAsync(actor, ct);
         if (!g.IsOk) return Fail<MsScenario>(g.Error!.Value, g.Message!);
-        var s = new MsScenario(NewId(), i.TitleEn?.Trim() ?? "", i.TitleAr?.Trim() ?? "", i.TestsEn?.Trim() ?? "", i.TestsAr?.Trim() ?? "", i.Channel, MsStatus.Draft, actor!.UserId, clock.UtcNow, null, null, null, null, null);
+        if (withId is not null && !MsChecklistService.IdOk(withId)) return Fail<MsScenario>(Failure.Invalid, "A scenario id is letters, digits and dashes.");
+        if (withId is not null && await store.GetAsync(withId, ct) is not null) return Fail<MsScenario>(Failure.Conflict, "A scenario with this id exists.");
+        var s = new MsScenario(withId ?? NewId(), i.TitleEn?.Trim() ?? "", i.TitleAr?.Trim() ?? "", i.TestsEn?.Trim() ?? "", i.TestsAr?.Trim() ?? "", i.Channel, MsStatus.Draft, actor!.UserId, clock.UtcNow, null, null, null, null, null);
         await store.AddAsync(s, ct);
         await Log(actor, $"Created Mystery shopper scenario draft '{Title(s)}'", $"أنشأ مسودة سيناريو المتسوق السري '{Title(s)}'", ct);
         return ServiceResult<MsScenario>.Ok(s);

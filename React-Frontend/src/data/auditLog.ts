@@ -35,6 +35,11 @@ export type AuditKind =
   | 'propx_survey_skipped'
   | 'propx_suppression_changed'
   | 'propx_alert_created'
+  // 29 Nov: survey contact rules (backend ContactPolicyChanged) and HR employee surveys
+  | 'contact_policy_changed'
+  | 'hr_survey_launched'
+  | 'hr_survey_closed'
+  | 'hr_survey_copied'
 
 export interface AuditEntry {
   id: string
@@ -74,6 +79,10 @@ export const AUDIT_KIND_LABEL: Record<AuditKind, Bi> = {
   propx_survey_skipped: { en: 'PropX survey skipped', ar: 'تُخطّي استبيان PropX' },
   propx_suppression_changed: { en: 'PropX survey suppression changed', ar: 'تغيّر إيقاف استبيانات PropX' },
   propx_alert_created: { en: 'PropX alert created', ar: 'أُنشئ تنبيه PropX' },
+  contact_policy_changed: { en: 'Changed the survey contact rules', ar: 'عدّل قواعد التواصل للاستبيانات' },
+  hr_survey_launched: { en: 'Launched an employee survey', ar: 'أطلق استبيان موظفين' },
+  hr_survey_closed: { en: 'Closed an employee survey', ar: 'أغلق استبيان موظفين' },
+  hr_survey_copied: { en: 'Copied an employee survey', ar: 'نسخ استبيان موظفين' },
 }
 
 const STORAGE_KEY = 'psicx.audit'

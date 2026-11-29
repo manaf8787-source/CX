@@ -29,6 +29,8 @@ public static class StorageRegistration
         s.AddSingleton<ICollectionStore, InMemoryCollectionStore>();
         s.AddSingleton<IPropxStore>(_ => new PgPropxStore(new InMemoryDocs()));
         s.AddSingleton<IShopperCaseStore>(_ => new PgShopperCaseStore(new InMemoryDocs()));
+        s.AddSingleton<ISurveyContactStore>(_ => new PgSurveyContactStore(new InMemoryDocs()));
+        s.AddSingleton<IHrSurveyStore>(_ => new PgHrSurveyStore(new InMemoryDocs()));
         return s;
     }
 
@@ -56,6 +58,8 @@ public static class StorageRegistration
         s.AddSingleton<ICollectionStore, PgCollectionStore>();
         s.AddSingleton<IPropxStore, PgPropxStore>();
         s.AddSingleton<IShopperCaseStore, PgShopperCaseStore>();
+        s.AddSingleton<ISurveyContactStore, PgSurveyContactStore>();
+        s.AddSingleton<IHrSurveyStore, PgHrSurveyStore>();
         return s;
     }
 }

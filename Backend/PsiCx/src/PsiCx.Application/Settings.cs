@@ -27,8 +27,12 @@ public static class SettingKeys
     public const string MarketingAiCampaigns = "marketing_ai_campaigns";
     public const string HrPersonaThresholds = "hr_persona_thresholds";
     public const string HrStageMap = "hr_stage_map";
+    /// <summary>29 Nov: the survey contact policy (Survey-Contact-Policy-Backend-Spec.md part A), Super admin and Admin only.</summary>
+    public const string ContactPolicy = "contact_policy";
+    /// <summary>29 Nov: employee survey settings ({ hrMaxPerMonth }), the HR director and the two admins.</summary>
+    public const string HrSurveySettings = "hr_survey_settings";
 
-    public static readonly IReadOnlyList<string> All = [Rules, CrmMapping, EscalationMatrix, AgentSettings, ReplyLibrary, SurveySets, CallSurveyRule, BrightcallMapping, CampaignLinks, MarketingAiCampaigns, HrPersonaThresholds, HrStageMap];
+    public static readonly IReadOnlyList<string> All = [Rules, CrmMapping, EscalationMatrix, AgentSettings, ReplyLibrary, SurveySets, CallSurveyRule, BrightcallMapping, CampaignLinks, MarketingAiCampaigns, HrPersonaThresholds, HrStageMap, ContactPolicy, HrSurveySettings];
 
     public static bool IsKnown(string key) => All.Contains(key);
 
@@ -40,7 +44,8 @@ public static class SettingKeys
         AgentSettings => Permissions.CanEditAgentSettings(role),
         ReplyLibrary => Permissions.CanEditReplyLibrary(role),
         Rules or SurveySets or CallSurveyRule or BrightcallMapping or CampaignLinks or MarketingAiCampaigns => role == RoleId.Cxmgr,
-        HrPersonaThresholds or HrStageMap => role is RoleId.Hrmgr or RoleId.Admin or RoleId.Useradmin,
+        HrPersonaThresholds or HrStageMap or HrSurveySettings => role is RoleId.Hrmgr or RoleId.Admin or RoleId.Useradmin,
+        ContactPolicy => role is RoleId.Admin or RoleId.Useradmin,
         _ => false,
     };
 }
@@ -99,10 +104,17 @@ public sealed class SettingsService(ISettingsStore store, AuditService audit, IC
             return ServiceResult<SettingVersion>.Fail(Failure.Conflict, "Someone saved at the same moment. Reload and apply your change again.");
 
         // 29 Nov: the persona thresholds have their own audit kind; a stage-map change is logged as an edit of an HR SLA rule setup.
-        var kind = key switch { SettingKeys.HrPersonaThresholds => AuditKind.HrPersonaThresholdsChanged, SettingKeys.HrStageMap => AuditKind.HrSlaRuleEdited, _ => AuditKind.Action };
-        await audit.RecordAsync(actor, kind,
-            new Bi($"Changed setting {key} (version {next.Version})", $"غيّر الإعداد {key} (النسخة {next.Version})"),
-            $"/settings/{key}", ct);
+        var kind = key switch
+        {
+            SettingKeys.HrPersonaThresholds => AuditKind.HrPersonaThresholdsChanged, SettingKeys.HrStageMap => AuditKind.HrSlaRuleEdited,
+            SettingKeys.ContactPolicy => AuditKind.ContactPolicyChanged, _ => AuditKind.Action,
+        };
+        // 29 Nov: the contact rules are logged with a readable diff (spec part A, section 5)
+        var detail = key == SettingKeys.ContactPolicy && ContactPolicyJson.Read(next.Value) is { } after
+            ? new Bi($"Contact rules version {next.Version}: {PsiCx.Rules.ContactPolicyRules.Diff(ContactPolicyJson.Read(current?.Value), after)}",
+                     $"قواعد التواصل النسخة {next.Version}: {PsiCx.Rules.ContactPolicyRules.Diff(ContactPolicyJson.Read(current?.Value), after)}")
+            : new Bi($"Changed setting {key} (version {next.Version})", $"غيّر الإعداد {key} (النسخة {next.Version})");
+        await audit.RecordAsync(actor, kind, detail, key == SettingKeys.ContactPolicy ? "/admin/contact-rules" : $"/settings/{key}", ct);
         foreach (var h in hooks ?? []) if (h.Handles(key)) await h.OnChangedAsync(key, ct);
         return ServiceResult<SettingVersion>.Ok(next);
     }
