@@ -7,7 +7,8 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers().AddJsonOptions(o => PsiJson.Configure(o.JsonSerializerOptions));
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
+// Request records are nested in their controllers and some share a name (AcceptRequest), so the schema id carries the controller too.
+builder.Services.AddSwaggerGen(o => o.CustomSchemaIds(t => (t.FullName ?? t.Name).Replace("PsiCx.Api.Controllers.", "").Replace("PsiCx.", "").Replace("+", ".")));
 builder.Services.AddSingleton<IClock, SystemClock>();
 builder.Services.AddHttpContextAccessor();
 
