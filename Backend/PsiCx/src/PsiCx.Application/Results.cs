@@ -8,10 +8,13 @@ public sealed class ServiceResult<T>
     public T? Value { get; }
     public Failure? Error { get; }
     public string? Message { get; }
+    /// <summary>The list of problems behind a refusal (for example every validation problem of a checklist).</summary>
+    public IReadOnlyList<string>? Details { get; }
     public bool IsOk => Error is null;
 
-    private ServiceResult(T? value, Failure? error, string? message) { Value = value; Error = error; Message = message; }
+    private ServiceResult(T? value, Failure? error, string? message, IReadOnlyList<string>? details = null) { Value = value; Error = error; Message = message; Details = details; }
 
     public static ServiceResult<T> Ok(T value) => new(value, null, null);
     public static ServiceResult<T> Fail(Failure error, string message) => new(default, error, message);
+    public static ServiceResult<T> Fail(Failure error, string message, IReadOnlyList<string> details) => new(default, error, message, details);
 }

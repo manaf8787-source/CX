@@ -15,7 +15,7 @@ public class CampaignRepeatTests
     private static readonly Actor Exec1 = new("u-exec", "exec@psi.sample", Exec);
     private static readonly DateOnly Today = new(2026, 11, 26);
 
-    private sealed record Rig(AiCallService Calls, CampaignLinkService Links, ContactRepeatService Repeats, InMemoryContactProfiles Profiles, FakeClock Clock, ISettingsStore Settings);
+    private sealed record Rig(AiCallService Calls, MarketingAiCampaignService Mkt, CampaignLinkService Links, ContactRepeatService Repeats, InMemoryContactProfiles Profiles, FakeClock Clock, ISettingsStore Settings);
 
     private static Rig Make()
     {
@@ -30,7 +30,7 @@ public class CampaignRepeatTests
         var calls = new AiCallService(store, new SettingsBrightcallMappingSource(settings), new SettingsCallSurveyRuleSource(settings), surveys, signals, dir, clock, linkSource);
         var touches = new InMemoryContactTouchStore();
         var profiles = new InMemoryContactProfiles();
-        return new Rig(calls, new CampaignLinkService(store, touches, linkSource, calls, clock), new ContactRepeatService(touches, profiles, linkSource, clock), profiles, clock, settings);
+        return new Rig(calls, new MarketingAiCampaignService(store, touches, linkSource, new SettingsMarketingAiConfigSource(settings), calls, clock), new CampaignLinkService(store, touches, linkSource, calls, clock), new ContactRepeatService(touches, profiles, linkSource, clock), profiles, clock, settings);
     }
 
     private static AiCallDailyRow Row(DateOnly d, string campaign, string outcome, int calls, decimal cost = 1m) => new(d, EnvId.Auh, campaign, outcome, calls, calls, cost);
@@ -242,5 +242,53 @@ public class CampaignRepeatTests
         Assert.Equal(Failure.Invalid, (await r.Repeats.IngestAsync(Cx, [new TouchIn("c1", EnvId.Auh, r.Clock.UtcNow.AddDays(-1), " ", TouchChannel.Sms, "delivered")])).Error);
         Assert.Equal(Failure.Forbidden, (await r.Repeats.IngestAsync(Mkt, [T("c1", "A", TouchChannel.Sms, d)])).Error);
         Assert.Equal(Failure.Unauthenticated, (await r.Repeats.IngestAsync(null, [])).Error);
+    }
+
+    [Fact]
+    public async Task Ai_campaigns_show_in_the_marketing_menu_by_name_with_their_readings()
+    {
+        var r = Make();
+        await Sync(r, Row(Today, "MKT-2026-031 Lagoons", "Interested", 5, 50m), Row(Today, "MKT-2026-031 Lagoons", "No Answer", 15), Row(Today, "Missoni - AI Sarah", "No Answer", 10), Row(Today, "Hiring", "No Answer", 40));
+        await SetLinks(r, new() { ["Hiring"] = new(CampaignKind.Hr, null) });
+        var l = (await r.Mkt.ListAsync(Mkt, 7, null, null)).Value!;
+        Assert.True(l.Shown);
+        Assert.Equal("MKT-2026-031 Lagoons|Missoni - AI Sarah", string.Join("|", l.Campaigns.Select(x => x.Name)));
+        var lag = l.Campaigns.Single(x => x.Name.StartsWith("MKT"));
+        Assert.Equal("MKT-2026-031", lag.MarketingCode);
+        Assert.Equal(20, lag.Calls);
+        Assert.Equal(5, lag.Leads);
+        Assert.Equal(1, l.Unlinked);
+        Assert.Null(l.Campaigns.Single(x => x.Name.StartsWith("Missoni")).MarketingCode);
+    }
+
+    [Fact]
+    public async Task The_marketing_menu_setting_can_hide_the_ai_campaigns_or_the_unlinked_ones_and_only_the_cx_manager_edits_it()
+    {
+        var r = Make();
+        await Sync(r, Row(Today, "MKT-2026-031 Lagoons", "No Answer", 20), Row(Today, "Missoni - AI Sarah", "No Answer", 10));
+        async Task Set(string json)
+        {
+            var el = JsonSerializer.Deserialize<JsonElement>(json);
+            Assert.Null(new MarketingAiConfigValidator().Validate(el, null));
+            var ver = ((await r.Settings.CurrentAsync(SettingKeys.MarketingAiCampaigns))?.Version ?? 0) + 1;
+            await r.Settings.TryAppendAsync(new SettingVersion(SettingKeys.MarketingAiCampaigns, ver, el, r.Clock.Now, "u-cx", Cxmgr, null));
+        }
+        await Set("{\"includeUnlinked\":false}");
+        Assert.Equal("MKT-2026-031 Lagoons", string.Join("|", (await r.Mkt.ListAsync(Cx, 7, null, null)).Value!.Campaigns.Select(x => x.Name)));
+        await Set("{\"show\":false}");
+        var hidden = (await r.Mkt.ListAsync(Cx, 7, null, null)).Value!;
+        Assert.False(hidden.Shown);
+        Assert.Empty(hidden.Campaigns);
+        Assert.NotNull(new MarketingAiConfigValidator().Validate(JsonSerializer.Deserialize<JsonElement>("{\"show\":\"yes\"}"), null));
+        Assert.True(SettingKeys.CanEdit(SettingKeys.MarketingAiCampaigns, Cxmgr));
+        Assert.False(SettingKeys.CanEdit(SettingKeys.MarketingAiCampaigns, Marketing));
+    }
+
+    [Fact]
+    public async Task The_marketing_menu_is_closed_to_roles_with_no_campaign_page()
+    {
+        var r = Make();
+        Assert.Equal(Failure.Forbidden, (await r.Mkt.ListAsync(new Actor("u-a", "a@psi.sample", Aslead), 7, null, null)).Error);
+        Assert.Equal(Failure.Unauthenticated, (await r.Mkt.ListAsync(null, 7, null, null)).Error);
     }
 }

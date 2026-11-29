@@ -19,7 +19,9 @@ public sealed record PortalUser(
     string? InviteTokenHash,
     string? InvitedBy,
     /// <summary>"Export data" is a privilege of its own, given per person (26 Nov), never by role. Off by default.</summary>
-    bool CanExport);
+    bool CanExport,
+    /// <summary>Mystery shopper access per person (29 Nov): null = the role's default (on for the CX team only); true or false is set by the CX manager or the Super admin.</summary>
+    bool? MsAccess = null);
 
 /// <summary>A role the super admin builds screen by screen. Only View and Edit are stored; a screen not listed is "No access".</summary>
 public sealed record CustomRole(string Id, string Name, IReadOnlyDictionary<string, ScreenAccess> Screens);

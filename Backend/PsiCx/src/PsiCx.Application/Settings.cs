@@ -24,8 +24,9 @@ public static class SettingKeys
     public const string CallSurveyRule = "call_survey_rule";
     public const string BrightcallMapping = "brightcall_mapping";
     public const string CampaignLinks = "campaign_links";
+    public const string MarketingAiCampaigns = "marketing_ai_campaigns";
 
-    public static readonly IReadOnlyList<string> All = [Rules, CrmMapping, EscalationMatrix, AgentSettings, ReplyLibrary, SurveySets, CallSurveyRule, BrightcallMapping, CampaignLinks];
+    public static readonly IReadOnlyList<string> All = [Rules, CrmMapping, EscalationMatrix, AgentSettings, ReplyLibrary, SurveySets, CallSurveyRule, BrightcallMapping, CampaignLinks, MarketingAiCampaigns];
 
     public static bool IsKnown(string key) => All.Contains(key);
 
@@ -36,7 +37,7 @@ public static class SettingKeys
         EscalationMatrix => Permissions.CanEditEscalationMatrix(role),
         AgentSettings => Permissions.CanEditAgentSettings(role),
         ReplyLibrary => Permissions.CanEditReplyLibrary(role),
-        Rules or SurveySets or CallSurveyRule or BrightcallMapping or CampaignLinks => role == RoleId.Cxmgr,
+        Rules or SurveySets or CallSurveyRule or BrightcallMapping or CampaignLinks or MarketingAiCampaigns => role == RoleId.Cxmgr,
         _ => false,
     };
 }

@@ -10,7 +10,7 @@ namespace PsiCx.Api.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/v1/ai-calls")]
-public sealed class AiCallsController(AiCallService calls, CampaignLinkService campaignLinks, ContactRepeatService repeats, ICurrentUser me) : ControllerBase
+public sealed class AiCallsController(AiCallService calls, CampaignLinkService campaignLinks, MarketingAiCampaignService marketingAi, ContactRepeatService repeats, ICurrentUser me) : ControllerBase
 {
     /// <summary>"kinds" is a comma list of marketing, cx_interview, hr, test, or "all". Left out, it means the customer campaigns (marketing and CX interviews).</summary>
     private static IReadOnlyList<CampaignKind>? Kinds(string? kinds)
@@ -51,6 +51,11 @@ public sealed class AiCallsController(AiCallService calls, CampaignLinkService c
     [HttpGet("linked")]
     public async Task<IActionResult> Linked([FromQuery] string linkedTo, [FromQuery] int? days, [FromQuery] DateOnly? from, [FromQuery] DateOnly? to, [FromQuery] decimal? budget, [FromQuery] int? crmLeads, CancellationToken ct) =>
         this.ToActionResult(await campaignLinks.LinkedAsync(me.Actor, linkedTo, days ?? 30, from, to, budget, crmLeads, ct));
+
+    /// <summary>The AI outbound campaigns for the Marketing campaign menu and the audit: each by its own name with the main readings (CX roles, Marketing and the Internal Audit and Marketing Lead).</summary>
+    [HttpGet("marketing-campaigns")]
+    public async Task<IActionResult> MarketingCampaigns([FromQuery] int? days, [FromQuery] DateOnly? from, [FromQuery] DateOnly? to, CancellationToken ct) =>
+        this.ToActionResult(await marketingAi.ListAsync(me.Actor, days ?? 30, from, to, ct));
 
     /// <summary>The attempt log (AI calls from BrightCall, messages from the marketing platform) that feeds Repeat contacts.</summary>
     [HttpPost("touches")]

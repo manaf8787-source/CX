@@ -5,7 +5,8 @@ public enum AuditKind
 {
     SignIn, SignOut, InviteAccepted, PageOpened,
     UserInvited, UserReinvited, UserRoleChanged, UserDeactivated, UserReactivated, InviteWithdrawn, UsersReset,
-    ExportGranted, ExportRevoked, DataExported, Action
+    ExportGranted, ExportRevoked, DataExported, Action,
+    MsAccessGranted, MsAccessRevoked
 }
 
 /// <summary>One line of the audit log: who did what, where and when. Written once, never edited or deleted.</summary>

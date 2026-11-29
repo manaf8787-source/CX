@@ -13,6 +13,12 @@ public static class ResultExtensions
             Failure.Forbidden => c.StatusCode(403, new ProblemDetails { Status = 403, Title = r.Message }),
             Failure.NotFound => c.NotFound(new ProblemDetails { Status = 404, Title = r.Message }),
             Failure.Conflict => c.Conflict(new ProblemDetails { Status = 409, Title = r.Message }),
-            _ => c.BadRequest(new ProblemDetails { Status = 400, Title = r.Message }),
+            _ => c.BadRequest(WithProblems(new ProblemDetails { Status = 400, Title = r.Message }, r.Details)),
         };
+
+    private static ProblemDetails WithProblems(ProblemDetails pd, IReadOnlyList<string>? details)
+    {
+        if (details is { Count: > 0 }) pd.Extensions["problems"] = details;
+        return pd;
+    }
 }

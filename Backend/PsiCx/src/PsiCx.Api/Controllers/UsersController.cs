@@ -11,6 +11,7 @@ public sealed class UsersController(UserService users, ICurrentUser me) : Contro
     public sealed record InviteRequest(string Email, string Name, RoleId RoleId, string? CustomRoleId, EnvId? EnvId);
     public sealed record RoleRequest(RoleId RoleId, string? CustomRoleId, EnvId? EnvId);
     public sealed record ExportRequest(bool On);
+    public sealed record MsAccessRequest(bool? On);
 
     private static ServiceResult<UserDto> Dto(ServiceResult<PortalUser> r) => r.IsOk ? ServiceResult<UserDto>.Ok(UserDto.From(r.Value!)) : ServiceResult<UserDto>.Fail(r.Error!.Value, r.Message!);
     private static ServiceResult<InviteDto> Dto(ServiceResult<InviteResult> r) => r.IsOk ? ServiceResult<InviteDto>.Ok(new InviteDto(UserDto.From(r.Value!.User), r.Value.Token)) : ServiceResult<InviteDto>.Fail(r.Error!.Value, r.Message!);
@@ -35,6 +36,10 @@ public sealed class UsersController(UserService users, ICurrentUser me) : Contro
 
     [HttpPut("{id}/export")]
     public async Task<IActionResult> SetExport(string id, [FromBody] ExportRequest b, CancellationToken ct) => this.ToActionResult(Dto(await users.SetExportAsync(me.Actor, id, b.On, ct)));
+
+    /// <summary>Mystery shopper access per person (CX manager or Super admin). "on": null puts the person back on the role default.</summary>
+    [HttpPut("{id}/ms-access")]
+    public async Task<IActionResult> SetMsAccess(string id, [FromBody] MsAccessRequest b, CancellationToken ct) => this.ToActionResult(Dto(await users.SetMsAccessAsync(me.Actor, id, b.On, ct)));
 
     [HttpPost("{id}/deactivate")]
     public async Task<IActionResult> Deactivate(string id, CancellationToken ct) => this.ToActionResult(Dto(await users.DeactivateAsync(me.Actor, id, ct)));

@@ -23,7 +23,7 @@ public static class BrightcallMapping
         O("Call Back Later", A, MappedResult.CallBack), O("Call back later", A, MappedResult.CallBack),
         O("Not Qualified", A, MappedResult.Other), O("Not Qualified Transfer", A, MappedResult.Other), O("Low Budget", A, MappedResult.Other), O("Price Concern", A, MappedResult.Other),
         O("Hesitated", A, MappedResult.Other), O("Broker", A, MappedResult.Other), O("Gatekeeper", A, MappedResult.Other), O("Language Barrier", A, MappedResult.Other),
-        O("No Dialogue", A, MappedResult.Other), O("WhatsApp", A, MappedResult.Other), O("Whats app", A, MappedResult.Other), O("Receive Marketing", A, MappedResult.Other),
+        O("No Dialogue", A, MappedResult.Other), O("WhatsApp", A, MappedResult.Other), O("Whats app", A, MappedResult.Other), O("Receive Marketing", A, MappedResult.Other), O("Receive Market Updates", A, MappedResult.Other),
         // dropped
         O("Dropped Calls", CallGroup.Dropped, MappedResult.DroppedAfterGreeting), O("Dropped Transfer", CallGroup.Dropped, MappedResult.Other),
         // not answered

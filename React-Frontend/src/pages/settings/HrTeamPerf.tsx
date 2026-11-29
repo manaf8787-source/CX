@@ -36,6 +36,7 @@ import { EmptyState } from '@/components/common/EmptyState'
 import { LoadingState } from '@/components/common/LoadingState'
 import { RankedBars } from '@/components/common/charts'
 import { IN_CARD, SubPageHeader } from './SubPageHeader'
+import { EmployeesTab, PerformanceTab, SlaSettingsTab } from '@/components/hr/HrPeopleTabs'
 
 /**
  * HR performance (Chairman's request, 22 Nov): four tabs. IVR callbacks (when HR called back the people who asked for HR through the
@@ -44,7 +45,7 @@ import { IN_CARD, SubPageHeader } from './SubPageHeader'
  * Open to the HR roles, the Super admin and the Admin; not to the CX manager or the CX team (see `blocked` in auth/access.ts).
  * The first three tabs are sample data until the IVR platform and Odoo are connected (data/hrOps.ts says what each API must give).
  */
-const TABS = ['ivr', 'recruitment', 'operations', 'conduct'] as const
+const TABS = ['ivr', 'recruitment', 'operations', 'employees', 'performance', 'sla', 'conduct'] as const
 type Tab = (typeof TABS)[number]
 type Period = '7' | '30' | '60'
 const ALL = 'all'
@@ -79,6 +80,9 @@ export default function HrTeamPerf() {
               <TabsTrigger value="ivr">{t('Call-center requests (IVR)', 'طلبات مركز الاتصال (IVR)')}</TabsTrigger>
               <TabsTrigger value="recruitment">{t('Recruitment (Odoo)', 'التوظيف (Odoo)')}</TabsTrigger>
               <TabsTrigger value="operations">{t('Operations', 'العمليات')}</TabsTrigger>
+              <TabsTrigger value="employees">{t('Employees (Odoo)', 'الموظفون (Odoo)')}</TabsTrigger>
+              <TabsTrigger value="performance">{t('Performance (KPIs)', 'الأداء (المؤشرات)')}</TabsTrigger>
+              <TabsTrigger value="sla">{t('SLAs and KPIs settings', 'إعدادات SLAs والمؤشرات')}</TabsTrigger>
               <TabsTrigger value="conduct">{t('Conduct cases', 'حالات السلوك')}</TabsTrigger>
             </TabsList>
           </div>
@@ -117,6 +121,15 @@ export default function HrTeamPerf() {
         </TabsContent>
         <TabsContent value="operations">
           <OperationsTab inScope={inScope} />
+        </TabsContent>
+        <TabsContent value="employees">
+          <EmployeesTab env={env} />
+        </TabsContent>
+        <TabsContent value="performance">
+          <PerformanceTab env={env} />
+        </TabsContent>
+        <TabsContent value="sla">
+          <SlaSettingsTab env={env} since={since} />
         </TabsContent>
         <TabsContent value="conduct">
           <ConductTab />

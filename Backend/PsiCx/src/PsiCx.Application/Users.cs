@@ -180,6 +180,31 @@ public sealed partial class UserService(IUserStore users, ICustomRoleStore custo
         return ServiceResult<PortalUser>.Ok(next);
     }
 
+    /// <summary>
+    /// Mystery shopper access per person (29 Nov). The CX manager and the Super admin set it; it is fixed for the CX manager, shoppers and admins and locked for a deactivated person.
+    /// <paramref name="on"/> null puts the person back on the role's default. Every change is audited. [Proposed: null resets]
+    /// </summary>
+    public async Task<ServiceResult<PortalUser>> SetMsAccessAsync(Actor? actor, string id, bool? on, CancellationToken ct = default)
+    {
+        if (actor is null) return ServiceResult<PortalUser>.Fail(Failure.Unauthenticated, "Sign in first.");
+        if (actor.Role is not (RoleId.Cxmgr or RoleId.Admin)) return ServiceResult<PortalUser>.Fail(Failure.Forbidden, "Only the CX manager or the Super admin gives Mystery shopper access.");
+        var target = await users.GetAsync(id, ct);
+        if (target is null) return ServiceResult<PortalUser>.Fail(Failure.NotFound, "No such user.");
+        if (target.RoleId is RoleId.Cxmgr or RoleId.Shopper or RoleId.Admin or RoleId.Useradmin) return ServiceResult<PortalUser>.Fail(Failure.Conflict, "This person's Mystery shopper access is fixed.");
+        if (target.Status == UserStatus.Disabled) return ServiceResult<PortalUser>.Fail(Failure.Conflict, "A deactivated person's Mystery shopper access is locked.");
+        if (target.MsAccess == on) return ServiceResult<PortalUser>.Ok(target);
+        var next = target with { MsAccess = on };
+        await users.UpdateAsync(next, ct);
+        var (kind, en, ar) = on switch
+        {
+            true => (AuditKind.MsAccessGranted, $"Gave Mystery shopper access to {target.Email}", $"منح صلاحية المتسوق السري لـ {target.Email}"),
+            false => (AuditKind.MsAccessRevoked, $"Removed Mystery shopper access from {target.Email}", $"سحب صلاحية المتسوق السري من {target.Email}"),
+            _ => (AuditKind.Action, $"Put the Mystery shopper access of {target.Email} back to the role default", $"أعاد صلاحية المتسوق السري لـ {target.Email} إلى الافتراضي حسب الدور"),
+        };
+        await audit.RecordAsync(actor, kind, new Bi(en, ar), PageAccess.UsersPage, ct);
+        return ServiceResult<PortalUser>.Ok(next);
+    }
+
     public async Task<ServiceResult<PortalUser>> DeactivateAsync(Actor? actor, string id, CancellationToken ct = default)
     {
         var gate = Gate<PortalUser>(actor, out var a);

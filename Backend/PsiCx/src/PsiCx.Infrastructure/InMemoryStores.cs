@@ -345,3 +345,37 @@ public sealed class InMemoryContactProfiles : IContactProfiles
         lock (_gate) return Task.FromResult<IReadOnlyDictionary<string, ContactProfile>>(crmContactIds.Where(_items.ContainsKey).Distinct().ToDictionary(i => i, i => _items[i]));
     }
 }
+
+public sealed class InMemoryMsChecklistStore : IMsChecklistStore
+{
+    private readonly Dictionary<string, MsChecklist> _items = [];
+    private readonly object _gate = new();
+    public Task<MsChecklist?> GetAsync(string id, CancellationToken ct = default) { lock (_gate) return Task.FromResult(_items.GetValueOrDefault(id)); }
+    public Task<IReadOnlyList<MsChecklist>> ListAsync(CancellationToken ct = default) { lock (_gate) return Task.FromResult<IReadOnlyList<MsChecklist>>(_items.Values.ToList()); }
+    public Task AddAsync(MsChecklist c, CancellationToken ct = default) { lock (_gate) _items[c.Id] = c; return Task.CompletedTask; }
+    public Task UpdateAsync(IReadOnlyList<MsChecklist> changed, CancellationToken ct = default) { lock (_gate) foreach (var c in changed) _items[c.Id] = c; return Task.CompletedTask; }
+}
+
+public sealed class InMemoryMsScenarioStore : IMsScenarioStore
+{
+    private readonly Dictionary<string, MsScenario> _items = [];
+    private readonly object _gate = new();
+    public Task<MsScenario?> GetAsync(string id, CancellationToken ct = default) { lock (_gate) return Task.FromResult(_items.GetValueOrDefault(id)); }
+    public Task<IReadOnlyList<MsScenario>> ListAsync(CancellationToken ct = default) { lock (_gate) return Task.FromResult<IReadOnlyList<MsScenario>>(_items.Values.ToList()); }
+    public Task AddAsync(MsScenario s, CancellationToken ct = default) { lock (_gate) _items[s.Id] = s; return Task.CompletedTask; }
+    public Task UpdateAsync(MsScenario s, CancellationToken ct = default) { lock (_gate) _items[s.Id] = s; return Task.CompletedTask; }
+}
+
+public sealed class InMemoryMsAssignmentStore : IMsAssignmentStore
+{
+    private readonly Dictionary<string, MsAssignment> _items = [];
+    private readonly Dictionary<string, List<MsAnswer>> _answers = [];
+    private readonly object _gate = new();
+    public Task<MsAssignment?> GetAsync(string id, CancellationToken ct = default) { lock (_gate) return Task.FromResult(_items.GetValueOrDefault(id)); }
+    public Task<MsAssignment?> GetByTokenHashAsync(string hash, CancellationToken ct = default) { lock (_gate) return Task.FromResult(_items.Values.FirstOrDefault(a => a.TokenHash == hash)); }
+    public Task<IReadOnlyList<MsAssignment>> ListAsync(CancellationToken ct = default) { lock (_gate) return Task.FromResult<IReadOnlyList<MsAssignment>>(_items.Values.ToList()); }
+    public Task AddAsync(MsAssignment a, CancellationToken ct = default) { lock (_gate) _items[a.Id] = a; return Task.CompletedTask; }
+    public Task UpdateAsync(MsAssignment a, CancellationToken ct = default) { lock (_gate) _items[a.Id] = a; return Task.CompletedTask; }
+    public Task<IReadOnlyList<MsAnswer>> AnswersAsync(string assignmentId, CancellationToken ct = default) { lock (_gate) return Task.FromResult<IReadOnlyList<MsAnswer>>(_answers.GetValueOrDefault(assignmentId)?.ToList() ?? []); }
+    public Task ReplaceAnswersAsync(string assignmentId, IReadOnlyList<MsAnswer> answers, CancellationToken ct = default) { lock (_gate) _answers[assignmentId] = answers.ToList(); return Task.CompletedTask; }
+}

@@ -42,9 +42,21 @@ builder.Services.AddSingleton<ISettingValidator, BrightcallMappingValidator>();
 builder.Services.AddSingleton<IBrightcallMappingSource, SettingsBrightcallMappingSource>();
 builder.Services.AddSingleton<IAiCallStore, InMemoryAiCallStore>();
 builder.Services.AddSingleton<ISettingValidator, CampaignLinksValidator>();
+builder.Services.AddSingleton<ISettingValidator, MarketingAiConfigValidator>();
+builder.Services.AddSingleton<IMarketingAiConfigSource, SettingsMarketingAiConfigSource>();
+builder.Services.AddSingleton<MarketingAiCampaignService>();
 builder.Services.AddSingleton<ICampaignLinkSource, SettingsCampaignLinkSource>();
 builder.Services.AddSingleton<IContactTouchStore, InMemoryContactTouchStore>();
 builder.Services.AddSingleton<IContactProfiles, NoContactProfiles>(); // the CRM and persona reader replaces this
+builder.Services.AddSingleton<IMsChecklistStore, InMemoryMsChecklistStore>();
+builder.Services.AddSingleton<IMsScenarioStore, InMemoryMsScenarioStore>();
+builder.Services.AddSingleton<IMsAssignmentStore, InMemoryMsAssignmentStore>();
+builder.Services.AddSingleton<IMsBuiltinSource, NoBuiltinChecklists>(); // the three built-in checklists replace this
+builder.Services.AddSingleton<MsAccessGate>();
+builder.Services.AddSingleton<MsChecklistService>();
+builder.Services.AddSingleton<MsScenarioService>();
+builder.Services.AddSingleton<MsAssignmentService>();
+builder.Services.AddSingleton<IInboxSource, MsInboxSource>();
 builder.Services.AddSingleton<AiCallService>();
 builder.Services.AddSingleton<CampaignLinkService>();
 builder.Services.AddSingleton<ContactRepeatService>();
