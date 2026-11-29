@@ -153,7 +153,7 @@ export default function HrTeamPerf() {
           <ConductTab />
         </TabsContent>
       </Tabs>
-      <EmployeeProfile employeeRef={profile} onClose={() => setProfile(null)} />
+      <EmployeeProfile employeeRef={profile} onClose={() => setProfile(null)} onOpen={setProfile} />
     </section>
   )
 }

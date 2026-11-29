@@ -8,7 +8,8 @@ import { seededRandom, intBetween, pick } from '../utils/random'
  * soft-skill (competency) levels. Every record carries its environment so each view filters by Dubai, Abu Dhabi, PSI Assets and
  * PSI-AI. Field names follow the Odoo models (hr.employee, hr.department, hr.job, KPI and score models, hr.employee.skill).
  *
- * Prototype: generated sample data, the same on every load. Employees are shown by reference and job, never by real name.
+ * Prototype: generated sample data, the same on every load; names, emails and phones are invented. The page is the HR director's,
+ * the Super admin's and the Admin's only (29 Nov, owner), so employees are shown with their name.
  */
 export interface HrDepartment {
   id: string
@@ -60,6 +61,123 @@ export interface HrEmployee {
   customerFacing: boolean
   joinedOn: string
   active: boolean
+  /** Odoo: name, work_email, mobile_phone (sample, invented). */
+  name: Bi
+  email: string
+  phone: string
+  /** Odoo: job grade (custom field or contract's structure). */
+  grade: string
+  contractType: 'full_time' | 'part_time' | 'probation'
+  /** Office / branch (work_location_id). */
+  location: Bi
+  languages: string[]
+  /** Training courses completed (from L&D or Odoo eLearning). */
+  trainings: { name: Bi; on: string }[]
+  /** Recognitions or awards recorded by HR. */
+  recognitions: { name: Bi; on: string }[]
+}
+
+const FIRST: [string, string][] = [
+  ['Ahmad', 'أحمد'],
+  ['Omar', 'عمر'],
+  ['Khaled', 'خالد'],
+  ['Yousef', 'يوسف'],
+  ['Rami', 'رامي'],
+  ['Faisal', 'فيصل'],
+  ['Tariq', 'طارق'],
+  ['Hassan', 'حسن'],
+  ['Ali', 'علي'],
+  ['Sami', 'سامي'],
+  ['Ziad', 'زياد'],
+  ['Nour', 'نور'],
+  ['Lina', 'لينا'],
+  ['Sara', 'سارة'],
+  ['Rania', 'رانيا'],
+  ['Dana', 'دانا'],
+  ['Hala', 'هالة'],
+  ['Mariam', 'مريم'],
+  ['Reem', 'ريم'],
+  ['Aya', 'آية'],
+  ['Priya', 'بريا'],
+  ['Rahul', 'راهول'],
+  ['Anna', 'آنا'],
+  ['James', 'جيمس'],
+  ['Maria', 'ماريا'],
+  ['Arjun', 'أرجون'],
+]
+const LAST: [string, string][] = [
+  ['Haddad', 'حداد'],
+  ['Khoury', 'خوري'],
+  ['Saleh', 'صالح'],
+  ['Nasser', 'ناصر'],
+  ['Mansour', 'منصور'],
+  ['Hamdan', 'حمدان'],
+  ['Qasem', 'قاسم'],
+  ['Barakat', 'بركات'],
+  ['Darwish', 'درويش'],
+  ['Shami', 'شامي'],
+  ['Rahman', 'رحمن'],
+  ['Fares', 'فارس'],
+  ['Menon', 'مينون'],
+  ['Fernandes', 'فرنانديز'],
+  ['Smith', 'سميث'],
+  ['Petrova', 'بتروفا'],
+]
+const LOCATIONS: Record<EnvId, Bi[]> = {
+  dub: [
+    { en: 'Dubai, Business Bay office', ar: 'دبي، مكتب الخليج التجاري' },
+    { en: 'Dubai, Dubai Hills sales centre', ar: 'دبي، مركز مبيعات دبي هيلز' },
+  ],
+  auh: [
+    { en: 'Abu Dhabi, Al Reem office', ar: 'أبوظبي، مكتب جزيرة الريم' },
+    { en: 'Abu Dhabi, Yas sales centre', ar: 'أبوظبي، مركز مبيعات ياس' },
+  ],
+  ast: [{ en: 'Abu Dhabi, PSI Assets office', ar: 'أبوظبي، مكتب PSI Assets' }],
+  ai: [{ en: 'Remote (PSI-AI)', ar: 'عن بُعد (PSI-AI)' }],
+}
+const COURSES: Bi[] = [
+  { en: 'Customer experience basics', ar: 'أساسيات تجربة العملاء' },
+  { en: 'Handling complaints', ar: 'التعامل مع الشكاوى' },
+  { en: 'CRM and My Leads', ar: 'CRM وMy Leads' },
+  { en: 'Product training: new launches', ar: 'التدريب على المنتجات: المشاريع الجديدة' },
+  { en: 'Negotiation skills', ar: 'مهارات التفاوض' },
+  { en: 'Code of conduct', ar: 'مدونة السلوك' },
+]
+const AWARDS: Bi[] = [
+  { en: 'Employee of the month', ar: 'موظف الشهر' },
+  { en: 'Top closer of the quarter', ar: 'الأعلى إغلاقاً للصفقات في الربع' },
+  { en: 'Customer compliment', ar: 'إشادة من عميل' },
+]
+
+/** Personal and job details on a separate random stream, so the KPI sample stays the same. */
+function addDetails(employees: HrEmployee[]) {
+  const rng = seededRandom(29_4471)
+  const used = new Set<string>()
+  const firstOf = new Map<string, string>()
+  for (const e of employees) {
+    let f: [string, string], l: [string, string], key: string
+    do {
+      f = pick(rng, FIRST)
+      l = pick(rng, LAST)
+      key = f[0] + l[0]
+    } while (used.has(key) && used.size < FIRST.length * LAST.length)
+    used.add(key)
+    e.name = { en: `${f[0]} ${l[0]}`, ar: `${f[1]} ${l[1]}` }
+    e.email = `${f[0]}.${l[0]}`.toLowerCase() + '@psinv.sample'
+    e.phone = `+971 5${intBetween(rng, 0, 8)} ${intBetween(rng, 100, 999)} ${intBetween(rng, 1000, 9999)}`
+    const team = `${e.envId}|${e.departmentId}`
+    if (firstOf.has(team)) e.managerRef = firstOf.get(team)
+    else firstOf.set(team, e.ref)
+    e.grade = firstOf.get(team) === e.ref ? `G${intBetween(rng, 7, 9)}` : `G${intBetween(rng, 3, 6)}`
+    e.contractType = e.joinedOn >= '2026-08' ? 'probation' : rng() < 0.06 ? 'part_time' : 'full_time'
+    e.location = pick(rng, LOCATIONS[e.envId])
+    e.languages = rng() < 0.6 ? ['English', 'Arabic'] : rng() < 0.5 ? ['English', 'Hindi'] : ['English', 'Russian']
+    e.trainings = COURSES.filter(() => rng() < 0.45).map((c) => ({
+      name: c,
+      on: `2026-${String(intBetween(rng, 1, 11)).padStart(2, '0')}-${String(intBetween(rng, 1, 28)).padStart(2, '0')}`,
+    }))
+    e.recognitions = rng() < 0.22 ? [{ name: pick(rng, AWARDS), on: `2026-${String(intBetween(rng, 1, 11)).padStart(2, '0')}-01` }] : []
+  }
 }
 
 export type KpiType = 'quantitative' | 'soft_skill'
@@ -193,7 +311,7 @@ function build() {
           customerFacing: dep.customerFacing,
           joinedOn: `20${intBetween(rng, 19, 26)}-${String(intBetween(rng, 1, 12)).padStart(2, '0')}-01`,
           active: rng() > 0.05,
-        })
+        } as HrEmployee)
       }
     }
   }
@@ -216,7 +334,15 @@ function build() {
 }
 
 const SAMPLE = build()
+addDetails(SAMPLE.employees)
 export const EMPLOYEES: HrEmployee[] = SAMPLE.employees
 export const KPI_SCORES: KpiScore[] = SAMPLE.scores
 export const departmentOf = (id: string) => DEPARTMENTS.find((d) => d.id === id)!
 export const jobOf = (id: string) => JOBS.find((j) => j.id === id)!
+
+export const CONTRACT_LABEL: Record<HrEmployee['contractType'], Bi> = {
+  full_time: { en: 'Full time', ar: 'دوام كامل' },
+  part_time: { en: 'Part time', ar: 'دوام جزئي' },
+  probation: { en: 'On probation', ar: 'فترة تجربة' },
+}
+export const employeeOf = (ref?: string) => (ref ? EMPLOYEES.find((e) => e.ref === ref) : undefined)

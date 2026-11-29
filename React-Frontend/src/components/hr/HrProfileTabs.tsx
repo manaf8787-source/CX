@@ -1,8 +1,11 @@
 import { useMemo, useState } from 'react'
-import { Upload } from 'lucide-react'
+import { ChevronRight, SlidersHorizontal, Upload } from 'lucide-react'
+import { useAuditActor } from '@/auth/useAuditActor'
+import { Input } from '@/components/ui/input'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useI18n } from '@/i18n'
 import { ENVIRONMENTS } from '@/data/environments'
-import { DEPARTMENTS, EMPLOYEES, KPIS, KPI_SCORES, PERIODS, departmentOf, jobOf } from '@/data/hrPeople'
+import { CONTRACT_LABEL, DEPARTMENTS, EMPLOYEES, KPIS, KPI_SCORES, PERIODS, departmentOf, employeeOf, jobOf } from '@/data/hrPeople'
 import {
   APPRAISALS,
   APPRAISAL_STATUS_LABEL,
@@ -20,7 +23,21 @@ import {
   type AppraisalStatus,
   type LifecycleKind,
 } from '@/data/hrProfile'
-import { PERSONAS, PERSONA_ORDER, personaOf, signalsFor, type PersonaId } from '@/utils/employeePersona'
+import {
+  DEFAULT_THRESHOLDS,
+  PERSONAS,
+  PERSONA_DETAIL,
+  PERSONA_ORDER,
+  SIGNALS_EXPLAINED,
+  personaOf,
+  personaRule,
+  savePersonaThresholds,
+  signalsFor,
+  usePersonaThresholds,
+  validateThresholds,
+  type PersonaId,
+  type PersonaThresholds,
+} from '@/utils/employeePersona'
 import type { EnvId } from '@/types'
 import { Button } from '@/components/ui/button'
 import { Segmented } from '@/components/ui/segmented'
@@ -47,24 +64,28 @@ const DAY = 86_400_000
 
 /** Persona per active employee, computed once. */
 export function usePersonas() {
+  const th = usePersonaThresholds()
   return useMemo(() => {
     const out = new Map<string, { id: PersonaId; signals: ReturnType<typeof signalsFor> }>()
     for (const e of EMPLOYEES) {
       if (!e.active) continue
       const signals = signalsFor(e, KPIS, KPI_SCORES, SKILL_LEVELS, SKILLS)
-      out.set(e.ref, { id: personaOf(signals), signals })
+      out.set(e.ref, { id: personaOf(signals, th), signals })
     }
     return out
-  }, [])
+  }, [th])
 }
 
 // --- Employee profile ----------------------------------------------------------------------------------------------------------
 
-export function EmployeeProfile({ employeeRef, onClose }: { employeeRef: string | null; onClose: () => void }) {
+export function EmployeeProfile({ employeeRef, onClose, onOpen }: { employeeRef: string | null; onClose: () => void; onOpen?: (ref: string) => void }) {
   const { t, L } = useI18n()
   const personas = usePersonas()
   const e = EMPLOYEES.find((x) => x.ref === employeeRef)
   const p = e ? personas.get(e.ref) : undefined
+  const manager = employeeOf(e?.managerRef)
+  const reports = e ? EMPLOYEES.filter((x) => x.managerRef === e.ref && x.active).length : 0
+  const years = e ? Math.max(0, Math.floor((PROFILE_NOW - Date.parse(e.joinedOn)) / (365.25 * DAY))) : 0
   return (
     <Sheet open={!!e} onOpenChange={(o) => !o && onClose()}>
       <SheetContent className="overflow-y-auto sm:max-w-[44rem]">
@@ -72,15 +93,48 @@ export function EmployeeProfile({ employeeRef, onClose }: { employeeRef: string 
           <>
             <SheetHeader>
               <SheetTitle>
-                {e.ref} · {L(jobOf(e.jobId).name)}
+                {L(e.name)} · {L(jobOf(e.jobId).name)}
               </SheetTitle>
               <SheetDescription>
-                {L(envName(e.envId))} · {L(departmentOf(e.departmentId).division)} · {L(departmentOf(e.departmentId).name)} ·{' '}
-                {e.customerFacing ? t('customer-facing', 'يتعامل مع العملاء') : t('not customer-facing', 'لا يتعامل مع العملاء')} · {t('joined', 'باشر')}{' '}
-                {e.joinedOn.slice(0, 7)}
+                {e.ref} · {L(envName(e.envId))} · {L(departmentOf(e.departmentId).division)} · {L(departmentOf(e.departmentId).name)}
+                {!e.active && ` · ${t('departed', 'غادر')}`}
               </SheetDescription>
             </SheetHeader>
             <div className="flex flex-col gap-5 px-4 pb-6">
+              <section className="flex flex-col gap-2">
+                <h3 className="text-sm font-medium">{t('Employee details (Odoo)', 'بيانات الموظف (Odoo)')}</h3>
+                <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+                  {(
+                    [
+                      [t('Employee number', 'الرقم الوظيفي'), <span className="font-mono">{e.ref}</span>],
+                      [t('Work email', 'البريد الوظيفي'), e.email],
+                      [t('Mobile', 'الجوال'), <span dir="ltr">{e.phone}</span>],
+                      [t('Office', 'المكتب'), L(e.location)],
+                      [
+                        t('Direct manager', 'المدير المباشر'),
+                        manager ? (
+                          <button type="button" className="text-primary text-start hover:underline" onClick={() => onOpen?.(manager.ref)}>
+                            {L(manager.name)} · {manager.ref}
+                          </button>
+                        ) : (
+                          t('Heads the team', 'يرأس الفريق')
+                        ),
+                      ],
+                      [t('Team size', 'حجم الفريق'), reports ? t(`${reports} direct reports`, `${reports} موظفين تحت إدارته`) : '—'],
+                      [t('Grade', 'الدرجة'), e.grade],
+                      [t('Contract', 'العقد'), L(CONTRACT_LABEL[e.contractType])],
+                      [t('Joined', 'تاريخ المباشرة'), `${e.joinedOn.slice(0, 7)} · ${t(`${years} years`, `${years} سنوات`)}`],
+                      [t('Customer-facing', 'يتعامل مع العملاء'), e.customerFacing ? t('Yes', 'نعم') : t('No', 'لا')],
+                      [t('Languages', 'اللغات'), e.languages.join(', ')],
+                    ] as [string, React.ReactNode][]
+                  ).map(([k, v]) => (
+                    <div key={k} className="flex flex-col">
+                      <dt className="text-muted-foreground text-xs">{k}</dt>
+                      <dd>{v}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
               {p && (
                 <div className="well flex flex-col gap-1 p-3">
                   <div className="flex flex-wrap items-center gap-2">
@@ -177,6 +231,36 @@ export function EmployeeProfile({ employeeRef, onClose }: { employeeRef: string 
                   ))}
                 </ul>
               </section>
+
+              <section className="flex flex-col gap-2">
+                <h3 className="text-sm font-medium">{t('Training completed', 'التدريب المكتمل')}</h3>
+                {e.trainings.length === 0 ? (
+                  <p className="text-muted-foreground text-sm">{t('No training recorded this year.', 'لا تدريب مسجّل هذا العام.')}</p>
+                ) : (
+                  <ul className="flex flex-col gap-1 text-sm">
+                    {e.trainings.map((tr) => (
+                      <li key={tr.name.en} className="flex justify-between gap-3">
+                        <span>{L(tr.name)}</span>
+                        <span className="text-muted-foreground tabular-nums">{tr.on}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+
+              {e.recognitions.length > 0 && (
+                <section className="flex flex-col gap-2">
+                  <h3 className="text-sm font-medium">{t('Recognition', 'التقدير')}</h3>
+                  <ul className="flex flex-col gap-1 text-sm">
+                    {e.recognitions.map((r) => (
+                      <li key={r.name.en + r.on} className="flex justify-between gap-3">
+                        <span>{L(r.name)}</span>
+                        <span className="text-muted-foreground tabular-nums">{r.on}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
 
               <section className="flex flex-col gap-2">
                 <h3 className="text-sm font-medium">{t('Environment history', 'تاريخ البيئات')}</h3>
@@ -431,14 +515,17 @@ export function LifecycleTab({ env }: { env: Env }) {
 export function EmployeePersonasTab({ env, onOpen }: { env: Env; onOpen: (ref: string) => void }) {
   const { t, L } = useI18n()
   const personas = usePersonas()
+  const th = usePersonaThresholds()
   const [cf, setCf] = useState<'all' | 'yes' | 'no'>('yes')
   const [dept, setDept] = useState(ALL)
   const [focus, setFocus] = useState<PersonaId | null>(null)
+  const [editing, setEditing] = useState(false)
   const people = EMPLOYEES.filter(
     (e) => e.active && inEnv(env, e.envId) && (cf === 'all' || e.customerFacing === (cf === 'yes')) && (dept === ALL || e.departmentId === dept),
   )
-  const counts = PERSONA_ORDER.map((id) => ({ id, n: people.filter((e) => personas.get(e.ref)?.id === id).length })).filter((c) => c.id !== 'no_data' || c.n > 0)
-  const list = focus ? people.filter((e) => personas.get(e.ref)?.id === focus) : []
+  const counts = PERSONA_ORDER.map((id) => ({ id, n: people.filter((e) => personas.get(e.ref)?.id === id).length })).filter(
+    (c) => c.id !== 'no_data' || c.n > 0,
+  )
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -466,11 +553,15 @@ export function EmployeePersonasTab({ env, onOpen }: { env: Env; onOpen: (ref: s
           </SelectContent>
         </Select>
         <span className="text-muted-foreground text-sm">{t(`${people.length} employees`, `${people.length} موظفاً`)}</span>
+        <Button size="sm" variant="outline" className="ms-auto" onClick={() => setEditing(true)}>
+          <SlidersHorizontal aria-hidden className="size-4" />
+          {t('Adjust the criteria', 'تعديل المعايير')}
+        </Button>
       </div>
       <p className="text-muted-foreground text-sm">
         {t(
-          'A performance pattern per employee, from work data only: KPI results, skills against the job target, and the trend over the months. Not a personality profile. Click a persona to see who is in it.',
-          'نمط أداء لكل موظف، من بيانات العمل فقط: نتائج المؤشرات، والمهارات مقابل مستوى الوظيفة، والاتجاه عبر الأشهر. ليس تحليلاً للشخصية. اضغط على أي نمط لترى من فيه.',
+          'A performance pattern per employee, from work data only: KPI results, skills against the job target, and the trend over the months. Not a personality profile. Open a persona to see who is in it, what it means and how its criteria were set.',
+          'نمط أداء لكل موظف، من بيانات العمل فقط: نتائج المؤشرات، والمهارات مقابل مستوى الوظيفة، والاتجاه عبر الأشهر. ليس تحليلاً للشخصية. افتح أي نمط لترى من فيه، وماذا يعني، وكيف وُضعت معاييره.',
         )}
       </p>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -478,23 +569,111 @@ export function EmployeePersonasTab({ env, onOpen }: { env: Env; onOpen: (ref: s
           <button
             key={id}
             type="button"
-            onClick={() => setFocus(focus === id ? null : id)}
-            aria-pressed={focus === id}
-            className={`card flex flex-col gap-2 p-4 text-start transition ${focus === id ? 'ring-foreground ring-2' : ''}`}
+            onClick={() => setFocus(id)}
+            className="card hover:ring-foreground/30 flex flex-col gap-2 p-4 text-start transition hover:ring-2"
+            aria-label={t(`${PERSONAS[id].name.en}: ${n} employees. Open`, `${PERSONAS[id].name.ar}: ${n} موظفاً. فتح`)}
           >
             <div className="flex items-center justify-between gap-2">
               <StatusBadge tone={PERSONAS[id].tone}>{L(PERSONAS[id].name)}</StatusBadge>
               <span className="text-2xl tabular-nums">{n}</span>
             </div>
-            <span className="text-muted-foreground text-xs">{L(PERSONAS[id].rule)}</span>
+            <span className="text-muted-foreground text-xs">{L(personaRule(id, th))}</span>
             <span className="text-sm">{L(PERSONAS[id].action)}</span>
+            <span className="text-primary mt-auto inline-flex items-center gap-1 text-xs font-medium">
+              {t('See who and why', 'من فيه ولماذا')}
+              <ChevronRight aria-hidden className="size-3.5 rtl:rotate-180" />
+            </span>
           </button>
         ))}
       </div>
-      {focus && (
-        <SectionCard title={t(`${PERSONAS[focus].name.en} (${list.length})`, `${PERSONAS[focus].name.ar} (${list.length})`)} contentClassName={IN_CARD}>
-          {list.length === 0 ? (
-            <EmptyState title={t('Nobody in this persona', 'لا أحد في هذا النمط')} />
+
+      <Sheet open={!!focus} onOpenChange={(o) => !o && setFocus(null)}>
+        <SheetContent className="overflow-y-auto sm:max-w-[46rem]">
+          {focus && (
+            <PersonaDetail
+              id={focus}
+              people={people.filter((e) => personas.get(e.ref)?.id === focus)}
+              personas={personas}
+              onOpen={(ref) => {
+                setFocus(null)
+                onOpen(ref)
+              }}
+            />
+          )}
+        </SheetContent>
+      </Sheet>
+      {editing && <ThresholdsDialog onClose={() => setEditing(false)} />}
+    </div>
+  )
+}
+
+function PersonaDetail({
+  id,
+  people,
+  personas,
+  onOpen,
+}: {
+  id: PersonaId
+  people: typeof EMPLOYEES
+  personas: ReturnType<typeof usePersonas>
+  onOpen: (ref: string) => void
+}) {
+  const { t, L } = useI18n()
+  const th = usePersonaThresholds()
+  const d = PERSONA_DETAIL[id]
+  const order = PERSONA_ORDER.indexOf(id) + 1
+  return (
+    <>
+      <SheetHeader>
+        <SheetTitle className="flex items-center gap-2">
+          <StatusBadge tone={PERSONAS[id].tone}>{L(PERSONAS[id].name)}</StatusBadge>
+          <span className="tabular-nums">{t(`${people.length} employees`, `${people.length} موظفاً`)}</span>
+        </SheetTitle>
+        <SheetDescription>{L(d.who)}</SheetDescription>
+      </SheetHeader>
+      <div className="flex flex-col gap-5 px-4 pb-6">
+        <section className="well flex flex-col gap-2 p-3">
+          <h3 className="text-sm font-medium">{t('The rule', 'القاعدة')}</h3>
+          <p className="text-sm">{L(personaRule(id, th))}</p>
+          <p className="text-muted-foreground text-xs">
+            {t(
+              `Checked in position ${order} of ${PERSONA_ORDER.length}: an employee gets the first persona whose rule matches, so each employee is in one persona only.`,
+              `يُفحص في الترتيب ${order} من ${PERSONA_ORDER.length}: يأخذ الموظف أول نمط تنطبق قاعدته، فيكون كل موظف في نمط واحد فقط.`,
+            )}
+          </p>
+        </section>
+        <section className="flex flex-col gap-1">
+          <h3 className="text-sm font-medium">{t('Why the criteria sit there', 'لماذا وُضعت المعايير هكذا')}</h3>
+          <p className="text-sm">{L(d.why)}</p>
+          <p className="text-muted-foreground text-xs">
+            {t(
+              'The lines can be changed with "Adjust the criteria"; every change is in the audit log.',
+              'يمكن تغيير الحدود من "تعديل المعايير"؛ وكل تغيير يُسجّل في سجل التدقيق.',
+            )}
+          </p>
+        </section>
+        <section className="flex flex-col gap-2">
+          <h3 className="text-sm font-medium">{t('How the three signals are calculated', 'كيف تُحسب المؤشرات الثلاثة')}</h3>
+          <ul className="flex flex-col gap-1.5 text-sm">
+            {SIGNALS_EXPLAINED.map((x) => (
+              <li key={x.name.en}>
+                <span className="font-medium">{L(x.name)}:</span> {L(x.how)}
+              </li>
+            ))}
+          </ul>
+        </section>
+        <section className="flex flex-col gap-2">
+          <h3 className="text-sm font-medium">{t('What to do', 'ماذا نفعل')}</h3>
+          <ul className="list-disc ps-5 text-sm">
+            {d.actions.map((a) => (
+              <li key={a.en}>{L(a)}</li>
+            ))}
+          </ul>
+        </section>
+        <section className="flex flex-col gap-2">
+          <h3 className="text-sm font-medium">{t('Employees in this persona', 'الموظفون في هذا النمط')}</h3>
+          {people.length === 0 ? (
+            <p className="text-muted-foreground text-sm">{t('Nobody in this persona for the filters chosen.', 'لا أحد في هذا النمط حسب الفلاتر المختارة.')}</p>
           ) : (
             <Table>
               <TableHeader>
@@ -503,19 +682,18 @@ export function EmployeePersonasTab({ env, onOpen }: { env: Env; onOpen: (ref: s
                   <TableHead>{t('Environment', 'البيئة')}</TableHead>
                   <TableHead>{t('Job position', 'المسمى الوظيفي')}</TableHead>
                   <TableHead className="text-end">{t('Results', 'النتائج')}</TableHead>
-                  <TableHead className="text-end">{t('Skills vs target', 'المهارات مقابل المستهدف')}</TableHead>
+                  <TableHead className="text-end">{t('Skills', 'المهارات')}</TableHead>
                   <TableHead className="text-end">{t('Trend', 'الاتجاه')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {list.map((e) => {
+                {people.map((e) => {
                   const s = personas.get(e.ref)!.signals
                   return (
-                    <TableRow key={e.ref}>
-                      <TableCell className="font-mono text-xs">
-                        <button type="button" className="text-primary hover:underline" onClick={() => onOpen(e.ref)}>
-                          {e.ref}
-                        </button>
+                    <TableRow key={e.ref} className="hover:bg-muted/50 cursor-pointer" onClick={() => onOpen(e.ref)}>
+                      <TableCell>
+                        <span className="text-primary font-medium">{L(e.name)}</span>
+                        <div className="text-muted-foreground font-mono text-xs">{e.ref}</div>
                       </TableCell>
                       <TableCell>{L(envName(e.envId))}</TableCell>
                       <TableCell>{L(jobOf(e.jobId).name)}</TableCell>
@@ -528,9 +706,82 @@ export function EmployeePersonasTab({ env, onOpen }: { env: Env; onOpen: (ref: s
               </TableBody>
             </Table>
           )}
-        </SectionCard>
-      )}
-    </div>
+        </section>
+      </div>
+    </>
+  )
+}
+
+function ThresholdsDialog({ onClose }: { onClose: () => void }) {
+  const { t } = useI18n()
+  const { log } = useAuditActor()
+  const current = usePersonaThresholds()
+  const [v, setV] = useState<PersonaThresholds>(current)
+  const ok = validateThresholds(v)
+  const fields: { key: keyof PersonaThresholds; label: string; hint: string }[] = [
+    { key: 'high', label: t('High results line, %', 'حد النتائج العالية، %'), hint: t('Star performer and results-driven', 'أداء متميز ويركّز على النتائج') },
+    { key: 'gap', label: t('Results gap line, %', 'حد فجوة النتائج، %'), hint: t('Relationship builder: below this', 'بانٍ للعلاقات: أقل من هذا') },
+    { key: 'low', label: t('Low results line, %', 'حد النتائج المنخفضة، %'), hint: t('Needs support: below this', 'يحتاج إلى دعم: أقل من هذا') },
+    {
+      key: 'trend',
+      label: t('Trend, points', 'الاتجاه، نقاط'),
+      hint: t('Rising or slipping: a change this big or more', 'في تحسّن أو تراجع: تغيّر بهذا الحجم أو أكثر'),
+    },
+    {
+      key: 'skills',
+      label: t('Skills at target, %', 'المهارات عند المستهدف، %'),
+      hint: t('100 = every skill at the job level', '100 = كل مهارة عند مستوى الوظيفة'),
+    },
+  ]
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{t('Persona criteria', 'معايير الأنماط')}</DialogTitle>
+          <DialogDescription>
+            {t('Applies to every employee at once. Saved in the audit log.', 'تُطبّق على كل الموظفين فوراً. تُسجّل في سجل التدقيق.')}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {fields.map((f) => (
+            <label key={f.key} className="flex flex-col gap-1 text-sm">
+              {f.label}
+              <Input type="number" value={v[f.key]} onChange={(e) => setV({ ...v, [f.key]: Number(e.target.value) })} />
+              <span className="text-muted-foreground text-xs">{f.hint}</span>
+            </label>
+          ))}
+        </div>
+        {!ok && (
+          <p role="alert" className="text-destructive text-sm">
+            {t(
+              'Keep low < gap ≤ high ≤ 100, trend between 1 and 50, skills between 50 and 150.',
+              'يجب أن يكون المنخفض < الفجوة ≤ العالي ≤ 100، والاتجاه بين 1 و50، والمهارات بين 50 و150.',
+            )}
+          </p>
+        )}
+        <DialogFooter>
+          <Button variant="ghost" onClick={() => setV(DEFAULT_THRESHOLDS)}>
+            {t('Back to defaults', 'الرجوع للافتراضي')}
+          </Button>
+          <Button variant="outline" onClick={onClose}>
+            {t('Cancel', 'إلغاء')}
+          </Button>
+          <Button
+            disabled={!ok}
+            onClick={() => {
+              savePersonaThresholds(v)
+              log('hr_persona_thresholds_changed', {
+                en: `Persona criteria: high ${v.high}%, gap ${v.gap}%, low ${v.low}%, trend ${v.trend}, skills ${v.skills}%`,
+                ar: `معايير الأنماط: العالي ${v.high}%، الفجوة ${v.gap}%، المنخفض ${v.low}%، الاتجاه ${v.trend}، المهارات ${v.skills}%`,
+              })
+              onClose()
+            }}
+          >
+            {t('Save', 'حفظ')}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -539,6 +790,8 @@ export function EmployeePersonasTab({ env, onOpen }: { env: Env; onOpen: (ref: s
 export function OdooConnectionTab() {
   const { t, L } = useI18n()
   const [uploaded, setUploaded] = useState<string | null>(null)
+  const { log } = useAuditActor()
+  const uploadable = KPIS.filter((k) => k.source !== 'odoo')
   const gaps = KPIS.filter((k) => k.source === 'not_recorded')
   const fmt = (iso?: string) =>
     iso ? new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Dubai', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—'
@@ -587,13 +840,25 @@ export function OdooConnectionTab() {
             'للمؤشرات غير الموجودة في Odoo: صف لكل موظف وفترة (رقم الموظف، المؤشر، الفترة، الفعلي). الصفوف التي لا تطابق موظفاً أو مؤشراً تُرفض وتُعرض.',
           )}
           actions={
-            <Button size="sm" variant="outline" onClick={() => setUploaded('kpi-upload-2026-11.xlsx')}>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setUploaded('kpi-upload-2026-11.xlsx')
+                log('hr_kpi_uploaded', { en: 'Uploaded kpi-upload-2026-11.xlsx (sample)', ar: 'رفع kpi-upload-2026-11.xlsx (تجريبي)' })
+              }}
+            >
               <Upload aria-hidden className="size-4" />
               {t('Upload Excel', 'رفع Excel')}
             </Button>
           }
           contentClassName={IN_CARD}
         >
+          <p className="text-muted-foreground mb-2 text-xs">
+            {t('KPIs that can be uploaded (those not held in Odoo): ', 'المؤشرات التي يمكن رفعها (غير الموجودة في Odoo): ')}
+            {uploadable.map((k) => `${L(k.name)} (${L(jobOf(k.jobId).name)})`).join(' · ')}.{' '}
+            {t('A KPI that comes from Odoo is rejected in an upload.', 'المؤشر الذي يأتي من Odoo يُرفض عند الرفع.')}
+          </p>
           {uploaded && (
             <p role="status" className="text-muted-foreground mb-2 text-sm">
               {t(

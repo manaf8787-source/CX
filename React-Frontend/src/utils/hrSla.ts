@@ -4,18 +4,24 @@ import type { SlaRecord, SlaRule } from '../data/hrSla'
 /**
  * The SLA engine (29 Nov, owner): for every active rule, read each Odoo record's start and end events and decide by itself whether it
  * met the target, breached it, or is still running (on track, at risk past the amber line, or already overdue). No developer per rule:
- * a new rule set in the portal is evaluated the same way. Time counts Monday to Friday only (Saturday and Sunday are skipped);
- * public holidays come later from Odoo (resource.calendar.leaves).
+ * a new rule set in the portal is evaluated the same way. Time counts the working days set in Settings,
+ * Rules (default Monday to Friday) and skips the holidays listed there.
  */
 export type SlaStatus = 'met' | 'breached' | 'on_track' | 'at_risk' | 'overdue'
 
 const DAY = 86_400_000
 const HOUR = 3_600_000
 
-const isWeekend = (d: Date) => d.getUTCDay() === 0 || d.getUTCDay() === 6
+/** The working calendar from Settings, Rules (backend: the rules setting): working weekdays (0 = Sunday) and holidays 'YYYY-MM-DD'. */
+export interface SlaCalendar {
+  days: readonly number[]
+  holidays?: readonly string[]
+}
+export const MON_FRI_CAL: SlaCalendar = { days: [1, 2, 3, 4, 5], holidays: [] }
 
-/** Milliseconds between two instants that fall on Monday to Friday (Gulf time, UTC+4). */
-export function workingMs(fromMs: number, toMs: number): number {
+/** Milliseconds between two instants that fall on working days (Gulf time, UTC+4). */
+export function workingMs(fromMs: number, toMs: number, cal: SlaCalendar = MON_FRI_CAL): number {
+  const isOff = (d: Date) => !cal.days.includes(d.getUTCDay()) || (cal.holidays ?? []).includes(d.toISOString().slice(0, 10))
   if (toMs <= fromMs) return 0
   const OFF = 4 * HOUR
   let t = fromMs + OFF
@@ -25,15 +31,15 @@ export function workingMs(fromMs: number, toMs: number): number {
     const d = new Date(t)
     const next = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) + DAY
     const stop = Math.min(next, end)
-    if (!isWeekend(d)) total += stop - t
+    if (!isOff(d)) total += stop - t
     t = stop
   }
   return total
 }
 
 /** Elapsed time in the rule's unit: working days or hours (hours also skip the weekend). */
-export function elapsed(rule: Pick<SlaRule, 'unit'>, fromMs: number, toMs: number): number {
-  const ms = workingMs(fromMs, toMs)
+export function elapsed(rule: Pick<SlaRule, 'unit'>, fromMs: number, toMs: number, cal: SlaCalendar = MON_FRI_CAL): number {
+  const ms = workingMs(fromMs, toMs, cal)
   return rule.unit === 'hours' ? ms / HOUR : ms / DAY
 }
 
@@ -52,13 +58,13 @@ export function ruleApplies(rule: SlaRule, r: SlaRecord): boolean {
 }
 
 /** One record against one rule. `null` when the clock has not started (no start event). */
-export function evaluate(rule: SlaRule, r: SlaRecord, now: number): SlaRow | null {
+export function evaluate(rule: SlaRule, r: SlaRecord, now: number, cal: SlaCalendar = MON_FRI_CAL): SlaRow | null {
   const start = r.events[rule.startEvent]
   if (!start) return null
   const end = r.events[rule.endEvent]
   // refused, withdrawn or cancelled before the end: not measured
   if (!end && r.events.cancelled) return null
-  const value = elapsed(rule, Date.parse(start), end ? Date.parse(end) : now)
+  const value = elapsed(rule, Date.parse(start), end ? Date.parse(end) : now, cal)
   let status: SlaStatus
   if (end) status = value <= rule.target ? 'met' : 'breached'
   else if (value > rule.target) status = 'overdue'
@@ -85,12 +91,12 @@ export interface SlaSummary {
  * Every record the rule applies to, in the environment and period chosen. A closed record counts in the period it closed; an open
  * one always counts (it is live work).
  */
-export function summarizeRule(rule: SlaRule, records: SlaRecord[], now: number, opts: { env: EnvId | 'all'; since: number }): SlaSummary {
+export function summarizeRule(rule: SlaRule, records: SlaRecord[], now: number, opts: { env: EnvId | 'all'; since: number; cal?: SlaCalendar }): SlaSummary {
   const rows: SlaRow[] = []
   for (const r of records) {
     if (opts.env !== 'all' && r.envId !== opts.env) continue
     if (!ruleApplies(rule, r)) continue
-    const row = evaluate(rule, r, now)
+    const row = evaluate(rule, r, now, opts.cal)
     if (!row) continue
     const end = r.events[rule.endEvent]
     if (end && Date.parse(end) < opts.since) continue

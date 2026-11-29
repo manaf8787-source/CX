@@ -25,8 +25,10 @@ public static class SettingKeys
     public const string BrightcallMapping = "brightcall_mapping";
     public const string CampaignLinks = "campaign_links";
     public const string MarketingAiCampaigns = "marketing_ai_campaigns";
+    public const string HrPersonaThresholds = "hr_persona_thresholds";
+    public const string HrStageMap = "hr_stage_map";
 
-    public static readonly IReadOnlyList<string> All = [Rules, CrmMapping, EscalationMatrix, AgentSettings, ReplyLibrary, SurveySets, CallSurveyRule, BrightcallMapping, CampaignLinks, MarketingAiCampaigns];
+    public static readonly IReadOnlyList<string> All = [Rules, CrmMapping, EscalationMatrix, AgentSettings, ReplyLibrary, SurveySets, CallSurveyRule, BrightcallMapping, CampaignLinks, MarketingAiCampaigns, HrPersonaThresholds, HrStageMap];
 
     public static bool IsKnown(string key) => All.Contains(key);
 
@@ -38,6 +40,7 @@ public static class SettingKeys
         AgentSettings => Permissions.CanEditAgentSettings(role),
         ReplyLibrary => Permissions.CanEditReplyLibrary(role),
         Rules or SurveySets or CallSurveyRule or BrightcallMapping or CampaignLinks or MarketingAiCampaigns => role == RoleId.Cxmgr,
+        HrPersonaThresholds or HrStageMap => role is RoleId.Hrmgr or RoleId.Admin or RoleId.Useradmin,
         _ => false,
     };
 }

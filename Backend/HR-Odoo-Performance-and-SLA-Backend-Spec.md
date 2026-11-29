@@ -90,14 +90,14 @@ Open record entering `at_risk` or `overdue` → notify the assigned HR specialis
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/api/hr/employees?env&department&customerFacing&status&page` | |
-| GET | `/api/hr/kpis?job&type&env&period` | definitions + averaged actual/score, count below 80% |
-| GET | `/api/hr/sla/rules` | |
-| POST / PUT | `/api/hr/sla/rules[/{id}]` | validates as `validateRule`; audit |
-| PATCH | `/api/hr/sla/rules/{id}/active` | audit |
-| GET | `/api/hr/sla/summary?env&area&since` | one row per rule |
-| GET | `/api/hr/sla/rules/{id}/attention?env&since` | breached / overdue / at risk, worst first |
-| GET | `/api/hr/sla/events` | the event catalog for the rule editor |
+| GET | `/api/v1/hr/employees?env&department&customerFacing&status&page` | |
+| GET | `/api/v1/hr/kpis?job&type&env&period` | definitions + averaged actual/score, count below 80% |
+| GET | `/api/v1/hr/sla/rules` | |
+| POST / PUT | `/api/v1/hr/sla/rules[/{id}]` | validates as `validateRule`; audit |
+| PATCH | `/api/v1/hr/sla/rules/{id}/active` | audit |
+| GET | `/api/v1/hr/sla/summary?env&area&since` | one row per rule |
+| GET | `/api/v1/hr/sla/rules/{id}/attention?env&since` | breached / overdue / at risk, worst first |
+| GET | `/api/v1/hr/sla/events` | the event catalog for the rule editor |
 
 All endpoints enforce role (`hrmgr`, `admin`, `useradmin`) and env scope server-side.
 
@@ -111,7 +111,7 @@ All endpoints enforce role (`hrmgr`, `admin`, `useradmin`) and env scope server-
 
 ## 6. Employee profile panel
 
-`GET /api/hr/employees/{ref}/profile?env` returns:
+`GET /api/v1/hr/employees/{ref}/profile?env` returns:
 
 - Header: ref, job, department, division, environment, customer-facing, joined on. Shown by reference, never by name.
 - Persona with its signals (results %, skills vs target %, trend) and the suggested action (section 8).
@@ -132,7 +132,7 @@ Source `hr.appraisal` (+ cycle dates from Odoo or set by HR).
 
 Screen: cycle picker, deadline and days left, counts per status (not started becomes **late** once the deadline passed), rating distribution, progress by department, list of open appraisals → profile.
 
-`GET /api/hr/appraisals?cycle&env` · `GET /api/hr/appraisal-cycles`
+`GET /api/v1/hr/appraisals?cycle&env` · `GET /api/v1/hr/appraisal-cycles`
 
 ## 8. Employee personas
 
@@ -161,7 +161,7 @@ Thresholds (90, 70, 80, ±8) should be config, editable later by the HR director
 
 Recompute nightly and after each KPI sync or Excel upload; store `hr_employee_persona` (employee_ref, persona_id, results, skills, trend, computed_at) so history can be shown later.
 
-`GET /api/hr/personas?env&customerFacing&department` → counts per persona + employees of a persona.
+`GET /api/v1/hr/personas?env&customerFacing&department` → counts per persona + employees of a persona.
 
 ## 9. Onboarding and exit tab
 
@@ -175,7 +175,7 @@ Source: Odoo activity plans per case (onboarding, offboarding).
 - KPI on the screen: cases past their key date with a customer-impact step not done ("started without accounts or training" / "left with access or customers not handed over").
 - SLAs for these steps are rules in section 3 (areas `onboarding`, `exit`).
 
-`GET /api/hr/lifecycle?kind&env`
+`GET /api/v1/hr/lifecycle?kind&env`
 
 ## 10. Odoo connection tab
 
@@ -183,11 +183,60 @@ Source: Odoo activity plans per case (onboarding, offboarding).
 - **Excel upload for KPIs Odoo does not hold**: columns employee_ref, kpi_id, period, actual. Validate each row (employee exists and active in that period, KPI belongs to the employee's job, number); store valid rows in `hr_kpi_score` with source `excel`; return rejected rows with the reason. Keep `hr_kpi_upload` (file, period, kpi_ids, rows, rejected, uploaded_by, uploaded_on) and the file itself for audit.
 - KPIs with source `not_recorded`: listed so HR decides (Odoo or Excel).
 
-`GET /api/hr/sync-status` · `POST /api/hr/kpi-uploads` (multipart) · `GET /api/hr/kpi-uploads`
+`GET /api/v1/hr/sync-status` · `POST /api/v1/hr/kpi-uploads` (multipart) · `GET /api/v1/hr/kpi-uploads`
 
 ## 11. Extra acceptance (29 Nov)
 
-- An HR specialist, CX manager or custom role opening `/settings/hr-team` or any `/api/hr/*` gets 403; HR director, Super admin and Admin get the page.
+- An HR specialist, CX manager or custom role opening `/settings/hr-team` or any `/api/v1/hr/*` gets 403; HR director, Super admin and Admin get the page.
 - Clicking an employee anywhere opens the same profile; all numbers respect the environment filter.
 - Personas recompute after an Excel upload; the rule text and action shown match section 8.2.
 - An exit case past the last day with access not removed is counted and shown red.
+
+## 12. Changes of 29 Nov (second round) and alignment with the backend build
+
+The frontend now matches the backend's Working Context of 29 Nov, with these changes the backend must pick up.
+
+### 12.1 Names, contacts and search (changes "employees by reference only")
+
+The owner asked for the employee's name, email and phone on this page. The page is open to the HR director, the Super admin and the Admin only, so the backend should **return names and contacts for these three roles** (still never in any other page or role).
+
+New fields on `hr_employee` (from `hr.employee`): `name` (en/ar), `work_email`, `mobile_phone`, `grade`, `contract_type` (`full_time|part_time|probation`), `work_location`, `languages[]`, `manager_ref` (from `parent_id`); and two lists for the profile: `trainings[]` (name, date; from L&D or Odoo eLearning) and `recognitions[]` (name, date; recorded by HR).
+
+`GET /api/v1/hr/employees?q&env&division&department&customerFacing&persona&status&page`:
+- `q` matches employee number, name (en/ar), email, department, division or job (contains, case-insensitive); a phone number matches on 3 or more digits, ignoring spaces and `+`.
+- Each row carries the persona id and the three signals, so the list can be filtered and shown by persona.
+
+### 12.2 Export
+
+`GET /api/v1/hr/employees/export?…same filters…` returns CSV: reference, name, email, phone, environment, division, department, job, grade, contract, manager, customer-facing, joined, status, persona, results %, skills vs target %, trend.
+Gate: the **per-person export permission** (as everywhere else), plus the three HR roles; write `DataExported` to the audit log. The sample HR director has the permission switched on.
+
+### 12.3 Employee profile (all details)
+
+`GET /api/v1/hr/employees/{ref}/profile` adds: name, email, mobile, office, direct manager (name + ref, clickable), team size (active direct reports), grade, contract, joined + years of service, languages, training completed, recognition. The rest as section 6.
+
+### 12.4 Persona criteria adjustable (`hr_persona_thresholds`)
+
+Values: `high` 90, `gap` 80, `low` 70, `trend` 8, `skills` 100. Validation: low < gap ≤ high ≤ 100; 1 ≤ trend ≤ 50; 50 ≤ skills ≤ 150. Editable by the HR director, Super admin and Admin from "Adjust the criteria" on the Personas tab; recompute every persona on save.
+Rules as built (matches the backend's `[Proposed]` items): no skill levels counts as **below** target for "needs support"; a star needs skills at target **or** none recorded.
+Each persona opens a panel with: who these employees are, the rule with the current thresholds, its position in the rule order, why the line sits there, how the three signals are calculated, what to do, and the employees in it. Texts: `PERSONA_DETAIL` and `SIGNALS_EXPLAINED` in `utils/employeePersona.ts` (serve them from the backend or keep them in the frontend).
+
+### 12.5 Odoo stage mapping (`hr_stage_map`)
+
+Shown and editable on the SLAs and KPIs settings tab: Odoo stage name + model (`hr.applicant`, `approval.request`) → portal event, or `cancelled` (not measured), or `ignore`. Default map in `data/hrSla.ts` (`DEFAULT_STAGE_MAP`). Changes are audited.
+
+### 12.6 Calendar
+
+The SLA engine takes the working weekdays and holidays from the rules setting (Settings, Rules), as the backend does; the frontend no longer hard-codes Monday to Friday.
+
+### 12.7 Audit kinds (frontend extended)
+
+`hr_sla_rule_added`, `hr_sla_rule_edited` (also used for a stage-map change), `hr_sla_rule_switched`, `hr_kpi_uploaded` (= backend HrSlaRuleAdded, HrSlaRuleEdited, HrSlaRuleSwitched, HrKpiUploaded) and a new one, **`hr_persona_thresholds_changed`**, which the backend should add as `HrPersonaThresholdsChanged`.
+
+### 12.8 Excel upload
+
+The upload card lists the KPIs that can be uploaded (source `excel` or `not_recorded`) and says an Odoo-sourced KPI is rejected, as in the backend.
+
+### 12.9 Route prefix
+
+Every path in this spec now uses `/api/v1/hr` as built.

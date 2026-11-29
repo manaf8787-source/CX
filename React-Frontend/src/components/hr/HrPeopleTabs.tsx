@@ -1,11 +1,42 @@
 import { useMemo, useState } from 'react'
-import { Pencil, Plus } from 'lucide-react'
+import { Pencil, Plus, Search } from 'lucide-react'
 import { useI18n } from '@/i18n'
 import { useRole } from '@/auth/RoleContext'
 import { useAuditActor } from '@/auth/useAuditActor'
 import { ENVIRONMENTS } from '@/data/environments'
-import { DEPARTMENTS, EMPLOYEES, JOBS, KPIS, KPI_CYCLE_LABEL, KPI_SCORES, KPI_SOURCE_LABEL, PERIODS, departmentOf, jobOf, type KpiType } from '@/data/hrPeople'
-import { AREA_LABEL, EVENTS, REQUEST_TYPES, SLA_NOW, SLA_RECORDS, eventLabel, saveSlaRules, useSlaRules, type SlaArea, type SlaRule } from '@/data/hrSla'
+import {
+  CONTRACT_LABEL,
+  employeeOf,
+  type HrEmployee,
+  DEPARTMENTS,
+  EMPLOYEES,
+  JOBS,
+  KPIS,
+  KPI_CYCLE_LABEL,
+  KPI_SCORES,
+  KPI_SOURCE_LABEL,
+  PERIODS,
+  departmentOf,
+  jobOf,
+  type KpiType,
+} from '@/data/hrPeople'
+import {
+  saveStageMap,
+  useStageMap,
+  type StageMapRow,
+  AREA_LABEL,
+  EVENTS,
+  REQUEST_TYPES,
+  SLA_NOW,
+  SLA_RECORDS,
+  eventLabel,
+  saveSlaRules,
+  useSlaRules,
+  type SlaArea,
+  type SlaRule,
+} from '@/data/hrSla'
+import { useRules } from '@/services/queriesV40'
+import { calendarFromRules } from '@/utils/ruleValues'
 import { summarizeRule, validateRule, type SlaStatus } from '@/utils/hrSla'
 import type { EnvId } from '@/types'
 import { Button } from '@/components/ui/button'
@@ -21,6 +52,10 @@ import { SectionCard } from '@/components/common/SectionCard'
 import { StatusBadge } from '@/components/common/StatusBadge'
 import { EmptyState } from '@/components/common/EmptyState'
 import { IN_CARD } from '@/pages/settings/SubPageHeader'
+import { ExportButton } from '@/components/common/ExportButton'
+import { downloadCsv } from '@/utils/csv'
+import { PERSONAS, PERSONA_ORDER, type PersonaId } from '@/utils/employeePersona'
+import { usePersonas } from './HrProfileTabs'
 
 /**
  * HR performance, the Odoo tabs (29 Nov, owner): Employees, Performance (KPIs and soft skills per job position), and SLAs and KPIs
@@ -62,18 +97,63 @@ function Pick<T extends string>({
 
 export function EmployeesTab({ env, onOpen }: { env: Env; onOpen: (ref: string) => void }) {
   const { t, L } = useI18n()
+  const personas = usePersonas()
+  const [q, setQ] = useState('')
+  const [division, setDivision] = useState(ALL)
   const [dept, setDept] = useState(ALL)
   const [cf, setCf] = useState<'all' | 'yes' | 'no'>('all')
   const [state, setState] = useState<'active' | 'departed' | 'all'>('active')
+  const [persona, setPersona] = useState<PersonaId | 'all'>('all')
   const [limit, setLimit] = useState(40)
+  const divisions = [...new Map(DEPARTMENTS.map((d) => [d.division.en, d.division])).values()]
+  const needle = q.trim().toLowerCase()
+  const digits = needle.replace(/\D/g, '')
+  const matches = (e: HrEmployee) => {
+    if (!needle) return true
+    const d = departmentOf(e.departmentId)
+    const hay = [e.ref, e.name.en, e.name.ar, e.email, d.name.en, d.name.ar, d.division.en, d.division.ar, jobOf(e.jobId).name.en, jobOf(e.jobId).name.ar]
+    return hay.some((h) => h.toLowerCase().includes(needle)) || (digits.length >= 3 && e.phone.replace(/\D/g, '').includes(digits))
+  }
   const rows = EMPLOYEES.filter(
     (e) =>
       (env === ALL || e.envId === env) &&
+      (division === ALL || departmentOf(e.departmentId).division.en === division) &&
       (dept === ALL || e.departmentId === dept) &&
       (cf === 'all' || e.customerFacing === (cf === 'yes')) &&
-      (state === 'all' || e.active === (state === 'active')),
+      (state === 'all' || e.active === (state === 'active')) &&
+      (persona === 'all' || personas.get(e.ref)?.id === persona) &&
+      matches(e),
   )
   const inEnv = EMPLOYEES.filter((e) => (env === ALL || e.envId === env) && e.active)
+  const exportRows = () =>
+    downloadCsv(
+      `psi-employees-${env}-${new Date().toISOString().slice(0, 10)}.csv`,
+      rows.map((e) => {
+        const d = departmentOf(e.departmentId)
+        const p = personas.get(e.ref)
+        const m = employeeOf(e.managerRef)
+        return {
+          reference: e.ref,
+          name: e.name.en,
+          email: e.email,
+          phone: e.phone,
+          environment: L(envName(e.envId) ?? { en: e.envId, ar: e.envId }),
+          division: d.division.en,
+          department: d.name.en,
+          job: jobOf(e.jobId).name.en,
+          grade: e.grade,
+          contract: CONTRACT_LABEL[e.contractType].en,
+          manager: m ? `${m.ref} ${m.name.en}` : '',
+          customer_facing: e.customerFacing ? 'yes' : 'no',
+          joined: e.joinedOn,
+          status: e.active ? 'active' : 'departed',
+          persona: p ? PERSONAS[p.id].name.en : '',
+          results_pct: p?.signals.results === null || !p ? '' : Math.round(p.signals.results),
+          skills_vs_target_pct: p?.signals.skills === null || !p ? '' : Math.round(p.signals.skills),
+          trend_points: p?.signals.trend ?? '',
+        }
+      }),
+    )
   return (
     <div className="flex flex-col gap-4">
       <div className="grid gap-3 sm:grid-cols-3">
@@ -84,16 +164,57 @@ export function EmployeesTab({ env, onOpen }: { env: Env; onOpen: (ref: string) 
       <SectionCard
         title={t('Employees (Odoo)', 'الموظفون (Odoo)')}
         description={t(
-          'Every employee, tagged customer-facing or not by department. Shown by reference and job, never by name. Sample data until Odoo is connected.',
-          'كل الموظفين، مع وسم "يتعامل مع العملاء" حسب القسم. يظهرون برقم مرجعي ووظيفة، لا بالاسم. بيانات تجريبية حتى ربط Odoo.',
+          'Every employee in Odoo, tagged customer-facing or not by department. Click a row to open the full profile. Sample data until Odoo is connected.',
+          'كل الموظفين في Odoo، مع وسم "يتعامل مع العملاء" حسب القسم. اضغط على أي صف لفتح الملف الكامل. بيانات تجريبية حتى ربط Odoo.',
         )}
         actions={
+          <ExportButton
+            size="sm"
+            variant="outline"
+            what={{ en: 'the HR employees list', ar: 'قائمة موظفي الموارد البشرية' }}
+            onExport={exportRows}
+            disabled={!rows.length}
+          >
+            {t(`Export (${rows.length})`, `تصدير (${rows.length})`)}
+          </ExportButton>
+        }
+      >
+        <div className="mb-3 flex flex-col gap-2">
+          <div className="relative">
+            <Search aria-hidden className="text-muted-foreground pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2" />
+            <Input
+              type="search"
+              value={q}
+              onChange={(e) => {
+                setQ(e.target.value)
+                setLimit(40)
+              }}
+              placeholder={t(
+                'Search by employee number, name, email, phone, department or division',
+                'ابحث بالرقم الوظيفي أو الاسم أو البريد أو الهاتف أو القسم أو القطاع',
+              )}
+              aria-label={t('Search employees', 'البحث عن موظف')}
+              className="ps-9"
+            />
+          </div>
           <div className="flex flex-wrap gap-2">
+            <Pick
+              value={division}
+              onChange={(v) => {
+                setDivision(v)
+                setDept(ALL)
+              }}
+              label={t('Division', 'القطاع')}
+              items={[{ value: ALL, label: t('All divisions', 'كل القطاعات') }, ...divisions.map((d) => ({ value: d.en, label: L(d) }))]}
+            />
             <Pick
               value={dept}
               onChange={setDept}
               label={t('Department', 'القسم')}
-              items={[{ value: ALL, label: t('All departments', 'كل الأقسام') }, ...DEPARTMENTS.map((d) => ({ value: d.id, label: L(d.name) }))]}
+              items={[
+                { value: ALL, label: t('All departments', 'كل الأقسام') },
+                ...DEPARTMENTS.filter((d) => division === ALL || d.division.en === division).map((d) => ({ value: d.id, label: L(d.name) })),
+              ]}
             />
             <Pick
               value={cf}
@@ -106,6 +227,12 @@ export function EmployeesTab({ env, onOpen }: { env: Env; onOpen: (ref: string) 
               ]}
             />
             <Pick
+              value={persona}
+              onChange={setPersona}
+              label={t('Persona', 'النمط')}
+              items={[{ value: 'all', label: t('All personas', 'كل الأنماط') }, ...PERSONA_ORDER.map((id) => ({ value: id, label: L(PERSONAS[id].name) }))]}
+            />
+            <Pick
               value={state}
               onChange={setState}
               label={t('Status', 'الحالة')}
@@ -115,54 +242,83 @@ export function EmployeesTab({ env, onOpen }: { env: Env; onOpen: (ref: string) 
                 { value: 'all', label: t('All', 'الكل') },
               ]}
             />
+            <span className="text-muted-foreground self-center text-sm">{t(`${rows.length} employees`, `${rows.length} موظفاً`)}</span>
           </div>
-        }
-      >
+        </div>
         <div className={IN_CARD}>
           {rows.length === 0 ? (
             <EmptyState title={t('No employees match', 'لا يوجد موظفون مطابقون')} />
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t('Reference', 'المرجع')}</TableHead>
-                  <TableHead>{t('Environment', 'البيئة')}</TableHead>
-                  <TableHead>{t('Division', 'القطاع')}</TableHead>
-                  <TableHead>{t('Department', 'القسم')}</TableHead>
-                  <TableHead>{t('Job position', 'المسمى الوظيفي')}</TableHead>
-                  <TableHead>{t('Customer-facing', 'مع العملاء')}</TableHead>
-                  <TableHead>{t('Joined', 'تاريخ المباشرة')}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.slice(0, limit).map((e) => {
-                  const d = departmentOf(e.departmentId)
-                  const n = envName(e.envId)
-                  return (
-                    <TableRow key={e.ref}>
-                      <TableCell className="font-mono text-xs">
-                        <button type="button" className="text-primary hover:underline" onClick={() => onOpen(e.ref)}>
-                          {e.ref}
-                        </button>
-                        {!e.active && <span className="text-muted-foreground ms-2">{t('departed', 'غادر')}</span>}
-                      </TableCell>
-                      <TableCell>{n ? L(n) : e.envId}</TableCell>
-                      <TableCell>{L(d.division)}</TableCell>
-                      <TableCell>{L(d.name)}</TableCell>
-                      <TableCell>{L(jobOf(e.jobId).name)}</TableCell>
-                      <TableCell>
-                        {e.customerFacing ? (
-                          <StatusBadge tone="info">{t('Yes', 'نعم')}</StatusBadge>
-                        ) : (
-                          <span className="text-muted-foreground">{t('No', 'لا')}</span>
-                        )}
-                      </TableCell>
-                      <TableCell className="tabular-nums">{e.joinedOn.slice(0, 7)}</TableCell>
-                    </TableRow>
-                  )
-                })}
-              </TableBody>
-            </Table>
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t('Employee', 'الموظف')}</TableHead>
+                    <TableHead>{t('Contact', 'التواصل')}</TableHead>
+                    <TableHead>{t('Environment', 'البيئة')}</TableHead>
+                    <TableHead>{t('Division · department', 'القطاع · القسم')}</TableHead>
+                    <TableHead>{t('Job position', 'المسمى الوظيفي')}</TableHead>
+                    <TableHead>{t('Persona', 'النمط')}</TableHead>
+                    <TableHead>{t('Customer-facing', 'مع العملاء')}</TableHead>
+                    <TableHead>{t('Joined', 'المباشرة')}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {rows.slice(0, limit).map((e) => {
+                    const d = departmentOf(e.departmentId)
+                    const n = envName(e.envId)
+                    const p = personas.get(e.ref)
+                    return (
+                      <TableRow key={e.ref} className="hover:bg-muted/50 cursor-pointer" onClick={() => onOpen(e.ref)}>
+                        <TableCell>
+                          <button
+                            type="button"
+                            className="text-start font-medium hover:underline"
+                            onClick={(ev) => {
+                              ev.stopPropagation()
+                              onOpen(e.ref)
+                            }}
+                          >
+                            {L(e.name)}
+                          </button>
+                          <div className="text-muted-foreground font-mono text-xs">
+                            {e.ref}
+                            {!e.active && <span className="ms-2 font-sans">{t('departed', 'غادر')}</span>}
+                          </div>
+                        </TableCell>
+                        <TableCell className="text-xs">
+                          <div>{e.email}</div>
+                          <div className="text-muted-foreground tabular-nums" dir="ltr">
+                            {e.phone}
+                          </div>
+                        </TableCell>
+                        <TableCell>{n ? L(n) : e.envId}</TableCell>
+                        <TableCell>
+                          {L(d.division)}
+                          <div className="text-muted-foreground text-xs">{L(d.name)}</div>
+                        </TableCell>
+                        <TableCell>{L(jobOf(e.jobId).name)}</TableCell>
+                        <TableCell>
+                          {p ? (
+                            <StatusBadge tone={PERSONAS[p.id].tone}>{L(PERSONAS[p.id].name)}</StatusBadge>
+                          ) : (
+                            <span className="text-muted-foreground">—</span>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          {e.customerFacing ? (
+                            <StatusBadge tone="info">{t('Yes', 'نعم')}</StatusBadge>
+                          ) : (
+                            <span className="text-muted-foreground">{t('No', 'لا')}</span>
+                          )}
+                        </TableCell>
+                        <TableCell className="tabular-nums">{e.joinedOn.slice(0, 7)}</TableCell>
+                      </TableRow>
+                    )
+                  })}
+                </TableBody>
+              </Table>
+            </div>
           )}
           {rows.length > limit && (
             <Button variant="outline" size="sm" className="mt-3" onClick={() => setLimit((n) => n + 40)}>
@@ -323,14 +479,19 @@ export function SlaSettingsTab({ env, since }: { env: Env; since: number }) {
   const { role } = useRole()
   const { log } = useAuditActor()
   const rules = useSlaRules()
+  // the working week and holidays from Settings, Rules (backend: calendar and holidays from the rules setting)
+  const rulesBag = useRules()
   const canEdit = role.id === 'hrmgr' || role.id === 'admin' || role.id === 'useradmin'
   const [area, setArea] = useState<SlaArea | 'all'>('all')
   const [editing, setEditing] = useState<SlaRule | null>(null)
   const [open, setOpen] = useState<string | null>(null)
 
   const summaries = useMemo(
-    () => rules.filter((r) => area === 'all' || r.area === area).map((r) => ({ ...summarizeRule(r, SLA_RECORDS, SLA_NOW, { env, since }), active: r.active })),
-    [rules, area, env, since],
+    () =>
+      rules
+        .filter((r) => area === 'all' || r.area === area)
+        .map((r) => ({ ...summarizeRule(r, SLA_RECORDS, SLA_NOW, { env, since, cal: calendarFromRules(rulesBag) }), active: r.active })),
+    [rules, area, env, since, rulesBag],
   )
   const live = summaries.filter((s) => s.active)
   const totals = live.reduce((a, s) => ({ met: a.met + s.met, breached: a.breached + s.breached, risk: a.risk + s.atRisk, over: a.over + s.overdue }), {
@@ -345,7 +506,7 @@ export function SlaSettingsTab({ env, since }: { env: Env; since: number }) {
     const exists = rules.some((x) => x.id === r.id)
     saveSlaRules(exists ? rules.map((x) => (x.id === r.id ? r : x)) : [...rules, r])
     log(
-      'action',
+      exists ? 'hr_sla_rule_edited' : 'hr_sla_rule_added',
       exists
         ? { en: `Changed the HR SLA "${r.name.en}"`, ar: `عدّل اتفاقية الخدمة "${r.name.ar || r.name.en}"` }
         : { en: `Added the HR SLA "${r.name.en}"`, ar: `أضاف اتفاقية الخدمة "${r.name.ar || r.name.en}"` },
@@ -354,7 +515,7 @@ export function SlaSettingsTab({ env, since }: { env: Env; since: number }) {
   }
   const toggle = (r: SlaRule, active: boolean) => {
     saveSlaRules(rules.map((x) => (x.id === r.id ? { ...x, active } : x)))
-    log('action', {
+    log('hr_sla_rule_switched', {
       en: `${active ? 'Switched on' : 'Switched off'} the HR SLA "${r.name.en}"`,
       ar: `${active ? 'فعّل' : 'أوقف'} اتفاقية الخدمة "${r.name.ar || r.name.en}"`,
     })
@@ -371,8 +532,8 @@ export function SlaSettingsTab({ env, since }: { env: Env; since: number }) {
       <SectionCard
         title={t('SLAs and KPIs for HR operations', 'اتفاقيات مستوى الخدمة ومؤشرات عمليات الموارد البشرية')}
         description={t(
-          'Set here, not in Odoo: when the clock starts and stops, the target and the environments. The portal reads the Odoo events and works out by itself what met the target and what breached it. Working days are Monday to Friday.',
-          'تُضبط هنا لا في Odoo: متى يبدأ العدّ ومتى يتوقف، والمستهدف، والبيئات. البوابة تقرأ أحداث Odoo وتحسب لوحدها ما التزم وما تجاوز. أيام العمل من الاثنين إلى الجمعة.',
+          'Set here, not in Odoo: when the clock starts and stops, the target and the environments. The portal reads the Odoo events and works out by itself what met the target and what breached it. Working days and holidays come from Settings, Rules.',
+          'تُضبط هنا لا في Odoo: متى يبدأ العدّ ومتى يتوقف، والمستهدف، والبيئات. البوابة تقرأ أحداث Odoo وتحسب لوحدها ما التزم وما تجاوز. أيام العمل والعطل من الإعدادات، القواعد.',
         )}
         actions={
           <div className="flex flex-wrap gap-2">
@@ -534,8 +695,64 @@ export function SlaSettingsTab({ env, since }: { env: Env; since: number }) {
           )
         })()}
 
+      <StageMapCard canEdit={canEdit} />
+
       {editing && <RuleDialog rule={editing} onCancel={() => setEditing(null)} onSave={save} />}
     </div>
+  )
+}
+
+function StageMapCard({ canEdit }: { canEdit: boolean }) {
+  const { t, L } = useI18n()
+  const map = useStageMap()
+  const { log } = useAuditActor()
+  const eventsFor = (model: StageMapRow['model']) => [
+    ...(model === 'hr.applicant' ? EVENTS.recruitment : EVENTS.requests).map((e) => ({ value: e.id, label: L(e.label) })),
+    { value: 'cancelled', label: t('Refused or cancelled (not measured)', 'مرفوض أو ملغى (لا يُقاس)') },
+    { value: 'ignore', label: t('Does not move any clock', 'لا يؤثر على أي عدّاد') },
+  ]
+  return (
+    <SectionCard
+      title={t('Odoo stages → SLA events', 'مراحل Odoo ← أحداث اتفاقيات الخدمة')}
+      description={t(
+        'Which Odoo stage starts or stops which clock. If HR renames or adds a stage in Odoo, point it here; the rules keep working.',
+        'أي مرحلة في Odoo تبدأ أو توقف أي عدّاد. إذا غيّرت الموارد البشرية اسم مرحلة أو أضافت مرحلة في Odoo، تُربط هنا وتستمر القواعد بالعمل.',
+      )}
+      contentClassName={IN_CARD}
+    >
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{t('Odoo stage', 'مرحلة Odoo')}</TableHead>
+            <TableHead>{t('Odoo model', 'موديل Odoo')}</TableHead>
+            <TableHead>{t('Portal event', 'حدث البوابة')}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {map.map((row, i) => (
+            <TableRow key={row.model + row.odooStage}>
+              <TableCell>{row.odooStage}</TableCell>
+              <TableCell className="font-mono text-xs">{row.model}</TableCell>
+              <TableCell>
+                {canEdit ? (
+                  <Pick
+                    value={row.event}
+                    label={t('Portal event', 'حدث البوابة')}
+                    items={eventsFor(row.model)}
+                    onChange={(v) => {
+                      saveStageMap(map.map((x, j) => (j === i ? { ...x, event: v } : x)))
+                      log('hr_sla_rule_edited', { en: `Mapped the Odoo stage "${row.odooStage}" to ${v}`, ar: `ربط مرحلة Odoo "${row.odooStage}" بالحدث ${v}` })
+                    }}
+                  />
+                ) : (
+                  eventsFor(row.model).find((e) => e.value === row.event)?.label
+                )}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </SectionCard>
   )
 }
 

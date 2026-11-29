@@ -200,6 +200,8 @@ export const SEED_USERS: PortalUser[] = [
     name: 'HR director',
     roleId: 'hrmgr',
     status: 'active',
+    // 29 Nov (owner): the HR director extracts the HR data (still per person: the Super admin can switch it off in Users)
+    canExport: true,
     invitedAt: SEED_DATE,
     activatedAt: SEED_DATE,
     invitedBy: 'u-admin',

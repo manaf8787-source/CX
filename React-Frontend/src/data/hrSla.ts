@@ -380,3 +380,58 @@ function build(): SlaRecord[] {
 }
 
 export const SLA_RECORDS: SlaRecord[] = build()
+
+/**
+ * Odoo stage → portal event (backend setting `hr_stage_map`): renaming a stage in Odoo does not break a rule, HR re-points it here.
+ * `ignore` = the stage does not move any clock.
+ */
+export interface StageMapRow {
+  odooStage: string
+  model: 'hr.applicant' | 'approval.request'
+  event: string
+}
+export const DEFAULT_STAGE_MAP: StageMapRow[] = [
+  { odooStage: 'New', model: 'hr.applicant', event: 'applied' },
+  { odooStage: 'Initial Qualification', model: 'hr.applicant', event: 'screening' },
+  { odooStage: 'First Interview', model: 'hr.applicant', event: 'interview' },
+  { odooStage: 'Second Interview', model: 'hr.applicant', event: 'ignore' },
+  { odooStage: 'Contract Proposal', model: 'hr.applicant', event: 'offer' },
+  { odooStage: 'Contract Signed', model: 'hr.applicant', event: 'hired' },
+  { odooStage: 'Refused', model: 'hr.applicant', event: 'cancelled' },
+  { odooStage: 'To Submit', model: 'approval.request', event: 'ignore' },
+  { odooStage: 'Submitted', model: 'approval.request', event: 'submitted' },
+  { odooStage: 'Approved', model: 'approval.request', event: 'approved' },
+  { odooStage: 'Done', model: 'approval.request', event: 'closed' },
+  { odooStage: 'Cancelled', model: 'approval.request', event: 'cancelled' },
+]
+const MAP_KEY = 'psicx.hrStageMap'
+function readMap(): StageMapRow[] {
+  try {
+    const raw = localStorage.getItem(MAP_KEY)
+    if (raw) return JSON.parse(raw) as StageMapRow[]
+  } catch {
+    /* storage unavailable */
+  }
+  return DEFAULT_STAGE_MAP
+}
+let stageMap = readMap()
+const mapListeners = new Set<() => void>()
+export function useStageMap(): StageMapRow[] {
+  return useSyncExternalStore(
+    (l) => {
+      mapListeners.add(l)
+      return () => mapListeners.delete(l)
+    },
+    () => stageMap,
+    () => stageMap,
+  )
+}
+export function saveStageMap(next: StageMapRow[]) {
+  stageMap = next
+  try {
+    localStorage.setItem(MAP_KEY, JSON.stringify(next))
+  } catch {
+    /* ignore */
+  }
+  mapListeners.forEach((l) => l())
+}

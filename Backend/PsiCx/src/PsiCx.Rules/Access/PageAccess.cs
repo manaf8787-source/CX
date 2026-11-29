@@ -27,7 +27,7 @@ public static class PageAccess
         [RoleId.Teamlead] = ["/home", "/customers", "/actions", "/inbox", "/settings/public-mentions"],
         [RoleId.Aslead] = ["/home", "/customers", "/actions", "/settings/voc", "/products/af", "/inbox", "/settings/surveys", "/settings/public-mentions"],
         [RoleId.Ld] = ["/actions", "/inbox", "/settings/standards", "/settings/ld"],
-        [RoleId.Hrspec] = ["/actions", "/settings/hr-team"],
+        [RoleId.Hrspec] = ["/actions"],
         [RoleId.Hrmgr] = ["/settings/hr-team"],
         [RoleId.Marketing] = ["/home", "/customers", "/runaway", "/personas", "/inbox", "/settings/public-mentions", WatchPage, CampaignAuditPage],
         [RoleId.Auditmkt] = new[] { "/overview", "/customers", "/personas", "/runaway", "/inbox", "/settings/standards", "/settings/monthly-pack", "/settings/rules", "/settings/surveys", WatchPage, CampaignAuditPage }.Concat(RegisterPages).ToArray(),
@@ -53,7 +53,7 @@ public static class PageAccess
         if (role != RoleId.Custom && Matches(path, "/reports")) return true;
         if (role == RoleId.Cxteam && Matches(path, "/agents")) return true;
         if (!IsCx(role) && Matches(path, "/actions/with-teams")) return true;
-        if (IsCx(role) && Matches(path, "/settings/hr-team")) return true;
+        if (Matches(path, "/settings/hr-team") && role is not (RoleId.Hrmgr or RoleId.Admin or RoleId.Useradmin)) return true;
         if (IsCx(role) && Matches(path, "/settings/ld")) return true;
         if (IsCx(role) && (Matches(path, "/admin/integrations") || Matches(path, "/settings/feeds") || Matches(path, "/admin/products"))) return true;
         if (IsCx(role) && Matches(path, AuditPage)) return true;
