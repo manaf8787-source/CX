@@ -69,7 +69,8 @@ export const ROLE_PATHS: Record<RoleId, string[] | null> = {
   teamlead: ['/home', '/customers', '/actions', '/inbox', '/settings/public-mentions'],
   aslead: ['/home', '/customers', '/actions', '/settings/voc', '/products/af', '/inbox', '/settings/surveys', '/settings/public-mentions'],
   ld: ['/actions', '/inbox', '/settings/standards', '/settings/ld'],
-  hrspec: ['/actions', '/settings/hr-team'],
+  // 29 Nov (owner): HR performance is the HR director's, the Super admin's and the Admin's only
+  hrspec: ['/actions'],
   hrmgr: ['/settings/hr-team'],
   marketing: ['/home', '/customers', '/runaway', '/personas', '/inbox', '/settings/public-mentions', WATCH_PAGE, CAMPAIGN_AUDIT_PAGE],
   auditmkt: [
@@ -132,8 +133,9 @@ function blocked(role: RoleId, path: string): boolean {
   if (role === 'cxteam' && matches(path, '/agents')) return true
   // everything waiting on other departments (HR conduct cases included) is the CX side's view only
   if (!isCx(role) && matches(path, '/actions/with-teams')) return true
-  // HR performance (IVR callbacks, recruitment, HR operations) is not the CX side's (Chairman, 22 Nov)
-  if (isCx(role) && matches(path, '/settings/hr-team')) return true
+  // HR performance (IVR callbacks, recruitment, HR operations, employees, KPIs, appraisals, personas, SLAs): the HR director, the Super
+  // admin and the Admin only (Chairman 22 Nov; owner 29 Nov), never the CX side, the HR specialist or a custom role
+  if (matches(path, '/settings/hr-team') && role !== 'hrmgr' && role !== 'admin' && role !== 'useradmin') return true
   // L&D's own page (training materials, training plan) is L&D's; the CX side follows L&D's open items under Actions, With other teams
   if (isCx(role) && matches(path, '/settings/ld')) return true
   // 23 Nov: integrations and the data feeds are the Super admin's and the Admin's, not the CX side's

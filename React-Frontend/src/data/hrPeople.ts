@@ -200,10 +200,13 @@ function build() {
   const scores: KpiScore[] = []
   for (const e of employees) {
     if (!e.active) continue
+    // each employee has a level and, for a few, a drift over the months, so the trend means something
+    const base = 0.62 + rng() * 0.5
+    const drift = rng() < 0.15 ? (rng() < 0.5 ? -0.06 : 0.06) : 0
     for (const kpi of KPIS.filter((x) => x.jobId === e.jobId && x.source !== 'not_recorded')) {
       for (const period of PERIODS) {
         if (kpi.cycle !== 'monthly' && period !== '2026-09') continue
-        const ratio = 0.55 + rng() * 0.6
+        const ratio = Math.max(0.3, base + drift * PERIODS.indexOf(period) + (rng() - 0.5) * 0.08)
         const actual = kpi.higherIsBetter ? Math.round(kpi.target * ratio * 10) / 10 : Math.round((kpi.target / ratio) * 10) / 10
         scores.push({ employeeRef: e.ref, kpiId: kpi.id, envId: e.envId, period, actual, score: Math.min(120, Math.round(ratio * 100)) })
       }

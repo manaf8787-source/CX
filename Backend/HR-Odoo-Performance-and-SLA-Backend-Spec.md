@@ -1,11 +1,11 @@
 # HR performance from Odoo + adjustable HR SLAs: backend spec
 
-29 Nov 2026 · Frontend: `pages/settings/HrTeamPerf.tsx`, `components/hr/HrPeopleTabs.tsx`, `data/hrPeople.ts`, `data/hrSla.ts`, `utils/hrSla.ts` (+ tests)
+29 Nov 2026 · Frontend: `pages/settings/HrTeamPerf.tsx`, `components/hr/HrPeopleTabs.tsx`, `components/hr/HrProfileTabs.tsx`, `data/hrPeople.ts`, `data/hrSla.ts`, `data/hrProfile.ts`, `utils/hrSla.ts`, `utils/employeePersona.ts` (+ tests), `auth/access.ts`
 Odoo side: Claude Doc "CX Portal: Odoo HR integration, technical request" (sections 2, 4, 4.1, 5, 6).
 
 ## 1. What the screen does
 
-HR performance page (`/settings/hr-team`), open to HR roles and admins, not CX. Seven tabs:
+HR performance page (`/settings/hr-team`). **Access (29 Nov, owner): HR director (`hrmgr`), Super admin (`admin`) and Admin (`useradmin`) only.** Not the CX manager, CX team, HR specialist, environment managers, executives or any custom role. Enforce on every API, not only the menu. Eleven tabs:
 
 | Tab | Source | New |
 |---|---|---|
@@ -14,8 +14,14 @@ HR performance page (`/settings/hr-team`), open to HR roles and admins, not CX. 
 | Operations | Odoo HR requests | — |
 | **Employees (Odoo)** | `hr.employee`, `hr.department`, `hr.job`, category tag | Yes |
 | **Performance (KPIs)** | KPI definitions + scores per employee and period | Yes |
+| **Onboarding and exit** | Activity plans (`mail.activity`) per case | Yes |
+| **Appraisals** | `hr.appraisal` | Yes |
+| **Employee personas** | Computed from KPI scores + skill levels | Yes |
 | **SLAs and KPIs settings** | Rules stored in the portal, evaluated on Odoo events | Yes |
+| **Odoo connection** | Sync status per model + Excel KPI uploads | Yes |
 | Conduct cases | Mystery shopper | — |
+
+Plus the **employee profile panel**, opened by clicking an employee reference on Employees, Appraisals or Personas.
 
 **Environment filter on every tab** (Dubai `dub`, Abu Dhabi `auh`, PSI Assets `ast`, PSI-AI `ai`). An environment manager is fixed to their own environment (server-side, not only in the UI).
 
@@ -50,7 +56,7 @@ Odoo has no SLAs. HR sets them in the portal; no developer per rule.
 | active | Switch off keeps history |
 | updated_by, updated_at | Every add / edit / switch is written to the audit log |
 
-Who edits: HR manager and admin. HR specialists see, do not edit.
+Who edits: HR director, Super admin and Admin (the only roles that open the page).
 
 ### 3.2 Event catalog (seed, extendable)
 
@@ -93,7 +99,7 @@ Open record entering `at_risk` or `overdue` → notify the assigned HR specialis
 | GET | `/api/hr/sla/rules/{id}/attention?env&since` | breached / overdue / at risk, worst first |
 | GET | `/api/hr/sla/events` | the event catalog for the rule editor |
 
-All endpoints enforce role (HR roles, admin) and env scope server-side.
+All endpoints enforce role (`hrmgr`, `admin`, `useradmin`) and env scope server-side.
 
 ## 5. Acceptance
 
@@ -102,3 +108,86 @@ All endpoints enforce role (HR roles, admin) and env scope server-side.
 - Switching a rule off removes it from totals; the audit log shows who did it.
 - Weekend days do not count; cancelled/refused records are not measured.
 - A KPI with source `not_recorded` shows as a gap, not as zero.
+
+## 6. Employee profile panel
+
+`GET /api/hr/employees/{ref}/profile?env` returns:
+
+- Header: ref, job, department, division, environment, customer-facing, joined on. Shown by reference, never by name.
+- Persona with its signals (results %, skills vs target %, trend) and the suggested action (section 8).
+- Scorecard: every KPI of the job × the last 3 periods (actual, unit; below 80% flagged). A KPI with source `not_recorded` shows "not recorded".
+- Skills: level (1–5) per skill against the job's target level (`hr.employee.skill` + a target table per job, see 8.2).
+- Appraisals: each cycle with status and rating (1–5 with the Odoo label).
+- Environment history: moves (from, to, date). Each KPI score keeps the employee's env **at that period**.
+
+## 7. Appraisals tab
+
+Source `hr.appraisal` (+ cycle dates from Odoo or set by HR).
+
+| Field | Notes |
+|---|---|
+| employee_ref, cycle_id, env_id (at the cycle), manager_ref | |
+| status | `not_started` · `self_review` · `manager_review` · `done` (map Odoo states in config) |
+| rating | 1..5 once done |
+
+Screen: cycle picker, deadline and days left, counts per status (not started becomes **late** once the deadline passed), rating distribution, progress by department, list of open appraisals → profile.
+
+`GET /api/hr/appraisals?cycle&env` · `GET /api/hr/appraisal-cycles`
+
+## 8. Employee personas
+
+A **performance pattern from work data only** (KPI results, skills vs job target, trend). Not a personality profile; no free text, no AI guess. Same logic as `utils/employeePersona.ts`.
+
+### 8.1 Signals per active employee
+
+- results = average of the employee's **quantitative** KPI scores (capped at 100) over the last 3 periods.
+- skills = average of (level ÷ job target level × 100) over the skills the job needs.
+- trend = average results in the last period − first period (points); null with fewer than 2 periods.
+
+### 8.2 Rules (first match wins)
+
+| Order | Persona | Rule | Suggested action |
+|---|---|---|---|
+| 1 | Not enough data | no results | Record the job's KPIs |
+| 2 | Star performer | results ≥ 90 and skills ≥ 100 (or no skills) | Recognise; buddy or trainer |
+| 3 | Needs support | results < 70 and skills < 100 | Development plan with L&D |
+| 4 | Rising | trend ≥ +8 | Acknowledge, keep coaching |
+| 5 | Slipping | trend ≤ −8 | Manager check-in this month |
+| 6 | Results-driven | results ≥ 90 | Soft-skills coaching |
+| 7 | Relationship builder | skills ≥ 100 and results < 80 | Conversion coaching; pair with a star |
+| 8 | Steady | otherwise | Normal appraisal |
+
+Thresholds (90, 70, 80, ±8) should be config, editable later by the HR director. Store the target level per skill per job (`hr_skill_target`: job_id, skill_id, level), from Odoo if HR keeps it there, else set in the portal.
+
+Recompute nightly and after each KPI sync or Excel upload; store `hr_employee_persona` (employee_ref, persona_id, results, skills, trend, computed_at) so history can be shown later.
+
+`GET /api/hr/personas?env&customerFacing&department` → counts per persona + employees of a persona.
+
+## 9. Onboarding and exit tab
+
+Source: Odoo activity plans per case (onboarding, offboarding).
+
+- `hr_lifecycle_case`: id, kind (`onboarding|exit`), employee_ref, env_id, job_id, key_date (joining day or last working day).
+- `hr_lifecycle_step`: case_id, step_id, owner (`hr|it|manager|finance`), customer_impact (bool), done_on.
+- Step catalog (config, mapped to Odoo activity types):
+  - Onboarding: contract signed · **CRM / My Leads / Avaya accounts** (IT, customers) · mandatory documents · **induction and product training** (manager, customers) · probation goals.
+  - Exit: resignation accepted · **customers and leads handed over** (manager, customers) · **CRM / My Leads / Avaya access removed** (IT, customers) · clearance · exit interview.
+- KPI on the screen: cases past their key date with a customer-impact step not done ("started without accounts or training" / "left with access or customers not handed over").
+- SLAs for these steps are rules in section 3 (areas `onboarding`, `exit`).
+
+`GET /api/hr/lifecycle?kind&env`
+
+## 10. Odoo connection tab
+
+- Per model: label, Odoo model, record count, last sync, state (`ok` · `late` = no sync for over 1 hour · `not_connected`). From the sync job log.
+- **Excel upload for KPIs Odoo does not hold**: columns employee_ref, kpi_id, period, actual. Validate each row (employee exists and active in that period, KPI belongs to the employee's job, number); store valid rows in `hr_kpi_score` with source `excel`; return rejected rows with the reason. Keep `hr_kpi_upload` (file, period, kpi_ids, rows, rejected, uploaded_by, uploaded_on) and the file itself for audit.
+- KPIs with source `not_recorded`: listed so HR decides (Odoo or Excel).
+
+`GET /api/hr/sync-status` · `POST /api/hr/kpi-uploads` (multipart) · `GET /api/hr/kpi-uploads`
+
+## 11. Extra acceptance (29 Nov)
+
+- An HR specialist, CX manager or custom role opening `/settings/hr-team` or any `/api/hr/*` gets 403; HR director, Super admin and Admin get the page.
+- Clicking an employee anywhere opens the same profile; all numbers respect the environment filter.
+- Personas recompute after an Excel upload; the rule text and action shown match section 8.2.
+- An exit case past the last day with access not removed is counted and shown red.

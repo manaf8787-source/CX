@@ -85,11 +85,12 @@ describe('resolveAgentDisplay', () => {
 })
 
 describe('page access per role (Modules KB §2)', () => {
-  it('CX manager sees everything that is not another role\'s; the CX team the same minus the manager\'s settings', () => {
+  it("CX manager sees everything that is not another role's; the CX team the same minus the manager's settings", () => {
     for (const p of ['/home', '/actions/signals', '/settings/rules', '/intelligent-cx-team', '/performance']) expect(canOpenPage('cxmgr', p), p).toBe(true)
     for (const p of ['/home', '/actions/signals', '/intelligent-cx-team']) expect(canOpenPage('cxteam', p), p).toBe(true)
     // 23 Nov: rules, CRM mapping, the matrix, the weekly sample and the manager's report are not the CX team's
-    for (const p of ['/settings/rules', '/settings/crm-mapping', '/settings/escalation-matrix', '/settings/weekly-sample', '/performance', '/agents']) expect(canOpenPage('cxteam', p), p).toBe(false)
+    for (const p of ['/settings/rules', '/settings/crm-mapping', '/settings/escalation-matrix', '/settings/weekly-sample', '/performance', '/agents'])
+      expect(canOpenPage('cxteam', p), p).toBe(false)
   })
 
   it('the mystery shopper sees only their own tasks (plus the glossary)', () => {
@@ -105,6 +106,9 @@ describe('page access per role (Modules KB §2)', () => {
   })
   it('HR manager is limited to HR team performance', () => {
     expect(canOpenPage('hrmgr', '/settings/hr-team')).toBe(true)
+    for (const r of ['hrspec', 'cxmgr', 'cxteam', 'envmgmt', 'exec', 'ld', 'shopper', 'custom'] as RoleId[])
+      expect(canOpenPage(r, '/settings/hr-team'), r).toBe(false)
+    for (const r of ['admin', 'useradmin'] as RoleId[]) expect(canOpenPage(r, '/settings/hr-team'), r).toBe(true)
     expect(canOpenPage('hrmgr', '/actions')).toBe(false)
   })
   it('finds the first allowed sub-page in a section', () => {
@@ -119,7 +123,14 @@ describe('page access per role (Modules KB §2)', () => {
 
 // --- v40 pages (docs/V40_DELTA.md F35) ------------------------------------------------------------
 
-const REGISTERS = ['/settings/feeds', '/settings/crm-mapping', '/settings/escalation-matrix', '/settings/survey-questions', '/settings/weekly-sample', '/settings/public-mentions']
+const REGISTERS = [
+  '/settings/feeds',
+  '/settings/crm-mapping',
+  '/settings/escalation-matrix',
+  '/settings/survey-questions',
+  '/settings/weekly-sample',
+  '/settings/public-mentions',
+]
 const open = (path: string) => ALL.filter((r) => canOpenPage(r, path)).sort()
 const sorted = (...roles: RoleId[]) => [...roles].sort()
 
@@ -132,9 +143,10 @@ describe('v40 page access per role (F35)', () => {
     expect(open('/overview')).toEqual(sorted('cxmgr', 'cxteam', 'exec', 'auditmkt'))
   })
 
-  it('the data and configuration pages: who opens each (23 Nov: feeds are the Super admin\'s and the Admin\'s, the CX manager keeps mapping, matrix and the sample)', () => {
+  it("the data and configuration pages: who opens each (23 Nov: feeds are the Super admin's and the Admin's, the CX manager keeps mapping, matrix and the sample)", () => {
     expect(open('/settings/feeds')).toEqual(sorted('auditmkt', 'exec'))
-    for (const path of ['/settings/crm-mapping', '/settings/escalation-matrix', '/settings/weekly-sample']) expect(open(path), path).toEqual(sorted('cxmgr', 'auditmkt', 'exec'))
+    for (const path of ['/settings/crm-mapping', '/settings/escalation-matrix', '/settings/weekly-sample'])
+      expect(open(path), path).toEqual(sorted('cxmgr', 'auditmkt', 'exec'))
     expect(open('/settings/survey-questions')).toEqual(sorted('cxmgr', 'cxteam'))
   })
 
@@ -149,7 +161,8 @@ describe('v40 page access per role (F35)', () => {
 
   it('Campaign audit (v42.1 F33, 22 Nov): the Internal Audit and Marketing Lead, the Marketing manager and Executive; CX do not open it', () => {
     expect(open('/settings/campaign-audit')).toEqual(sorted('auditmkt', 'marketing', 'exec'))
-    for (const r of ['cxmgr', 'cxteam', 'envmgmt', 'teamlead', 'aslead', 'ld', 'hrspec', 'hrmgr', 'shopper'] as RoleId[]) expect(canOpenPage(r, '/settings/campaign-audit'), r).toBe(false)
+    for (const r of ['cxmgr', 'cxteam', 'envmgmt', 'teamlead', 'aslead', 'ld', 'hrspec', 'hrmgr', 'shopper'] as RoleId[])
+      expect(canOpenPage(r, '/settings/campaign-audit'), r).toBe(false)
   })
 
   it('Campaign audit: only the Internal Audit and Marketing Lead edits; the Marketing manager and Executive read', () => {
@@ -246,7 +259,14 @@ describe('v40 menu and sign-in roles (F08, F28)', () => {
   it('the workspace menu starts with the six steps in order; Runaway, Personas and Surveys left it', () => {
     const [workspace, reference] = PRIMARY_NAV
     expect(workspace.items.slice(0, 6).map((i) => i.path)).toEqual(['/home', '/customers', '/inbox', '/actions', '/close-the-loop', '/overview'])
-    expect(workspace.items.slice(0, 6).map((i) => i.label.en)).toEqual(['Home', '1 · Customers', 'My inbox', 'Problems and fixes', '5 · Close the loop', '6 · CX indicators'])
+    expect(workspace.items.slice(0, 6).map((i) => i.label.en)).toEqual([
+      'Home',
+      '1 · Customers',
+      'My inbox',
+      'Problems and fixes',
+      '5 · Close the loop',
+      '6 · CX indicators',
+    ])
     expect(reference.items[0].path).toBe('/settings')
     const all = PRIMARY_NAV.flatMap((g) => g.items.map((i) => i.path))
     for (const gone of ['/runaway', '/personas', '/surveys', '/intelligent-cx-team']) expect(all).not.toContain(gone)
@@ -257,7 +277,7 @@ describe('v40 menu and sign-in roles (F08, F28)', () => {
     expect(CUSTOMERS_TABS.map((t) => t.label.en)).toEqual(['Find a person', 'Who is leaving', 'Personas and campaigns'])
   })
 
-  it('the Settings and reference list is flat, with no duplicates, starting with the AI team page, and the CX manager opens every page that is not another role\'s', () => {
+  it("the Settings and reference list is flat, with no duplicates, starting with the AI team page, and the CX manager opens every page that is not another role's", () => {
     const paths = SETTINGS_NAV.map((i) => i.path)
     expect(new Set(paths).size).toBe(paths.length)
     expect(paths.slice(0, 4)).toEqual(['/settings/ai-team', '/settings/weekly-sample', '/settings/campaign-audit', '/settings/public-mentions'])

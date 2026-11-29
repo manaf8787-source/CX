@@ -37,15 +37,16 @@ import { LoadingState } from '@/components/common/LoadingState'
 import { RankedBars } from '@/components/common/charts'
 import { IN_CARD, SubPageHeader } from './SubPageHeader'
 import { EmployeesTab, PerformanceTab, SlaSettingsTab } from '@/components/hr/HrPeopleTabs'
+import { AppraisalsTab, EmployeePersonasTab, EmployeeProfile, LifecycleTab, OdooConnectionTab } from '@/components/hr/HrProfileTabs'
 
 /**
  * HR performance (Chairman's request, 22 Nov): four tabs. IVR callbacks (when HR called back the people who asked for HR through the
  * call center's IVR; the most important), Recruitment (candidates moving through Odoo), Operations (HR requests against their target
  * days), Conduct cases (the mystery-shopper conduct cases, numbers only as before).
- * Open to the HR roles, the Super admin and the Admin; not to the CX manager or the CX team (see `blocked` in auth/access.ts).
+ * Open to the HR director, the Super admin and the Admin only (owner, 29 Nov); not to the CX side, the HR specialist or a custom role (see `blocked` in auth/access.ts).
  * The first three tabs are sample data until the IVR platform and Odoo are connected (data/hrOps.ts says what each API must give).
  */
-const TABS = ['ivr', 'recruitment', 'operations', 'employees', 'performance', 'sla', 'conduct'] as const
+const TABS = ['ivr', 'recruitment', 'operations', 'lifecycle', 'employees', 'performance', 'appraisals', 'personas', 'sla', 'odoo', 'conduct'] as const
 type Tab = (typeof TABS)[number]
 type Period = '7' | '30' | '60'
 const ALL = 'all'
@@ -57,6 +58,7 @@ export default function HrTeamPerf() {
   const tab: Tab = (TABS as readonly string[]).includes(asked ?? '') ? (asked as Tab) : 'ivr'
   const [period, setPeriod] = useState<Period>('30')
   const [env, setEnv] = useState<EnvId | typeof ALL>(ALL)
+  const [profile, setProfile] = useState<string | null>(null)
   const since = HR_NOW - Number(period) * 86_400_000
   const inScope = (iso: string, e: EnvId) => Date.parse(iso) >= since && (env === ALL || e === env)
 
@@ -80,9 +82,13 @@ export default function HrTeamPerf() {
               <TabsTrigger value="ivr">{t('Call-center requests (IVR)', 'طلبات مركز الاتصال (IVR)')}</TabsTrigger>
               <TabsTrigger value="recruitment">{t('Recruitment (Odoo)', 'التوظيف (Odoo)')}</TabsTrigger>
               <TabsTrigger value="operations">{t('Operations', 'العمليات')}</TabsTrigger>
+              <TabsTrigger value="lifecycle">{t('Onboarding and exit', 'التهيئة وإنهاء الخدمة')}</TabsTrigger>
               <TabsTrigger value="employees">{t('Employees (Odoo)', 'الموظفون (Odoo)')}</TabsTrigger>
               <TabsTrigger value="performance">{t('Performance (KPIs)', 'الأداء (المؤشرات)')}</TabsTrigger>
+              <TabsTrigger value="appraisals">{t('Appraisals', 'التقييمات')}</TabsTrigger>
+              <TabsTrigger value="personas">{t('Employee personas', 'أنماط الموظفين')}</TabsTrigger>
               <TabsTrigger value="sla">{t('SLAs and KPIs settings', 'إعدادات SLAs والمؤشرات')}</TabsTrigger>
+              <TabsTrigger value="odoo">{t('Odoo connection', 'الربط مع Odoo')}</TabsTrigger>
               <TabsTrigger value="conduct">{t('Conduct cases', 'حالات السلوك')}</TabsTrigger>
             </TabsList>
           </div>
@@ -122,19 +128,32 @@ export default function HrTeamPerf() {
         <TabsContent value="operations">
           <OperationsTab inScope={inScope} />
         </TabsContent>
+        <TabsContent value="lifecycle">
+          <LifecycleTab env={env} />
+        </TabsContent>
         <TabsContent value="employees">
-          <EmployeesTab env={env} />
+          <EmployeesTab env={env} onOpen={setProfile} />
         </TabsContent>
         <TabsContent value="performance">
           <PerformanceTab env={env} />
         </TabsContent>
+        <TabsContent value="appraisals">
+          <AppraisalsTab env={env} onOpen={setProfile} />
+        </TabsContent>
+        <TabsContent value="personas">
+          <EmployeePersonasTab env={env} onOpen={setProfile} />
+        </TabsContent>
         <TabsContent value="sla">
           <SlaSettingsTab env={env} since={since} />
+        </TabsContent>
+        <TabsContent value="odoo">
+          <OdooConnectionTab />
         </TabsContent>
         <TabsContent value="conduct">
           <ConductTab />
         </TabsContent>
       </Tabs>
+      <EmployeeProfile employeeRef={profile} onClose={() => setProfile(null)} />
     </section>
   )
 }

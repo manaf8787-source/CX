@@ -60,7 +60,7 @@ function Pick<T extends string>({
 
 // --- Employees ------------------------------------------------------------------------------------------------------------------
 
-export function EmployeesTab({ env }: { env: Env }) {
+export function EmployeesTab({ env, onOpen }: { env: Env; onOpen: (ref: string) => void }) {
   const { t, L } = useI18n()
   const [dept, setDept] = useState(ALL)
   const [cf, setCf] = useState<'all' | 'yes' | 'no'>('all')
@@ -141,7 +141,9 @@ export function EmployeesTab({ env }: { env: Env }) {
                   return (
                     <TableRow key={e.ref}>
                       <TableCell className="font-mono text-xs">
-                        {e.ref}
+                        <button type="button" className="text-primary hover:underline" onClick={() => onOpen(e.ref)}>
+                          {e.ref}
+                        </button>
                         {!e.active && <span className="text-muted-foreground ms-2">{t('departed', 'غادر')}</span>}
                       </TableCell>
                       <TableCell>{n ? L(n) : e.envId}</TableCell>
@@ -321,7 +323,7 @@ export function SlaSettingsTab({ env, since }: { env: Env; since: number }) {
   const { role } = useRole()
   const { log } = useAuditActor()
   const rules = useSlaRules()
-  const canEdit = role.id === 'hrmgr' || role.id === 'admin'
+  const canEdit = role.id === 'hrmgr' || role.id === 'admin' || role.id === 'useradmin'
   const [area, setArea] = useState<SlaArea | 'all'>('all')
   const [editing, setEditing] = useState<SlaRule | null>(null)
   const [open, setOpen] = useState<string | null>(null)
@@ -412,7 +414,10 @@ export function SlaSettingsTab({ env, since }: { env: Env; since: number }) {
         <div className={IN_CARD}>
           {!canEdit && (
             <p className="text-muted-foreground mb-3 text-sm">
-              {t('Only the HR manager and the admin can add or change these rules.', 'فقط مدير الموارد البشرية والمسؤول يمكنهم إضافة هذه القواعد أو تعديلها.')}
+              {t(
+                'Only the HR director, the Super admin and the Admin can add or change these rules.',
+                'فقط مدير الموارد البشرية والمدير العام للنظام ومدير المستخدمين يمكنهم إضافة هذه القواعد أو تعديلها.',
+              )}
             </p>
           )}
           <Table>
