@@ -7,3 +7,8 @@ Sign-in helpers (`auth.ts`) are ready; the Login page still uses the sample dire
 
 Test against a running backend:
 `PSICX_API=1 VITE_API_URL=http://localhost:5080 npx vitest run -c vitest.api.config.ts`
+
+## Not wired on purpose
+`fetchMsChecklists / fetchMsScenarios / fetchMsAssignments` return the older `MsChecklist` shape (`name: Bi`, `items`).
+The backend (`/ms/*`) follows the newer builder contract in `src/data/msBuilder.ts` (`nameEn/nameAr`, `questions`).
+Wire them when the builder screens read from `msBuilder` types, not before.
