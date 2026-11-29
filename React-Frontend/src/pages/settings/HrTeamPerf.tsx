@@ -7,7 +7,7 @@ import { SortHead, useSort } from '@/components/common/SortHead'
 import { useNow } from '@/hooks/useNow'
 import { useHrPool, useShopperCases } from '@/services/queries'
 import { ENVIRONMENTS } from '@/data/environments'
-import { hrCasesBySpecialist } from '@/data/pendingWork'
+import { HR_OFFICER, hrCasesBySpecialist } from '@/data/pendingWork'
 import {
   HR_NOW,
   IVR_REASON,
@@ -680,7 +680,7 @@ function ConductTab() {
       <SectionCard title={t('By specialist', 'حسب الأخصائي')} contentClassName={IN_CARD}>
         {poolLoading ? (
           <LoadingState rows={3} />
-        ) : !hrPool?.length ? (
+        ) : !bySpecialist.size ? (
           <EmptyState title={t('No specialists in the pool yet', 'لا يوجد أخصائيون في المجموعة بعد')} />
         ) : (
           <Table density="comfortable">
@@ -692,9 +692,11 @@ function ConductTab() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {hrPool.map((h) => (
+              {[...bySpecialist.keys()].map((title) => ({ title })).map((h) => (
                 <TableRow key={h.title}>
-                  <TableCell className="font-medium text-foreground">{h.title}</TableCell>
+                  <TableCell className="font-medium text-foreground">
+                    {h.title === HR_OFFICER ? t('HR officer (mystery shopper referrals)', 'مسؤول الموارد البشرية (إحالات التسوق السري)') : h.title}
+                  </TableCell>
                   <TableCell className="text-end font-medium tabular text-foreground">{bySpecialist.get(h.title)?.length ?? 0}</TableCell>
                   <TableCell className="text-end tabular">
                     {(() => {

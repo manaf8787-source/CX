@@ -57,14 +57,20 @@ const FIX_WAITING: Partial<Record<CorrectiveAction['status'], Bi>> = {
   partial: { en: 'The second step', ar: 'الخطوة الثانية' },
 }
 
-/** The HR specialist a conduct case sits with: conduct cases not closed, shared round the pool in order. */
+/** The HR officer's row in the specialist table (owner, 29 Nov). */
+export const HR_OFFICER = 'HR officer'
+
+/**
+ * The HR specialist a conduct case sits with: conduct cases not closed, shared round the pool in order. 29 Nov (owner): a case with an
+ * open HR referral from a mystery shopper case counts against the HR officer only, not against the pool.
+ */
 export function hrCasesBySpecialist(cases: ShopperCase[], pool: HrPoolMember[]): Map<string, ShopperCase[]> {
   const out = new Map<string, ShopperCase[]>(pool.map((m) => [m.title, []]))
-  if (!pool.length) return out
-  cases
-    .filter((c) => c.isConductIssue && c.status !== 'closed')
-    .sort((a, b) => a.openedAt.localeCompare(b.openedAt))
-    .forEach((c, i) => out.get(pool[i % pool.length].title)?.push(c))
+  const open = cases.filter((c) => c.isConductIssue && c.status !== 'closed').sort((a, b) => a.openedAt.localeCompare(b.openedAt))
+  const referred = (c: ShopperCase) => c.proposedActions.some((p) => p.hr?.status === 'referred')
+  const withOfficer = open.filter(referred)
+  if (withOfficer.length) out.set(HR_OFFICER, withOfficer)
+  if (pool.length) open.filter((c) => !referred(c)).forEach((c, i) => out.get(pool[i % pool.length].title)?.push(c))
   return out
 }
 
