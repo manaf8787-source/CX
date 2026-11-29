@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import type { EnvId, RoleId } from '../types'
 import { setPersonGrants } from '../auth/grants'
 import { apiEnabled } from '../api/config'
-import { api } from '../api/client'
+import { api, ApiError } from '../api/client'
 import { boot, SYNC_ERROR_EVENT } from '../api/collections'
 import type { ApiUser } from '../api/auth'
 
@@ -387,7 +387,7 @@ function token(): string {
   return out
 }
 
-export type InviteResult = { ok: true; user: PortalUser } | { ok: false; reason: 'exists' | 'invalid' }
+export type InviteResult = { ok: true; user: PortalUser } | { ok: false; reason: 'exists' | 'invalid' | 'failed'; message?: string }
 
 /** Creates an invited user. The email must be new. */
 export function inviteUser(input: { email: string; name: string; roleId: RoleId; customRoleId?: string; envId?: EnvId; invitedBy?: string }): InviteResult {
@@ -409,6 +409,61 @@ export function inviteUser(input: { email: string; name: string; roleId: RoleId;
   write([...users, user])
   send(() => api.post('/users/invite', { email, name: user.name, roleId: user.roleId, customRoleId: user.customRoleId ?? null, envId: user.envId ?? null }), email)
   return { ok: true, user }
+}
+
+/** The server's answer to an invitation: the person as it saved them, and the one-time code (only its hash is kept there). */
+type InviteAnswer = { user: ApiUser; inviteToken: string }
+
+/** Puts the server's row in the directory (by id, or by email for a row the screen made first) and returns it with its code. */
+function keepAnswer(a: InviteAnswer, email: string, invitedBy?: string): PortalUser {
+  const server = fromApiUser(a.user)
+  const row: PortalUser = { ...server, inviteToken: a.inviteToken, invitedBy: server.invitedBy ?? invitedBy }
+  const rest = users.filter((u) => u.id !== row.id && u.email !== email)
+  write([...rest, row])
+  return row
+}
+
+function refusal(e: unknown): InviteResult {
+  if (e instanceof ApiError && e.status === 409) return { ok: false, reason: 'exists' }
+  if (e instanceof ApiError && e.status === 400) return { ok: false, reason: 'invalid', message: e.message }
+  return { ok: false, reason: 'failed', message: e instanceof Error ? e.message : String(e) }
+}
+
+/**
+ * 30 Nov: with the backend on, the invitation link must carry the code the server made, so this waits for the server before it says
+ * the invitation exists (inviteUser shows a code made on the screen, which the server does not know). Without the backend it is
+ * inviteUser.
+ */
+export async function inviteUserAndWait(input: Parameters<typeof inviteUser>[0]): Promise<InviteResult> {
+  if (!apiEnabled) return inviteUser(input)
+  const email = normaliseEmail(input.email)
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, reason: 'invalid' }
+  if (users.some((u) => u.email === email)) return { ok: false, reason: 'exists' }
+  const envId = input.roleId === 'envmgmt' ? (input.envId ?? 'dub') : undefined
+  try {
+    // a role made in the same step is on the server before the person is invited with it
+    await (await import('./customRoles')).customRolesSettled()
+    const a = await api.post<InviteAnswer>('/users/invite', { email, name: input.name.trim(), roleId: input.roleId, customRoleId: input.customRoleId ?? null, envId: envId ?? null })
+    return { ok: true, user: keepAnswer(a, email, input.invitedBy) }
+  } catch (e) {
+    return refusal(e)
+  }
+}
+
+/** The same for a new code (30 Nov): with the backend on, waits for the server's code before the new link is shown. */
+export async function reissueInviteAndWait(id: string): Promise<InviteResult> {
+  if (!apiEnabled) {
+    const u = reissueInvite(id)
+    return u ? { ok: true, user: u } : { ok: false, reason: 'invalid' }
+  }
+  const current = users.find((u) => u.id === id)
+  if (!current || current.status === 'active') return { ok: false, reason: 'invalid' }
+  try {
+    const a = await api.post<InviteAnswer>(`/users/${encodeURIComponent(id)}/reinvite`)
+    return { ok: true, user: keepAnswer(a, current.email, current.invitedBy) }
+  } catch (e) {
+    return refusal(e)
+  }
 }
 
 /** A new invitation code for someone who has not accepted yet (the old link stops working). */

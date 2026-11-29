@@ -16,8 +16,8 @@ import { SCREEN_CATALOG, customRoleLabel, deleteCustomRole, saveCustomRole, useC
 import { ENVIRONMENTS, envName } from '@/data/environments'
 import {
   inviteLink,
-  inviteUser,
-  reissueInvite,
+  inviteUserAndWait,
+  reissueInviteAndWait,
   removeUser,
   resetUsers,
   setUserRole,
@@ -393,15 +393,19 @@ export default function Users() {
                               </DropdownMenuItem>
                               {u.status !== 'active' && (
                                 <DropdownMenuItem
-                                  onSelect={() => {
-                                    const next = reissueInvite(u.id)
-                                    if (next) {
+                                  onSelect={async () => {
+                                    // 30 Nov: the new link is shown once the server has made the new code
+                                    const res = await reissueInviteAndWait(u.id)
+                                    if (res.ok) {
+                                      const next = res.user
                                       log('user_reinvited', {
                                         en: `Re-invited ${next.email}`,
                                         ar: `أعاد دعوة ${next.email}`,
                                       })
                                       setLastInvite(next)
                                       toast.success(t('New invitation link issued; the old one no longer works.', 'صدر رابط دعوة جديد؛ القديم لم يعد يعمل.'))
+                                    } else if (res.reason === 'failed') {
+                                      toast.error(t('No new link: the server did not answer. Try again.', 'لا رابط جديد: لم يرد الخادم. حاول مرة أخرى.'))
                                     }
                                   }}
                                 >
@@ -712,6 +716,8 @@ function InviteDialog({ invitedBy, onClose, onInvited }: { invitedBy?: string; o
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT)
   const [env, setEnv] = useState<EnvId>('dub')
   const [error, setError] = useState<string | null>(null)
+  // 30 Nov: with the backend on, the dialog waits for the server's code before it shows the link
+  const [pending, setPending] = useState(false)
   const schema = useMemo(
     () =>
       z.object({
@@ -734,13 +740,15 @@ function InviteDialog({ invitedBy, onClose, onInvited }: { invitedBy?: string; o
   })
   const def = choice === NEW_ROLE || choice.startsWith('custom:') ? undefined : roleDef(choice as RoleId)
 
-  const onValid = (v: FormValues) => {
+  const onValid = async (v: FormValues) => {
     const picked = resolveRole(choice, draft)
     if (!picked.ok) {
       setError(L(picked.error))
       return
     }
-    const res = inviteUser({
+    setError(null)
+    setPending(true)
+    const res = await inviteUserAndWait({
       email: v.email,
       name: `${v.firstName} ${v.lastName}`.trim(),
       roleId: picked.roleId,
@@ -748,11 +756,16 @@ function InviteDialog({ invitedBy, onClose, onInvited }: { invitedBy?: string; o
       envId: env,
       invitedBy,
     })
+    setPending(false)
     if (!res.ok) {
       setError(
         res.reason === 'exists'
           ? t('This email already has an account.', 'هذا البريد له حساب بالفعل.')
-          : t('Enter a valid work email.', 'أدخل بريداً وظيفياً صالحاً.'),
+          : res.reason === 'invalid'
+            ? res.message
+              ? `${t('The server refused the invitation:', 'رفض الخادم الدعوة:')} ${res.message}`
+              : t('Enter a valid work email.', 'أدخل بريداً وظيفياً صالحاً.')
+            : t('The invitation was not created: the server did not answer. Try again.', 'لم تُنشأ الدعوة: لم يرد الخادم. حاول مرة أخرى.'),
       )
       return
     }
@@ -812,9 +825,9 @@ function InviteDialog({ invitedBy, onClose, onInvited }: { invitedBy?: string; o
             <Button type="button" variant="outline" onClick={onClose}>
               {t('Cancel', 'إلغاء')}
             </Button>
-            <Button type="submit">
+            <Button type="submit" disabled={pending} aria-busy={pending}>
               <UserPlus aria-hidden />
-              {t('Create invitation', 'إنشاء الدعوة')}
+              {pending ? t('Creating the invitation…', 'جارٍ إنشاء الدعوة…') : t('Create invitation', 'إنشاء الدعوة')}
             </Button>
           </DialogFooter>
         </form>
