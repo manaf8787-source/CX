@@ -1,0 +1,106 @@
+name: Backend tests
+
+# Builds Backend/PsiCx, runs the xunit project, then starts the API against a real PostgreSQL 16
+# and checks sign-in, the token and the tables. Runs on GitHub because Smart App Control on the
+# development laptop blocks freshly built, unsigned DLLs.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Backend/PsiCx/**"
+      - ".github/workflows/backend-tests.yml"
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: Backend/PsiCx
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: psicx
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DOTNET_NOLOGO: "1"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://localhost:5209
+      ConnectionStrings__PsiCx: Host=localhost;Port=5432;Database=psicx;Username=postgres;Password=ci-only-password
+      Auth__SessionKey: ci-only-session-key-0123456789-abcdefghij
+      PGPASSWORD: ci-only-password
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Restore
+        run: dotnet restore
+
+      - name: Build
+        run: dotnet build --no-restore -c Release
+
+      - name: Unit tests (xunit)
+        run: dotnet test --no-build -c Release --logger "console;verbosity=normal"
+
+      - name: Start the API on PostgreSQL (first start creates the tables)
+        run: |
+          nohup dotnet src/PsiCx.Api/bin/Release/net8.0/PsiCx.Api.dll > api.log 2>&1 &
+          echo $! > api.pid
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:5209/api/v1/auth/me || true)
+            if [ "$code" = "401" ]; then echo "API is up"; exit 0; fi
+            sleep 1
+          done
+          echo "API did not start"; cat api.log; exit 1
+
+      - name: Sign in, read the token back, reject a changed token
+        run: |
+          set -e
+          body=$(curl -s -f -X POST http://localhost:5209/api/v1/auth/sign-in \
+            -H "Content-Type: application/json" -d '{"credential":"admin@psi.sample"}')
+          token=$(echo "$body" | python3 -c "import sys,json; print(json.load(sys.stdin)['token'])")
+          me=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:5209/api/v1/auth/me -H "Authorization: Bearer $token")
+          bad=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:5209/api/v1/auth/me -H "Authorization: Bearer ${token}x")
+          echo "me with token: $me, me with changed token: $bad"
+          test "$me" = "200"
+          test "$bad" = "401"
+          echo "TOKEN=$token" >> "$GITHUB_ENV"
+
+      - name: Tables in PostgreSQL
+        run: |
+          n=$(psql -h localhost -U postgres -d psicx -Atc "select count(*) from information_schema.tables where table_schema = 'public'")
+          echo "tables: $n"
+          psql -h localhost -U postgres -d psicx -Atc "select table_name from information_schema.tables where table_schema = 'public' order by 1"
+          test "$n" -gt 0
+
+      - name: Restart the API (the schema script must run a second time, the token must still work)
+        run: |
+          kill "$(cat api.pid)"; sleep 2
+          nohup dotnet src/PsiCx.Api/bin/Release/net8.0/PsiCx.Api.dll > api2.log 2>&1 &
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:5209/api/v1/auth/me -H "Authorization: Bearer $TOKEN" || true)
+            if [ "$code" = "200" ]; then echo "second start ok, token still valid"; exit 0; fi
+            sleep 1
+          done
+          echo "second start failed (last code: $code)"; cat api2.log; exit 1
+
+      - name: API logs
+        if: always()
+        run: cat api.log api2.log 2>/dev/null || true

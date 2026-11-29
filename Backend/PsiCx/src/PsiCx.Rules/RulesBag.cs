@@ -47,6 +47,8 @@ public sealed record RulesBag
     public int ReSurveyMaxDays { get; init; } = 14;
     /// <summary>A relationship NPS (owners, investors) is asked once in this many days.</summary>
     public int RelationshipNpsDays { get; init; } = 365;
+    /// <summary>Months without a gift before the gift alert shows (rule_gift_alert_months, 1 to 60).</summary>
+    public int GiftAlertMonths { get; init; } = 6;
 
     public WorkCalendar Calendar => new(WorkingDays, Holidays, WorkStart, WorkEnd);
 
