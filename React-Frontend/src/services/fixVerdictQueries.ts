@@ -17,6 +17,8 @@ import {
   secondStepsOf,
 } from '../utils/fixVerdict'
 import type { CorrectiveAction, Investigation } from '../types'
+import { apiEnabled } from '../api/config'
+import { applyRecord, fixApi } from '../api/fixes'
 
 /**
  * v40.1: what a person does after the 60-day check (docs/V401_VERDICT.md). The verdict itself is `useSetFixStatus` (queriesV40.ts):
@@ -48,6 +50,13 @@ export function useRequestSecondStep() {
     mutationFn: async (input: { parentId: string }): Promise<CorrectiveAction> => {
       await latency(LATENCY_MS)
       if (!canRecordFixVerdict(role.id)) throw new Error(REFUSED)
+      if (apiEnabled) {
+        const child = applyRecord(mock.MOCK_CORRECTIVE_ACTIONS, await fixApi.secondStep(input.parentId))
+        // the parent gets its "second step requested" line on the engine too
+        const { api } = await import('../api/client')
+        applyRecord(mock.MOCK_CORRECTIVE_ACTIONS, await api.get<CorrectiveAction>(`/fixes/${encodeURIComponent(input.parentId)}`))
+        return child
+      }
       const fixes = mock.MOCK_CORRECTIVE_ACTIONS
       const parent = fixes.find((f) => f.id === input.parentId)
       if (!parent) throw new Error('Corrective action not found')
@@ -77,6 +86,12 @@ export function useInvestigateFromFix() {
     mutationFn: async (input: { fixId: string; environment?: string }): Promise<Investigation> => {
       await latency(LATENCY_MS)
       if (!canRecordFixVerdict(role.id)) throw new Error(REFUSED)
+      if (apiEnabled) {
+        const inv = applyRecord(mock.MOCK_INVESTIGATIONS, await fixApi.investigateFromFix(input.fixId, input.environment))
+        const { api } = await import('../api/client')
+        applyRecord(mock.MOCK_CORRECTIVE_ACTIONS, await api.get<CorrectiveAction>(`/fixes/${encodeURIComponent(input.fixId)}`))
+        return inv
+      }
       const fix = mock.MOCK_CORRECTIVE_ACTIONS.find((f) => f.id === input.fixId)
       if (!fix) throw new Error('Corrective action not found')
       const inv = buildInvestigationFromFix(fix, { id: nextNumberedId('inv', mock.MOCK_INVESTIGATIONS), environment: input.environment })
@@ -102,6 +117,7 @@ export function useAcceptFixAsIs() {
     mutationFn: async (input: { id: string }): Promise<CorrectiveAction> => {
       await latency(LATENCY_MS)
       if (!canRecordFixVerdict(role.id)) throw new Error(REFUSED)
+      if (apiEnabled) return applyRecord(mock.MOCK_CORRECTIVE_ACTIONS, await fixApi.acceptAsIs(input.id))
       const fix = mock.MOCK_CORRECTIVE_ACTIONS.find((f) => f.id === input.id)
       if (!fix) throw new Error('Corrective action not found')
       if (!isOpenVerdict(fix.status)) throw new Error('Accept as is follows a partial or failed check')

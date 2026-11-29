@@ -5,13 +5,15 @@ import { describe, expect, it } from 'vitest'
 import * as sample from '../services/mockData'
 import { api, ApiError } from './client'
 import { signInWith, signOutOfApi } from './auth'
-import { collectionOfMock, type CollectionDoc } from './collections'
+import { collectionOfMock, SETTING_OF, type CollectionDoc } from './collections'
 
 const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env
 const run = env?.PSICX_SEED === '1' ? describe : describe.skip
 
 /** Kept by the HR roles only (the CX manager may not write them). */
 const HR = new Set(['hr-pool'])
+/** Owned by the fix engine: imported there, not saved as collections. */
+const ENGINE = new Set(['corrective-actions', 'investigations'])
 
 async function put(name: string, value: unknown) {
   const current = await api.get<CollectionDoc>(`/collections/${name}`).catch((e: ApiError) => {
@@ -30,7 +32,14 @@ run('seed the database with the sample data', () => {
     const done: string[] = []
     for (const key of keys) {
       const name = collectionOfMock(key)
-      if (HR.has(name)) continue
+      if (HR.has(name) || ENGINE.has(name)) continue
+      if (SETTING_OF[name]) {
+        // a versioned setting (first version only: a setting that already has one is left as it is)
+        await api.put(`/settings/${SETTING_OF[name]}`, { value: all[key], expectedVersion: 0, note: 'Sample data' }).catch((e: ApiError) => {
+          if (e.status !== 409) throw e
+        })
+        continue
+      }
       await put(name, all[key])
       done.push(name)
     }
@@ -44,6 +53,10 @@ run('seed the database with the sample data', () => {
           if (e.status !== 409) throw e
         })
     }
+    // corrective actions and investigations: into the fix engine, once (refused when it already holds some)
+    await api.post('/fixes/import', { fixes: sample.MOCK_CORRECTIVE_ACTIONS, investigations: sample.MOCK_INVESTIGATIONS }).catch((e: ApiError) => {
+      if (e.status !== 409) throw e
+    })
     await signOutOfApi()
 
     await signInWith('hr.director@psi.sample')
@@ -52,7 +65,8 @@ run('seed the database with the sample data', () => {
 
     await signInWith('cx.manager@psi.sample')
     const stored = await api.get<CollectionDoc[]>('/collections')
-    expect(stored.map((d) => d.name)).toEqual(expect.arrayContaining(done))
+    expect(stored.map((d) => d.name)).toEqual(expect.arrayContaining(done.filter((n) => !SETTING_OF[n])))
+    expect((await api.get<unknown[]>('/fixes')).length).toBeGreaterThan(0)
     expect((await api.get<unknown[]>('/signals')).length).toBeGreaterThanOrEqual(added)
     await signOutOfApi()
     console.log(`seeded ${done.length + HR.size} collections and ${added} signals`)

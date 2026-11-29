@@ -341,8 +341,18 @@ public class SurveySetsSettingTests
 
     private static JsonElement J(string json) => JsonDocument.Parse(json).RootElement.Clone();
 
-    private static string Set(string id, string questions = "[{\"en\":\"Score 0 to 10\",\"ar\":\"درجة\"}]", bool custom = false) =>
-        $"{{\"id\":\"{id}\",\"product\":\"re\",\"name\":{{\"en\":\"N\",\"ar\":\"ن\"}},\"when\":{{\"en\":\"W\",\"ar\":\"و\"}},\"questions\":{questions}{(custom ? ",\"custom\":true" : "")}}}";
+    private static string Set(string id, string questions = "[{\"en\":\"Score 0 to 10\",\"ar\":\"درجة\"}]", bool custom = false, string product = "re") =>
+        $"{{\"id\":\"{id}\",\"product\":\"{product}\",\"name\":{{\"en\":\"N\",\"ar\":\"ن\"}},\"when\":{{\"en\":\"W\",\"ar\":\"و\"}},\"questions\":{questions}{(custom ? ",\"custom\":true" : "")}}}";
+
+    [Fact]
+    public async Task The_same_set_id_on_two_products_is_two_sets_and_each_core_set_stays()
+    {
+        var s = Make();
+        Assert.True((await s.PutAsync(Mgr, SettingKeys.SurveySets, J($"[{Set("nps")},{Set("nps", product: "af")}]"), 0, null)).IsOk);
+        Assert.Equal(Failure.Invalid, (await s.PutAsync(Mgr, SettingKeys.SurveySets, J($"[{Set("nps")},{Set("nps")}]"), 1, null)).Error);
+        // removing the After-Sales NPS is refused even though the Real Estate one is still there
+        Assert.Equal(Failure.Invalid, (await s.PutAsync(Mgr, SettingKeys.SurveySets, J($"[{Set("nps")}]"), 1, null)).Error);
+    }
 
     [Fact]
     public async Task A_valid_list_of_sets_is_saved_and_a_broken_one_is_refused_with_the_reason()

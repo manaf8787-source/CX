@@ -145,7 +145,7 @@ function ProductSets({ product, sets, previewLang, onPreviewLang, canEdit }: { p
               <Button
                 size="sm"
                 onClick={() => {
-                  addQuestion(selected.id, { en: '', ar: '' })
+                  addQuestion(selected, { en: '', ar: '' })
                 }}
               >
                 <Plus aria-hidden />
@@ -173,7 +173,7 @@ function ProductSets({ product, sets, previewLang, onPreviewLang, canEdit }: { p
                 variant="ghost"
                 size="sm"
                 onClick={() => {
-                  removeSet(selected.id)
+                  removeSet(selected)
                   setPickedId(null)
                   log('action', { en: `Deleted the survey question set "${selected.name.en}"`, ar: `حذف مجموعة الأسئلة "${selected.name.ar}"` })
                 }}
@@ -232,7 +232,7 @@ function QuestionRow({ set, index, q, canEdit }: { set: EditableSet; index: numb
   const valid = en.trim().length > 0 && ar.trim().length > 0
 
   function save() {
-    updateQuestion(set.id, index, { en: en.trim(), ar: ar.trim(), kind })
+    updateQuestion(set, index, { en: en.trim(), ar: ar.trim(), kind })
     log('action', { en: `Changed question ${index + 1} of "${set.name.en}" from "${q.en}" to "${en.trim()}"`, ar: `غيّر السؤال ${index + 1} في "${set.name.ar}" من "${q.ar}" إلى "${ar.trim()}"` })
     setConfirming(false)
   }
@@ -274,7 +274,7 @@ function QuestionRow({ set, index, q, canEdit }: { set: EditableSet; index: numb
             className="size-8"
             aria-label={t('Delete this question', 'حذف هذا السؤال')}
             onClick={() => {
-              removeQuestion(set.id, index)
+              removeQuestion(set, index)
               if (q.en) log('action', { en: `Deleted question ${index + 1} of "${set.name.en}": "${q.en}"`, ar: `حذف السؤال ${index + 1} في "${set.name.ar}": "${q.ar}"` })
             }}
           >

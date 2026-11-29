@@ -29,8 +29,15 @@ const DEFAULTS_WHEN_EMPTY = new Set([
   'MOCK_FEEDS',
 ])
 
-/** Signals come from the signal engine (GET /signals); patterns are worked out from them in the browser, as before. */
-const FROM_ENGINE = new Set(['MOCK_SIGNALS'])
+/**
+ * Lists the backend's engines own (never saved as collections): signals (GET /signals; patterns are worked out from them in the
+ * browser, as before), corrective actions and investigations (the fix engine, api/fixes.ts).
+ */
+const FROM_ENGINE: Record<string, () => unknown> = {
+  MOCK_SIGNALS: () => boot.signals,
+  MOCK_CORRECTIVE_ACTIONS: () => boot.fixes,
+  MOCK_INVESTIGATIONS: () => boot.investigations,
+}
 
 function emptyLike(v: unknown): unknown {
   if (Array.isArray(v)) return []
@@ -43,8 +50,8 @@ function fromDatabase(sample: typeof MockData): typeof MockData {
   const out: Record<string, unknown> = { ...source }
   for (const key of Object.keys(source)) {
     if (!key.startsWith('MOCK_')) continue
-    if (FROM_ENGINE.has(key)) {
-      out[key] = boot.signals
+    if (key in FROM_ENGINE) {
+      out[key] = FROM_ENGINE[key]()
       continue
     }
     const stored = storedValue<unknown>(collectionOfMock(key))
@@ -52,7 +59,7 @@ function fromDatabase(sample: typeof MockData): typeof MockData {
   }
   // after a change, each collection that changed is sent back
   for (const key of Object.keys(out)) {
-    if (key.startsWith('MOCK_') && !FROM_ENGINE.has(key)) watchCollection(collectionOfMock(key), () => out[key])
+    if (key.startsWith('MOCK_') && !(key in FROM_ENGINE)) watchCollection(collectionOfMock(key), () => out[key])
   }
   return out as unknown as typeof MockData
 }

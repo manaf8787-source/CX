@@ -1,4 +1,6 @@
 import { latency, mock } from './mockStore'
+import { apiEnabled } from '../api/config'
+import { applyRecord, fixApi } from '../api/fixes'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AGENT_JDS,
@@ -106,6 +108,23 @@ export function useCreateProposedActions() {
   return useMutation({
     mutationFn: async (input: { plan: PlanLine[]; scope: Bi }) => {
       await latency(LATENCY_MS)
+      if (apiEnabled) {
+        const made: CorrectiveAction[] = []
+        for (const line of input.plan)
+          made.push(
+            applyRecord(
+              mock.MOCK_CORRECTIVE_ACTIONS,
+              await fixApi.propose({
+                kind: line.kind,
+                owner: line.owner.en,
+                product: 're',
+                title: { en: `Fix "${line.fault.en}" for ${input.scope.en}`, ar: `معالجة "${line.fault.ar}" لـ ${input.scope.ar}` },
+                proposedBy: { en: 'Proposed from the assistant’s plan', ar: 'اقتُرح من خطة المساعد' },
+              }),
+            ),
+          )
+        return made
+      }
       const created: CorrectiveAction[] = input.plan.map((line, k) => ({
         id: `ca-${mock.MOCK_CORRECTIVE_ACTIONS.length + 1 + k}`,
         kind: line.kind,
@@ -136,6 +155,19 @@ export function useProposeFromInsight() {
     mutationFn: async (input: { insightSubjectId: string; suggestion: InsightSuggestion; environment: string; kind: CorrectiveActionKind; owner: string; dueDate: string }) => {
       await latency(LATENCY_MS)
       if (isTopManagementTitle(input.owner)) throw new Error('The receiver is the person who can fix it, never top management.')
+      if (apiEnabled)
+        return applyRecord(
+          mock.MOCK_CORRECTIVE_ACTIONS,
+          await fixApi.propose({
+            kind: input.kind,
+            owner: input.owner,
+            product: 're',
+            title: { en: `${input.suggestion.text.en} (${input.environment})`, ar: `${input.suggestion.text.ar} (${input.environment})` },
+            envId: envIdFromShort(input.environment),
+            fromInsight: { subjectId: input.insightSubjectId, suggestionId: input.suggestion.id, recovery: suggestionSentence(input.suggestion) },
+            proposedBy: { en: 'Proposed from an AI Insights suggestion', ar: 'اقتُرح من اقتراح رؤى الذكاء الاصطناعي' },
+          }),
+        )
       const exists = mock.MOCK_CORRECTIVE_ACTIONS.find(
         (a) => a.fromInsight?.subjectId === input.insightSubjectId && a.fromInsight.suggestionId === input.suggestion.id,
       )
@@ -169,6 +201,11 @@ export function useSendToInvestigation() {
   return useMutation({
     mutationFn: async (input: { actionId: string; patternId?: string; environment?: string; reason?: string }) => {
       await latency(LATENCY_MS)
+      if (apiEnabled) {
+        const r = await fixApi.investigateFirst(input.actionId, input.environment, input.reason)
+        applyRecord(mock.MOCK_CORRECTIVE_ACTIONS, r.fix)
+        return r.investigation ? applyRecord(mock.MOCK_INVESTIGATIONS, r.investigation) : undefined
+      }
       const action = mock.MOCK_CORRECTIVE_ACTIONS.find((a) => a.id === input.actionId)
       if (!action) throw new Error('Action not found')
       action.decision = undefined

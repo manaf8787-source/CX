@@ -33,4 +33,6 @@ public interface IDocs
     Task<(IReadOnlyList<T> Items, int Total)> PageAsync<T>(string table, IReadOnlyList<DocFilter> filters, bool newestFirst, int skip, int take, CancellationToken ct = default);
     /// <summary>1, 2, 3... per counter name, never repeated (ids such as ca-1).</summary>
     Task<long> NextAsync(string counter, CancellationToken ct = default);
+    /// <summary>Raises a counter to at least this value (after an import with its own ids); never lowers it.</summary>
+    Task BumpAsync(string counter, long atLeast, CancellationToken ct = default);
 }

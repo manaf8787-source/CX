@@ -11,6 +11,8 @@ import { applyApprovalClock, dueFromMatrix } from './fixClockStore'
 import { useRole } from '../auth/RoleContext'
 import { decisionAudit, proposedStamp, productOfPattern } from '../utils/audit'
 import { auditStep } from '../data/auditLog'
+import { apiEnabled } from '../api/config'
+import { applyRecord, fixApi, reloadFixes } from '../api/fixes'
 import { detectPatternsCached } from '../utils/patterns'
 import { rulesFromConfig } from '../utils/ruleValues'
 import { invId } from '../utils/trace'
@@ -291,6 +293,7 @@ export interface DecideInput {
 /** v40 (F21): every decision writes an audit entry (when, what, by which role). */
 async function decideCorrectiveAction(input: DecideInput) {
   await latency(LATENCY_MS)
+  if (apiEnabled) return applyRecord(mock.MOCK_CORRECTIVE_ACTIONS, await fixApi.decide(input.id, input.decision, input.reason))
   const action = mock.MOCK_CORRECTIVE_ACTIONS.find((a) => a.id === input.id)
   if (!action) throw new Error('Corrective action not found')
   action.decision = input.decision
@@ -310,6 +313,12 @@ async function decideCorrectiveAction(input: DecideInput) {
 async function createActionFromPattern(input: { pattern: Pattern; kind: CorrectiveActionKind; owner: string; dueDate?: string; byRole?: RoleId }) {
   await latency(LATENCY_MS)
   const product = productOfPattern(input.pattern, mock.MOCK_SIGNALS)
+  // the engine gives the id and the due date (matrix "Resolve (h)" in working hours, or 14 days)
+  if (apiEnabled)
+    return applyRecord(
+      mock.MOCK_CORRECTIVE_ACTIONS,
+      await fixApi.propose({ kind: input.kind, owner: input.owner, product, title: fixTitle(input.pattern.category, input.pattern.team), patternId: input.pattern.id }),
+    )
   const action: CorrectiveAction = {
     id: `ca-${mock.MOCK_CORRECTIVE_ACTIONS.length + 1}`,
     kind: input.kind,
@@ -476,6 +485,7 @@ async function requestInvestigation(input: {
   lookFor?: string
 }) {
   await latency(LATENCY_MS)
+  if (apiEnabled) return applyRecord(mock.MOCK_INVESTIGATIONS, await fixApi.requestInvestigation(input))
   const inv: Investigation = {
     id: `inv-${mock.MOCK_INVESTIGATIONS.length + 1}`,
     patternId: input.patternId,
@@ -498,6 +508,11 @@ async function requestInvestigation(input: {
  */
 async function returnInvestigation(input: { id: string; resultSummary: string }) {
   await latency(LATENCY_MS)
+  if (apiEnabled) {
+    const back = applyRecord(mock.MOCK_INVESTIGATIONS, await fixApi.returnInvestigation(input.id, input.resultSummary))
+    if (back.proposedFixId) await reloadFixes(mock.MOCK_CORRECTIVE_ACTIONS) // Agent 5 proposed a fix on the engine
+    return back
+  }
   const inv = mock.MOCK_INVESTIGATIONS.find((i) => i.id === input.id)
   if (!inv) throw new Error('Investigation not found')
   const text: Bi = { en: input.resultSummary, ar: input.resultSummary }

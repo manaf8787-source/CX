@@ -31,26 +31,27 @@ public sealed class SurveySetsValidator : ISettingValidator
             if (set.ValueKind != JsonValueKind.Object) return "Every set is an object.";
             var id = Str(set, "id");
             if (id is null) return "Every set needs an id.";
-            if (!ids.Add(id)) return $"The set id '{id}' is used twice.";
             if (!Enum.TryParse<ProductId>(Str(set, "product"), ignoreCase: true, out _)) return $"Set '{id}' needs one of the products.";
+            // 29 Nov: a set is its product and its id ("nps" exists for several products)
+            if (!ids.Add(Key(set))) return $"The set id '{id}' is used twice.";
             if (!Bilingual(set, "name") || !Bilingual(set, "when")) return $"Set '{id}' needs a name and a moment in English and Arabic.";
             if (!set.TryGetProperty("questions", out var qs) || qs.ValueKind != JsonValueKind.Array) return $"Set '{id}' needs its questions.";
             var problems = SurveyLogic.Problems(qs.EnumerateArray().Select(ReadQuestion).ToList());
             if (problems.Count > 0) return $"Set '{id}': {problems[0]}";
         }
-        foreach (var core in CoreSetIds)
-            if (previous is { ValueKind: JsonValueKind.Array } prev && Has(prev, core) && !ids.Contains(core)) return $"The measurement set '{core}' feeds the indicators and cannot be removed.";
         if (previous is { ValueKind: JsonValueKind.Array } p)
             foreach (var old in p.EnumerateArray())
             {
                 var oid = Str(old, "id");
+                if (oid is null || ids.Contains(Key(old))) continue;
+                if (CoreSetIds.Contains(oid)) return $"The measurement set '{oid}' of {Str(old, "product")} feeds the indicators and cannot be removed.";
                 var custom = old.TryGetProperty("custom", out var c) && c.ValueKind == JsonValueKind.True;
-                if (oid is not null && !custom && !ids.Contains(oid)) return $"Set '{oid}' is not one you added, so it cannot be deleted.";
+                if (!custom) return $"Set '{oid}' of {Str(old, "product")} is not one you added, so it cannot be deleted.";
             }
         return null;
     }
 
-    private static bool Has(JsonElement arr, string id) => arr.EnumerateArray().Any(s => Str(s, "id") == id);
+    private static string Key(JsonElement set) => $"{Str(set, "product")?.ToLowerInvariant()}|{Str(set, "id")}";
 
     private static string? Str(JsonElement o, string name) =>
         o.ValueKind == JsonValueKind.Object && o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(v.GetString()) ? v.GetString() : null;

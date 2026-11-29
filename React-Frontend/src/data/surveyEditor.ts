@@ -95,18 +95,22 @@ export function useEditableSets(): EditableSet[] {
   return useSyncExternalStore(subscribe, listSets, listSets)
 }
 
-const mapSet = (setId: string, fn: (s: EditableSet) => EditableSet) => write(sets.map((s) => (s.id === setId ? fn(s) : s)))
+/** 29 Nov: a set is its product and its id ("nps" exists for Real Estate, After-Sales and the Wallet); an edit touches that one set. */
+export type SetRef = Pick<EditableSet, 'product' | 'id'>
+const same = (a: SetRef, b: SetRef) => a.id === b.id && a.product === b.product
 
-export function updateQuestion(setId: string, index: number, patch: Partial<EditableQuestion>) {
-  mapSet(setId, (s) => ({ ...s, questions: s.questions.map((q, i) => (i === index ? { ...q, ...patch } : q)) }))
+const mapSet = (ref: SetRef, fn: (s: EditableSet) => EditableSet) => write(sets.map((s) => (same(s, ref) ? fn(s) : s)))
+
+export function updateQuestion(ref: SetRef, index: number, patch: Partial<EditableQuestion>) {
+  mapSet(ref, (s) => ({ ...s, questions: s.questions.map((q, i) => (i === index ? { ...q, ...patch } : q)) }))
 }
 
-export function addQuestion(setId: string, q: EditableQuestion) {
-  mapSet(setId, (s) => ({ ...s, questions: [...s.questions, q] }))
+export function addQuestion(ref: SetRef, q: EditableQuestion) {
+  mapSet(ref, (s) => ({ ...s, questions: [...s.questions, q] }))
 }
 
-export function removeQuestion(setId: string, index: number) {
-  mapSet(setId, (s) => ({ ...s, questions: s.questions.filter((_, i) => i !== index) }))
+export function removeQuestion(ref: SetRef, index: number) {
+  mapSet(ref, (s) => ({ ...s, questions: s.questions.filter((_, i) => i !== index) }))
 }
 
 export function addSet(input: { product: ProductId; name: Bi; when: Bi; questions?: EditableQuestion[] }): EditableSet {
@@ -122,8 +126,8 @@ export function addSet(input: { product: ProductId; name: Bi; when: Bi; question
   return set
 }
 
-export function removeSet(setId: string) {
-  write(sets.filter((s) => s.id !== setId || !s.custom))
+export function removeSet(ref: SetRef) {
+  write(sets.filter((s) => !same(s, ref) || !s.custom))
 }
 
 /** Back to the v40 sets (the page's "Reset"). */

@@ -35,6 +35,8 @@ import { shopperInboxItems } from '../data/shopperInbox'
 import { useShopperWorkflow } from '../data/shopperWorkflow'
 import { useAuth } from '../auth/session'
 import { applyApprovalClock, applyDoneClock } from './fixClockStore'
+import { apiEnabled } from '../api/config'
+import { applyRecord, fixApi } from '../api/fixes'
 import { useCampaignAuditSummary } from './campaignAuditQueries'
 import { fixDue } from '../utils/fixClock'
 import { dueHours, patternHasVip } from '../utils/vipClock'
@@ -610,6 +612,7 @@ export function useSetFixStatus() {
       completion?: { note: string; doneOn: string; evidence?: string; by?: string }
     }) => {
       await latency(LATENCY_MS)
+      if (apiEnabled) return applyRecord(mock.MOCK_CORRECTIVE_ACTIONS, await fixApi.setStatus(input.id, input.status, input.completion))
       const fix = mock.MOCK_CORRECTIVE_ACTIONS.find((f) => f.id === input.id)
       if (!fix) throw new Error('Corrective action not found')
       fix.status = input.status

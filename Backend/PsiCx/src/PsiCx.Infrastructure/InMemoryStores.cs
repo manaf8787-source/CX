@@ -96,6 +96,17 @@ public sealed class InMemoryFixStore : IFixStore
             return Task.FromResult(true);
         }
     }
+
+    public Task<int> ImportAsync(IReadOnlyList<CorrectiveAction> items, CancellationToken ct = default)
+    {
+        lock (_gate)
+        {
+            var added = 0;
+            foreach (var f in items) if (_items.All(x => x.Id != f.Id)) { _items.Add(f); added++; }
+            _last = (int)Math.Max(_last, items.Count == 0 ? 0 : items.Max(i => IdNumbers.Tail(i.Id)));
+            return Task.FromResult(added);
+        }
+    }
 }
 
 public sealed class InMemoryInvestigationStore : IInvestigationStore
@@ -114,6 +125,31 @@ public sealed class InMemoryInvestigationStore : IInvestigationStore
             var item = build($"inv-{++_last}");
             _items.Add(item);
             return Task.FromResult(item);
+        }
+    }
+
+    public Task<Investigation?> GetAsync(string id, CancellationToken ct = default)
+    { lock (_gate) return Task.FromResult(_items.FirstOrDefault(i => i.Id == id)); }
+
+    public Task<bool> TryReplaceAsync(Investigation next, InvestigationStatus expected, CancellationToken ct = default)
+    {
+        lock (_gate)
+        {
+            var i = _items.FindIndex(x => x.Id == next.Id);
+            if (i < 0 || _items[i].Status != expected) return Task.FromResult(false);
+            _items[i] = next;
+            return Task.FromResult(true);
+        }
+    }
+
+    public Task<int> ImportAsync(IReadOnlyList<Investigation> items, CancellationToken ct = default)
+    {
+        lock (_gate)
+        {
+            var added = 0;
+            foreach (var v in items) if (_items.All(x => x.Id != v.Id)) { _items.Add(v); added++; }
+            _last = (int)Math.Max(_last, items.Count == 0 ? 0 : items.Max(i => IdNumbers.Tail(i.Id)));
+            return Task.FromResult(added);
         }
     }
 }

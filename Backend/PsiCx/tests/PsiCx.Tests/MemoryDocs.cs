@@ -145,6 +145,9 @@ public sealed class MemoryDocs : IDocs
         }
     }
 
+    public Task BumpAsync(string counter, long atLeast, CancellationToken ct = default)
+    { lock (_gate) { _counters[counter] = Math.Max(_counters.GetValueOrDefault(counter), atLeast); return Task.CompletedTask; } }
+
     public Task<long> NextAsync(string counter, CancellationToken ct = default)
     { lock (_gate) return Task.FromResult(_counters[counter] = _counters.GetValueOrDefault(counter) + 1); }
 }

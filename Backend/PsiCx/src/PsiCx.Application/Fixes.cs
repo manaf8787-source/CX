@@ -13,12 +13,28 @@ public interface IFixStore
     Task<CorrectiveAction> AddAsync(Func<string, CorrectiveAction> build, CancellationToken ct = default);
     /// <summary>Replaces a fix only if it still has the status the caller read (a double click, two people at once).</summary>
     Task<bool> TryReplaceAsync(CorrectiveAction next, FixStatus expected, CancellationToken ct = default);
+    /// <summary>One-time import with the ids as they are (existing ids are left alone); later ids follow the highest one imported.</summary>
+    Task<int> ImportAsync(IReadOnlyList<CorrectiveAction> items, CancellationToken ct = default);
 }
 
 public interface IInvestigationStore
 {
     Task<IReadOnlyList<Investigation>> ListAsync(CancellationToken ct = default);
     Task<Investigation> AddAsync(Func<string, Investigation> build, CancellationToken ct = default);
+    Task<Investigation?> GetAsync(string id, CancellationToken ct = default);
+    /// <summary>Replaces an investigation only if it still has the status the caller read.</summary>
+    Task<bool> TryReplaceAsync(Investigation next, InvestigationStatus expected, CancellationToken ct = default);
+    Task<int> ImportAsync(IReadOnlyList<Investigation> items, CancellationToken ct = default);
+}
+
+/// <summary>The trailing number of an id ("ca-auh-11" is 11), so imported ids and new ones never meet.</summary>
+public static class IdNumbers
+{
+    public static long Tail(string id)
+    {
+        var t = new string(id.Reverse().TakeWhile(char.IsDigit).Reverse().ToArray());
+        return long.TryParse(t, out var n) ? n : 0;
+    }
 }
 
 /// <summary>What the clocks need that lives in configuration: the rules, the matrix "Resolve (h)" and whether a pattern holds a VIP.</summary>
@@ -77,7 +93,9 @@ public interface IVipPatterns { Task<bool> HasVipAsync(string patternId, Cancell
 
 public sealed class NoVipPatterns : IVipPatterns { public Task<bool> HasVipAsync(string patternId, CancellationToken ct = default) => Task.FromResult(false); }
 
-public sealed record ProposeFix(FixKind Kind, string Owner, ProductId Product, Bi Title, string? PatternId = null, EnvId? EnvId = null);
+public sealed record ProposeFix(FixKind Kind, string Owner, ProductId Product, Bi Title, string? PatternId = null, EnvId? EnvId = null, FixFromInsight? FromInsight = null, Bi? ProposedBy = null);
+
+public sealed record RequestInvestigation(string? PatternId, InvestigationKind Kind, int? RequestedCount, string? Environment, string? Scenario, string? LookFor, EnvId? EnvId = null);
 
 public sealed class FixService(IFixStore fixes, IInvestigationStore investigations, IFixClockInputs inputs, AuditService audit, IClock clock, IPatternDirectory? patterns = null)
 {
@@ -94,6 +112,8 @@ public sealed class FixService(IFixStore fixes, IInvestigationStore investigatio
         var all = new List<CorrectiveAction>();
         foreach (var f in (await fixes.ListAsync(ct)).OrderBy(f => f.ProposedAt))
         {
+            // L&D sees only the training-gap fixes (KB section 15), enforced here and not only on the screen
+            if (actor.Role == RoleId.Ld && f.Kind != FixKind.TrainingGap) continue;
             if (!await InScopeAsync(f, scope.Value, ct)) continue;
             all.Add(await WithCounterAsync(f, ct));
         }
@@ -149,6 +169,12 @@ public sealed class FixService(IFixStore fixes, IInvestigationStore investigatio
         if (string.IsNullOrWhiteSpace(req.Title.En) || string.IsNullOrWhiteSpace(req.Title.Ar)) return Invalid("The title is needed in English and Arabic.");
 
         if (req.PatternId is not null && patterns is not null && await patterns.FindPatternAsync(req.PatternId, ct) is null) return Invalid("That pattern is not detected now.");
+        // one fix per AI Insights suggestion: a second click returns the first
+        if (req.FromInsight is not null)
+        {
+            var same = (await fixes.ListAsync(ct)).FirstOrDefault(f => f.FromInsight?.SubjectId == req.FromInsight.SubjectId && f.FromInsight.SuggestionId == req.FromInsight.SuggestionId);
+            if (same is not null) return ServiceResult<CorrectiveAction>.Ok(same);
+        }
         var now = clock.UtcNow;
         var due = await DueAsync(req.Product, req.Kind, req.PatternId, now, ct);
         var verifyDays = (await inputs.RulesAsync(ct)).VerifyDays;
@@ -157,7 +183,8 @@ public sealed class FixService(IFixStore fixes, IInvestigationStore investigatio
             Id = id, Kind = req.Kind, PatternId = req.PatternId, Title = req.Title, Owner = owner, Product = req.Product, EnvId = req.EnvId,
             Status = FixStatus.Proposed, ProposedAt = now, DueAt = due.At, DueSource = due.Source,
             VerificationDueAt = now.AddDays(verifyDays),
-            AuditLog = [Line(actor!, now, "Proposed", "اقتُرح")],
+            FromInsight = req.FromInsight, ProposedBy = req.ProposedBy,
+            AuditLog = [Line(actor!, now, req.ProposedBy is null ? "Proposed" : $"Proposed: {req.ProposedBy.En}", req.ProposedBy is null ? "اقتُرح" : $"اقتُرح: {req.ProposedBy.Ar}")],
         }, ct);
         await Trail(actor!, fix, $"Proposed {fix.Id}", $"اقترح {fix.Id}", ct);
         return ServiceResult<CorrectiveAction>.Ok(fix);
@@ -201,14 +228,101 @@ public sealed class FixService(IFixStore fixes, IInvestigationStore investigatio
 
     /// <summary>"Investigate before deciding": the manager asks for an investigation first (KB section 6). Flag only; the decision stays open.</summary>
     public async Task<ServiceResult<CorrectiveAction>> SendToInvestigationAsync(Actor? actor, string id, CancellationToken ct = default)
+        => (await SendToInvestigationAsync(actor, id, null, null, ct)).Fix;
+
+    /// <summary>The screen's "investigate first": flags the fix, opens 5 customer interviews on its pattern, and keeps the reason (29 Nov).</summary>
+    public async Task<(ServiceResult<CorrectiveAction> Fix, Investigation? Investigation)> SendToInvestigationAsync(Actor? actor, string id, string? environment, string? reason, CancellationToken ct = default)
     {
         var (fix, fail) = await Load(actor, id, ct);
-        if (fail is not null) return fail;
+        if (fail is not null) return (fail, null);
         var gate = Gate(actor, fix!.Kind);
-        if (gate is not null) return gate;
-        if (fix.Status != FixStatus.Proposed) return Conflict("Only a proposed fix goes to investigation before a decision.");
+        if (gate is not null) return (gate, null);
+        if (fix.Status != FixStatus.Proposed) return (Conflict("Only a proposed fix goes to investigation before a decision."), null);
         var now = clock.UtcNow;
-        return await Save(actor!, fix, fix with { SentToInvestigation = true, AuditLog = [.. fix.AuditLog, Line(actor!, now, "Sent to investigation before a decision", "أُرسل إلى التحقيق قبل القرار")] }, $"Investigation first on {fix.Id}", ct);
+        Investigation? inv = null;
+        if (fix.PatternId is not null)
+            inv = await investigations.AddAsync(n => new Investigation
+            {
+                Id = n, PatternId = fix.PatternId, Kind = InvestigationKind.CustomerInterviews, RequestedCount = 5, Environment = environment, Status = InvestigationStatus.Requested,
+            }, ct);
+        var tag = inv is null ? "" : $" INV-{IdNumbers.Tail(inv.Id)}";
+        var because = string.IsNullOrWhiteSpace(reason) ? fix.DecisionReason : new Bi(reason.Trim(), reason.Trim());
+        var next = fix with
+        {
+            SentToInvestigation = true, Decision = null, DecisionReason = because, InvestigationId = inv?.Id ?? fix.InvestigationId,
+            AuditLog = [.. fix.AuditLog, Line(actor!, now, $"Sent to investigation{tag}", $"أُرسل إلى التحقيق{tag}")],
+        };
+        return (await Save(actor!, fix, next, $"Investigation first on {fix.Id}", ct), inv);
+    }
+
+    // ---- investigations: request from a pattern, record the result -------------------------------------------
+
+    public async Task<ServiceResult<Investigation>> RequestInvestigationAsync(Actor? actor, RequestInvestigation req, CancellationToken ct = default)
+    {
+        if (actor is null) return ServiceResult<Investigation>.Fail(Failure.Unauthenticated, "Sign in first.");
+        if (!Permissions.CanRecordFixVerdict(actor.Role)) return ServiceResult<Investigation>.Fail(Failure.Forbidden, "Only the CX manager and the CX team open an investigation.");
+        if (req.Kind == InvestigationKind.CustomerInterviews && req.RequestedCount is not (> 0 and <= 200)) return ServiceResult<Investigation>.Fail(Failure.Invalid, "Say how many interviews (1 to 200).");
+        Bi? Text(string? t) => string.IsNullOrWhiteSpace(t) ? null : new Bi(t.Trim(), t.Trim());
+        var inv = await investigations.AddAsync(n => new Investigation
+        {
+            Id = n, PatternId = req.PatternId, Kind = req.Kind, RequestedCount = req.RequestedCount, Environment = req.Environment,
+            Scenario = Text(req.Scenario), LookFor = Text(req.LookFor), EnvId = req.EnvId, Status = InvestigationStatus.Requested,
+        }, ct);
+        await audit.RecordAsync(actor, AuditKind.Action, new Bi($"Requested investigation INV-{IdNumbers.Tail(inv.Id)}", $"طلب التحقيق INV-{IdNumbers.Tail(inv.Id)}"), "/actions/investigations", ct);
+        return ServiceResult<Investigation>.Ok(inv);
+    }
+
+    /// <summary>
+    /// v40 F26: recording the result closes the investigation (done = requested) and keeps it as evidence on the pattern. When the
+    /// pattern has no fix yet, Agent 5 proposes one: kind training gap, owner L&amp;D manager, from the investigation.
+    /// </summary>
+    public async Task<ServiceResult<Investigation>> ReturnInvestigationAsync(Actor? actor, string id, string resultSummary, CancellationToken ct = default)
+    {
+        if (actor is null) return ServiceResult<Investigation>.Fail(Failure.Unauthenticated, "Sign in first.");
+        if (!Permissions.CanRecordFixVerdict(actor.Role)) return ServiceResult<Investigation>.Fail(Failure.Forbidden, "Only the CX manager and the CX team record a result.");
+        if (string.IsNullOrWhiteSpace(resultSummary)) return ServiceResult<Investigation>.Fail(Failure.Invalid, "Write the result.");
+        var inv = await investigations.GetAsync(id, ct);
+        if (inv is null) return ServiceResult<Investigation>.Fail(Failure.NotFound, "Investigation not found.");
+        if (inv.Status == InvestigationStatus.Returned) return ServiceResult<Investigation>.Fail(Failure.Conflict, "This investigation already has its result.");
+        var text = new Bi(resultSummary.Trim(), resultSummary.Trim());
+        var tag = $"INV-{IdNumbers.Tail(inv.Id)}";
+        string? proposed = null;
+        if (inv.PatternId is not null && !(await fixes.ListAsync(ct)).Any(f => f.PatternId == inv.PatternId))
+        {
+            var pattern = patterns is null ? null : await patterns.FindPatternAsync(inv.PatternId, ct);
+            var label = pattern is null ? "the investigated issue" : pattern.Category.Replace('_', ' ');
+            var team = pattern?.Team ?? inv.Environment ?? "the team";
+            var product = pattern is null || patterns is null ? ProductId.Re : (await patterns.SignalsOfAsync(pattern, ct)).Select(sg => sg.Product).DefaultIfEmpty(ProductId.Re).First();
+            var now = clock.UtcNow;
+            var due = await DueAsync(product, FixKind.TrainingGap, inv.PatternId, now, ct);
+            var fix = await fixes.AddAsync(n => new CorrectiveAction
+            {
+                Id = n, Kind = FixKind.TrainingGap, PatternId = inv.PatternId, Owner = "L&D manager", Product = product,
+                Title = new Bi($"Act on the evidence from {tag}: {label} in {team}", $"المعالجة بحسب دليل {tag}: {team}"),
+                Status = FixStatus.Proposed, ProposedAt = now, DueAt = due.At, DueSource = due.Source, VerificationDueAt = now.AddDays(60),
+                ProposedBy = new Bi("Agent 5, from the investigation", "الوكيل 5، من التحقيق"), Source = new FixSource(inv.Id),
+                AuditLog = [new FixAuditLine(now, "system", new Bi($"Proposed by Agent 5 from {tag}", $"اقترحه الوكيل 5 من {tag}"))],
+            }, ct);
+            proposed = fix.Id;
+        }
+        var next = inv with { Status = InvestigationStatus.Returned, Result = text, ResultSummary = text, DoneCount = inv.RequestedCount ?? inv.DoneCount, ProposedFixId = proposed ?? inv.ProposedFixId };
+        if (!await investigations.TryReplaceAsync(next, inv.Status, ct)) return ServiceResult<Investigation>.Fail(Failure.Conflict, "This investigation changed while you were looking at it. Reload and try again.");
+        await audit.RecordAsync(actor, AuditKind.Action, new Bi($"Recorded the result of {tag}" + (proposed is null ? "" : $"; Agent 5 proposed {Trace(proposed)}"), $"سجّل نتيجة {tag}" + (proposed is null ? "" : $"؛ اقترح الوكيل 5 {Trace(proposed)}")), "/actions/investigations", ct);
+        return ServiceResult<Investigation>.Ok(next);
+    }
+
+    // ---- one-time import (the sample data, or what the screens kept before the engine) -------------------------
+
+    /// <summary>The CX manager or the Super admin moves existing fixes and investigations in, once: refused when the engine already holds any [Proposed].</summary>
+    public async Task<ServiceResult<int>> ImportAsync(Actor? actor, IReadOnlyList<CorrectiveAction> fixList, IReadOnlyList<Investigation> invList, CancellationToken ct = default)
+    {
+        if (actor is null) return ServiceResult<int>.Fail(Failure.Unauthenticated, "Sign in first.");
+        if (actor.Role is not (RoleId.Cxmgr or RoleId.Admin)) return ServiceResult<int>.Fail(Failure.Forbidden, "Only the CX manager or the Super admin imports.");
+        if ((await fixes.ListAsync(ct)).Count > 0 || (await investigations.ListAsync(ct)).Count > 0)
+            return ServiceResult<int>.Fail(Failure.Conflict, "The engine already holds fixes or investigations; the import runs once, on an empty engine.");
+        var n = await fixes.ImportAsync(fixList, ct) + await investigations.ImportAsync(invList, ct);
+        await audit.RecordAsync(actor, AuditKind.Action, new Bi($"Imported {fixList.Count} fixes and {invList.Count} investigations into the engine", $"استورد {fixList.Count} إجراءً و{invList.Count} تحقيقاً إلى المحرك"), Page, ct);
+        return ServiceResult<int>.Ok(n);
     }
 
     // ---- work: start, done -----------------------------------------------------------------------------------

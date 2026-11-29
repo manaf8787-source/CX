@@ -89,6 +89,13 @@ public sealed class PgFixStore(IDocs d) : IFixStore
     }
     public Task<bool> TryReplaceAsync(CorrectiveAction next, FixStatus expected, CancellationToken ct = default)
         => d.ReplaceIfAsync(T, next.Id, next, "status", PgText.Enum(expected), ct);
+    public async Task<int> ImportAsync(IReadOnlyList<CorrectiveAction> items, CancellationToken ct = default)
+    {
+        if (items.Count == 0) return 0;
+        var n = await d.InsertManyIfNewAsync(T, items.Select(i => (i.Id, "", i)).ToList(), ct);
+        await d.BumpAsync("ca", items.Max(i => IdNumbers.Tail(i.Id)), ct);
+        return n;
+    }
 }
 
 public sealed class PgInvestigationStore(IDocs d) : IInvestigationStore
@@ -100,6 +107,16 @@ public sealed class PgInvestigationStore(IDocs d) : IInvestigationStore
         var item = build($"inv-{await d.NextAsync("inv", ct)}");
         await d.InsertAsync(T, item.Id, item, "", ct);
         return item;
+    }
+    public Task<Investigation?> GetAsync(string id, CancellationToken ct = default) => d.GetAsync<Investigation>(T, id, ct);
+    public Task<bool> TryReplaceAsync(Investigation next, InvestigationStatus expected, CancellationToken ct = default)
+        => d.ReplaceIfAsync(T, next.Id, next, "status", PgText.Enum(expected), ct);
+    public async Task<int> ImportAsync(IReadOnlyList<Investigation> items, CancellationToken ct = default)
+    {
+        if (items.Count == 0) return 0;
+        var n = await d.InsertManyIfNewAsync(T, items.Select(i => (i.Id, "", i)).ToList(), ct);
+        await d.BumpAsync("inv", items.Max(i => IdNumbers.Tail(i.Id)), ct);
+        return n;
     }
 }
 

@@ -155,6 +155,9 @@ public sealed partial class PgDocs(DbDataSource db) : IDocs
         return (rows.Select(r => De<T>(r)!).ToList(), int.Parse(total));
     }
 
+    public Task BumpAsync(string counter, long atLeast, CancellationToken ct = default)
+        => RunAsync("INSERT INTO psi_counters (name, value) VALUES (@n, @v) ON CONFLICT (name) DO UPDATE SET value = GREATEST(psi_counters.value, EXCLUDED.value)", ct, ("n", counter), ("v", atLeast));
+
     public async Task<long> NextAsync(string counter, CancellationToken ct = default)
     {
         var rows = await ReadAsync("INSERT INTO psi_counters (name, value) VALUES (@n, 1) ON CONFLICT (name) DO UPDATE SET value = psi_counters.value + 1 RETURNING value::text", ct, ("n", counter));

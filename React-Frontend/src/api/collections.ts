@@ -1,4 +1,4 @@
-import type { Signal } from '../types'
+import type { CorrectiveAction, Investigation, Signal } from '../types'
 import type { AuditEntry } from '../data/auditLog'
 import { api, ApiError } from './client'
 import { getToken } from './token'
@@ -31,8 +31,43 @@ export const boot = {
   directory: [] as ApiUser[],
   docs: new Map<string, CollectionDoc>(),
   signals: [] as Signal[],
+  /** From the fix engine (GET /fixes, /investigations), see api/fixes.ts. */
+  fixes: [] as CorrectiveAction[],
+  investigations: [] as Investigation[],
   /** The audit log, for the Super admin only (newest first, the last 500). */
   audit: [] as AuditEntry[],
+}
+
+/**
+ * 29 Nov: the screens' settings that are versioned settings on the backend (history, validation, who may edit; the fix engine reads
+ * the rules and the matrix from there). Same value, same shape; only where it is kept changes.
+ */
+export const SETTING_OF: Record<string, string> = {
+  'rules-config': 'rules',
+  matrix: 'escalation_matrix',
+  mapping: 'crm_mapping',
+  // the survey question editor (data/surveyEditor.ts) keeps its whole list here
+  'store-surveysets': 'survey_sets',
+}
+
+/**
+ * A value that is still being written and that the backend would refuse (a set or a question just added, wording not yet typed):
+ * it stays in this browser until the next complete save, rather than showing "not saved" for a step that is not finished.
+ */
+const DRAFT: Record<string, (value: unknown) => boolean> = {
+  survey_sets: (v) =>
+    Array.isArray(v) && v.some((set) => Array.isArray(set?.questions) && set.questions.some((q: { en?: string; ar?: string }) => !q?.en?.trim() || !q?.ar?.trim())),
+}
+
+/** The version of each setting this browser last read or saved (0: never saved). */
+const settingVersion = new Map<string, number>()
+
+interface SettingVersionDoc {
+  key: string
+  version: number
+  value: unknown
+  at: string
+  byUserId: string
 }
 
 /** The sample-data key MOCK_AGENT_DIRECTORY is the collection "agent-directory". */
@@ -57,8 +92,18 @@ export async function hydrateFromApi(): Promise<void> {
     api.get<Signal[]>('/signals').catch(() => [] as Signal[]),
   ])
   for (const d of docs) boot.docs.set(d.name, d)
+  // a saved setting wins over an older copy kept as a collection (before 29 Nov); without either the defaults apply
+  await Promise.all(
+    Object.entries(SETTING_OF).map(async ([name, key]) => {
+      const v = await api.get<SettingVersionDoc>(`/settings/${key}`).catch(() => undefined)
+      settingVersion.set(name, v?.version ?? 0)
+      if (v) boot.docs.set(name, { name, value: v.value, version: v.version, savedAt: v.at, savedBy: v.byUserId })
+    }),
+  )
   boot.directory = directory.some((u) => u.id === me.id) ? directory : [...directory, me]
   boot.signals = signals.map(dropNulls)
+  const { loadEngine } = await import('./fixes')
+  await loadEngine()
   if (me.roleId === 'admin') boot.audit = (await api.get<{ items: AuditEntry[] }>('/audit?take=500').catch(() => ({ items: [] }))).items
 }
 
@@ -92,6 +137,8 @@ export function saveCollection(name: string, value: unknown): Promise<void> {
   const json = JSON.stringify(value ?? null)
   lastSent.set(name, json)
   const run = (queue.get(name) ?? Promise.resolve()).then(async () => {
+    const key = SETTING_OF[name]
+    if (key) return saveSetting(name, key, json)
     try {
       const expectedVersion = boot.docs.get(name)?.version ?? 0
       const saved = await api.put<CollectionDoc>(`/collections/${encodeURIComponent(name)}`, { value: JSON.parse(json), expectedVersion })
@@ -108,6 +155,23 @@ export function saveCollection(name: string, value: unknown): Promise<void> {
   })
   queue.set(name, run)
   return run
+}
+
+/** A setting is saved as its next version; the backend checks who may edit it and whether the value is valid. */
+async function saveSetting(name: string, key: string, json: string) {
+  if (DRAFT[key]?.(JSON.parse(json))) return
+  try {
+    const saved = await api.put<SettingVersionDoc>(`/settings/${key}`, { value: JSON.parse(json), expectedVersion: settingVersion.get(name) ?? 0, note: null })
+    settingVersion.set(name, saved.version)
+    boot.docs.set(name, { name, value: saved.value, version: saved.version, savedAt: saved.at, savedBy: saved.byUserId })
+  } catch (e) {
+    const status = e instanceof ApiError ? e.status : 0
+    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(SYNC_ERROR_EVENT, { detail: { name, status, message: (e as Error).message } }))
+    if (status === 409) {
+      const fresh = await api.get<SettingVersionDoc>(`/settings/${key}`).catch(() => undefined)
+      if (fresh) settingVersion.set(name, fresh.version)
+    }
+  }
 }
 
 /** Sends every watched collection whose content changed since it was last sent. Called after each successful change. */
