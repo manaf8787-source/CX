@@ -68,6 +68,8 @@ run('HR referral from a mystery shopper case', () => {
     expect(shopperInboxItems('envmgmt', 'Dubai', s.mock.MOCK_SHOPPER_CASES, DEFAULT_WORKFLOW).some((i) => i.id === `shopper:hr:${CASE}:1`)).toBe(false)
     {
       const { result } = renderHook(() => s.queries.useMarkShopperActionDone(), { wrapper: s.wrapper })
+      // no closing without a comment
+      await expect(result.current.mutateAsync({ caseId: CASE, n: 1, note: '  ', by: 'HR officer' })).rejects.toThrow(/comment/)
       await result.current.mutateAsync({ caseId: CASE, n: 1, note: 'Conduct review held, written warning', by: 'HR officer' })
       await waitFor(() => expect(result.current.isSuccess).toBe(true))
       await s.col.syncCollections()
@@ -81,6 +83,17 @@ run('HR referral from a mystery shopper case', () => {
     expect(seen.isConductIssue).toBe(true)
     expect(seen.proposedActions[0].hr).toMatchObject({ status: 'done', by: 'HR officer' })
     expect(seen.proposedActions[0].doneNote).toBe('Conduct review held, written warning')
+    await s.auth.signOutOfApi()
+
+    // 5. Every step is in the Super admin's audit log, with who did it
+    s = await as('admin@psi.sample')
+    const { api: adminApi } = await import('./client')
+    await new Promise((r) => setTimeout(r, 300))
+    const log = (await adminApi.get<{ items: { email: string; detail: { en: string } }[] }>('/audit?take=200')).items
+    const has = (email: string, text: RegExp) => log.some((e) => e.email === email && text.test(e.detail.en))
+    expect(has('cx.manager@psi.sample', /SC-405: evidence checked, sent to the owner/)).toBe(true)
+    expect(has('env.manager@psi.sample', /SC-405: approved action 1 and referred it to HR/)).toBe(true)
+    expect(has('hr.officer@psi.sample', /SC-405: HR closed action 1 · "Conduct review held/)).toBe(true)
     await s.auth.signOutOfApi()
   })
 })

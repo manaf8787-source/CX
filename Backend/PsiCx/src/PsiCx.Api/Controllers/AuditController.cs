@@ -27,6 +27,21 @@ public sealed class AuditController(AuditService audit, ICurrentUser me) : Contr
     }
 
     /// <summary>
+    /// 29 Nov (owner): a workflow step on data kept as a collection (a mystery shopper case checked, decided, referred to HR,
+    /// escalated, marked done, closed; evidence opened). The server cannot read the step from the saved list, so the browser
+    /// names it; the server stamps who and when [Proposed]. Each step moves to the server when its screen moves to its engine.
+    /// </summary>
+    [HttpPost("action")]
+    public async Task<IActionResult> Action([FromBody] PageOpenedRequest body, CancellationToken ct)
+    {
+        if (me.Actor is null) return Unauthorized();
+        if (string.IsNullOrWhiteSpace(body.Path) || body.Path.Length > 300 || body.Detail is null) return BadRequest();
+        if ((body.Detail.En?.Length ?? 0) > 600 || (body.Detail.Ar?.Length ?? 0) > 600) return BadRequest();
+        await audit.RecordAsync(me.Actor, AuditKind.Action, body.Detail, body.Path, ct);
+        return NoContent();
+    }
+
+    /// <summary>
     /// The browser reports an export it made itself (a CSV built on the page). The server cannot see those, so this second kind is
     /// written by the client too [Proposed, 29 Nov]. Exports made by the server (the HR export) are written by the server.
     /// </summary>

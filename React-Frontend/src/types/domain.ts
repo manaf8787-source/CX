@@ -290,7 +290,8 @@ export interface ShopperProposedAction {
   /** The L&D leg: requested by the owner, scheduled by L&D (date, note), then done. */
   ld?: { status: 'requested' | 'scheduled' | 'done'; date?: string; note?: string; by?: string; at?: string }
   /** 29 Nov (owner): an approved "HR referral" goes to the HR officer, who records what HR did and marks it done. */
-  hr?: { status: 'referred' | 'done'; at: string; by?: string; doneAt?: string }
+  /** `escalated`: the owner sent an action of another kind to HR (attitude or conduct), 29 Nov. */
+  hr?: { status: 'referred' | 'done'; at: string; by?: string; doneAt?: string; escalated?: boolean }
 }
 
 export interface ShopperVisit {
@@ -303,7 +304,8 @@ export interface ShopperVisit {
   scenario: Bi
   shopperNote: Bi
   items: { label: Bi; pass: boolean; note?: Bi }[]
-  evidence: { kind: 'recording' | 'photo' | 'form' | 'chat'; label: Bi }[]
+  /** `url`: where the file opens (the shopper's upload, the call recording). Absent in the sample cases. */
+  evidence: { kind: 'recording' | 'photo' | 'form' | 'chat'; label: Bi; url?: string }[]
 }
 
 /** FR-4.16 — when evidence is thin, request evidence instead of guessing a fix. */

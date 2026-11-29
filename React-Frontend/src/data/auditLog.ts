@@ -145,6 +145,25 @@ export function audit(actor: Actor, kind: AuditKind, detail: Bi, path: string = 
   }
 }
 
+/**
+ * 29 Nov (owner): one step of a workflow (a mystery shopper case checked, decided, referred to HR, escalated, marked done, closed;
+ * evidence opened), written to the Super admin's audit log. With the backend on, the server stamps who and when; without it, the
+ * signed-in person of this browser.
+ */
+export function auditStep(detail: Bi, path: string) {
+  if (apiEnabled) {
+    if (boot.signedIn) void api.post('/audit/action', { detail, path }).catch(() => undefined)
+    return
+  }
+  try {
+    const s = JSON.parse(localStorage.getItem('psicx.session') ?? 'null') as { userId: string; email: string } | null
+    const roleId = (localStorage.getItem('psicx.role') as RoleId | null) ?? 'cxmgr'
+    if (s) audit({ userId: s.userId, email: s.email, roleId }, 'action', detail, path)
+  } catch {
+    /* storage unavailable */
+  }
+}
+
 export function listAudit(): AuditEntry[] {
   return entries
 }

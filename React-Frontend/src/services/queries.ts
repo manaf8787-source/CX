@@ -10,6 +10,7 @@ import { envsOfFix, inScopeAny } from '../utils/envScope'
 import { applyApprovalClock, dueFromMatrix } from './fixClockStore'
 import { useRole } from '../auth/RoleContext'
 import { decisionAudit, proposedStamp, productOfPattern } from '../utils/audit'
+import { auditStep } from '../data/auditLog'
 import { detectPatternsCached } from '../utils/patterns'
 import { rulesFromConfig } from '../utils/ruleValues'
 import { invId } from '../utils/trace'
@@ -324,6 +325,15 @@ async function createActionFromPattern(input: { pattern: Pattern; kind: Correcti
   return action
 }
 
+const CASE_PATH = '/actions/shopper-cases'
+const caseRef = (id: string) => id.toUpperCase()
+const clip = (t: string | undefined, n = 140) => (t && t.length > n ? `${t.slice(0, n - 1)}…` : (t ?? ''))
+const DECISION_WORD: Record<'confirmed' | 'modified' | 'rejected', { en: string; ar: string }> = {
+  confirmed: { en: 'approved', ar: 'اعتمد' },
+  modified: { en: 'approved with changes', ar: 'اعتمد بتعديل' },
+  rejected: { en: 'rejected', ar: 'رفض' },
+}
+
 async function decideShopperCaseAction(input: {
   caseId: string
   n: number
@@ -332,6 +342,8 @@ async function decideShopperCaseAction(input: {
   plannedFor?: string
   by?: string
   deliveredBy?: 'owner' | 'ld'
+  /** 29 Nov (owner): the owner escalates this action to HR (attitude or conduct), whatever its kind. */
+  toHr?: boolean
 }) {
   await latency(LATENCY_MS)
   const c = mock.MOCK_SHOPPER_CASES.find((x) => x.id === input.caseId)
@@ -346,12 +358,32 @@ async function decideShopperCaseAction(input: {
     line.deliveredBy = input.decision === 'rejected' ? undefined : input.deliveredBy
     line.ld = line.deliveredBy === 'ld' ? { status: 'requested' } : undefined
     // 29 Nov (owner): an approved HR referral reaches the HR officer and makes the case a conduct case (HR director's numbers)
-    if (line.kind === 'hr') {
-      line.hr = input.decision === 'rejected' ? undefined : { status: 'referred', at: line.decidedAt }
-      if (input.decision !== 'rejected') c.isConductIssue = true
+    // the owner may also escalate an action of another kind to HR: it then goes to the HR officer, not to the owner or L&D
+    if (line.kind === 'hr' || input.toHr) {
+      const goes = input.decision !== 'rejected'
+      line.hr = goes ? { status: 'referred', at: line.decidedAt!, escalated: line.kind !== 'hr' || undefined } : undefined
+      if (goes) {
+        c.isConductIssue = true
+        if (line.kind !== 'hr') {
+          line.deliveredBy = undefined
+          line.ld = undefined
+        }
+      }
     }
   }
   saveShopperCases(mock.MOCK_SHOPPER_CASES)
+  if (line) {
+    const w = DECISION_WORD[input.decision]
+    const hr = line.hr ? (line.hr.escalated ? ' and escalated it to HR' : ' and referred it to HR') : ''
+    const hrAr = line.hr ? (line.hr.escalated ? ' وصعّده للموارد البشرية' : ' وأحاله للموارد البشرية') : ''
+    auditStep(
+      {
+        en: `Mystery shopper ${caseRef(c.id)}: ${w.en} action ${line.n}${hr} · "${clip(input.note)}"`,
+        ar: `التسوق السري ${caseRef(c.id)}: ${w.ar} الإجراء ${line.n}${hrAr} · "${clip(input.note)}"`,
+      },
+      CASE_PATH,
+    )
+  }
   return c
 }
 
@@ -367,12 +399,20 @@ async function reviewShopperCase(input: { caseId: string; approve: boolean; note
     if (!c.respondedAt) c.respondedAt = nowIso
   }
   saveShopperCases(mock.MOCK_SHOPPER_CASES)
+  auditStep(
+    input.approve
+      ? { en: `Mystery shopper ${caseRef(c.id)}: evidence checked, sent to the owner · "${clip(input.note)}"`, ar: `التسوق السري ${caseRef(c.id)}: تم التحقق من الأدلة وأُرسلت للمالك · "${clip(input.note)}"` }
+      : { en: `Mystery shopper ${caseRef(c.id)}: sent back for more evidence · "${clip(input.note)}"`, ar: `التسوق السري ${caseRef(c.id)}: أُعيدت لطلب أدلة إضافية · "${clip(input.note)}"` },
+    CASE_PATH,
+  )
   return c
 }
 
 /** 24 Nov (owner): the owner marks an approved action done and says what was done, so the CX manager can see it happened. */
 async function markShopperActionDone(input: { caseId: string; n: number; note: string; by?: string }) {
   await latency(LATENCY_MS)
+  // 29 Nov (owner): nothing is closed without a comment (the HR officer says what HR did)
+  if (!input.note?.trim()) throw new Error('A comment is required to mark an action done.')
   const c = mock.MOCK_SHOPPER_CASES.find((x) => x.id === input.caseId)
   if (!c) throw new Error('Shopper case not found')
   const line = c.proposedActions.find((p) => p.n === input.n)
@@ -383,6 +423,13 @@ async function markShopperActionDone(input: { caseId: string; n: number; note: s
     if (line.hr) line.hr = { ...line.hr, status: 'done', by: input.by, doneAt: line.doneAt }
   }
   saveShopperCases(mock.MOCK_SHOPPER_CASES)
+  if (line)
+    auditStep(
+      line.hr
+        ? { en: `Mystery shopper ${caseRef(c.id)}: HR closed action ${line.n} · "${clip(input.note)}"`, ar: `التسوق السري ${caseRef(c.id)}: أغلقت الموارد البشرية الإجراء ${line.n} · "${clip(input.note)}"` }
+        : { en: `Mystery shopper ${caseRef(c.id)}: action ${line.n} marked done · "${clip(input.note)}"`, ar: `التسوق السري ${caseRef(c.id)}: عُلّم الإجراء ${line.n} كمنجز · "${clip(input.note)}"` },
+      CASE_PATH,
+    )
   return c
 }
 
@@ -394,6 +441,11 @@ async function scheduleLdTraining(input: { caseId: string; n: number; date: stri
   const line = c.proposedActions.find((p) => p.n === input.n)
   if (line) line.ld = { status: 'scheduled', date: input.date, note: input.note, by: input.by, at: new Date().toISOString() }
   saveShopperCases(mock.MOCK_SHOPPER_CASES)
+  if (line)
+    auditStep(
+      { en: `Mystery shopper ${caseRef(c.id)}: L&D planned the training of action ${line.n} for ${input.date}`, ar: `التسوق السري ${caseRef(c.id)}: خطط L&D لتدريب الإجراء ${line.n} في ${input.date}` },
+      CASE_PATH,
+    )
   return c
 }
 
@@ -406,6 +458,12 @@ async function advanceShopperCase(input: { caseId: string; status: ShopperCase['
   if (input.status !== 'open' && !c.respondedAt) c.respondedAt = nowIso
   if (input.status === 'closed' && !c.closedAt) c.closedAt = nowIso
   saveShopperCases(mock.MOCK_SHOPPER_CASES)
+  auditStep(
+    input.status === 'closed'
+      ? { en: `Mystery shopper ${caseRef(c.id)}: case closed`, ar: `التسوق السري ${caseRef(c.id)}: أُغلقت الحالة` }
+      : { en: `Mystery shopper ${caseRef(c.id)}: status set to ${input.status}`, ar: `التسوق السري ${caseRef(c.id)}: الحالة صارت ${input.status}` },
+    CASE_PATH,
+  )
   return c
 }
 

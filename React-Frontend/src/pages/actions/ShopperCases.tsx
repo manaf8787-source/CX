@@ -7,6 +7,7 @@ import { useRole } from '@/auth/RoleContext'
 import { useAuth } from '@/auth/session'
 import { useUsers } from '@/data/users'
 import { isInformedOnly } from '@/auth/permissions'
+import { auditStep } from '@/data/auditLog'
 import {
   useAdvanceShopperCase,
   useDecideShopperCaseAction,
@@ -65,6 +66,7 @@ const DECISION: Record<ShopperProposedAction['decision'], { label: Bi; tone: 'su
 }
 
 const EVIDENCE_ICON = { recording: Mic, photo: Image, form: FileText, chat: MessageSquare }
+type Evidence = NonNullable<ShopperCase['visit']>['evidence'][number]
 
 function stepsFor(c: ShopperCase, cfg: ShopperWorkflowConfig) {
   const steps = cfg.cxReviewRequired ? STEPS : STEPS.slice(1)
@@ -91,6 +93,7 @@ export default function ShopperCases({ only }: { only?: string } = {}) {
   const [finishing, setFinishing] = useState<{ c: ShopperCase; p: ShopperProposedAction } | null>(null)
   const [planning, setPlanning] = useState<{ c: ShopperCase; p: ShopperProposedAction } | null>(null)
   const scheduleLd = useScheduleLdTraining()
+  const [viewing, setViewing] = useState<{ c: ShopperCase; e: Evidence } | null>(null)
   const isLd = role.id === 'ld'
   const isHrOfficer = role.id === 'hrofficer'
   const { config: cfg } = useShopperWorkflow()
@@ -202,12 +205,25 @@ export default function ShopperCases({ only }: { only?: string } = {}) {
                         <div className="flex flex-col gap-1.5">
                           <span className="t-body-s">{t('Evidence', 'الأدلة')}</span>
                           <span className="flex flex-wrap gap-2">
+                            {/* 29 Nov (owner): every party on the case opens the evidence (CX, the owner, HR, L&D) */}
                             {v.evidence.map((e) => {
                               const Icon = EVIDENCE_ICON[e.kind]
                               return (
-                                <StatusBadge key={e.label.en} tone="neutral" icon={<Icon aria-hidden />}>
+                                <button
+                                  key={e.label.en}
+                                  type="button"
+                                  onClick={() => {
+                                    setViewing({ c, e })
+                                    auditStep(
+                                      { en: `Mystery shopper ${c.id.toUpperCase()}: opened the evidence "${e.label.en}"`, ar: `التسوق السري ${c.id.toUpperCase()}: فتح الدليل "${e.label.ar}"` },
+                                      '/actions/shopper-cases',
+                                    )
+                                  }}
+                                  className="ring-focus inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-well px-3 py-1 text-sm text-foreground transition-colors hover:bg-well-hover"
+                                >
+                                  <Icon aria-hidden className="size-4" />
                                   {L(e.label)}
-                                </StatusBadge>
+                                </button>
                               )
                             })}
                           </span>
@@ -340,8 +356,10 @@ export default function ShopperCases({ only }: { only?: string } = {}) {
                                   </span>
                                   {p.plannedFor && k && (
                                     <span className="text-muted-foreground">
-                                      {p.deliveredBy === 'ld'
-                                        ? t('Needed by', 'مطلوب بحلول')
+                                      {p.hr?.escalated
+                                        ? t('Referred to HR on', 'تاريخ الإحالة')
+                                        : p.deliveredBy === 'ld'
+                                          ? t('Needed by', 'مطلوب بحلول')
                                         : p.deliveredBy === 'owner'
                                           ? t('Session date', 'موعد الجلسة')
                                           : L(k.dateLabel)}
@@ -370,7 +388,10 @@ export default function ShopperCases({ only }: { only?: string } = {}) {
                                   )}
                                   {p.hr && (
                                     <span className="text-muted-foreground">
-                                      {t('Sent to the HR officer', 'أُرسلت لمسؤول الموارد البشرية')} · {fmt(p.hr.at)} ·{' '}
+                                      {p.hr.escalated
+                                        ? t('Escalated to HR by the owner', 'صعّدها المالك للموارد البشرية')
+                                        : t('Sent to the HR officer', 'أُرسلت لمسؤول الموارد البشرية')}{' '}
+                                      · {fmt(p.hr.at)} ·{' '}
                                       <span className="font-medium text-foreground">
                                         {p.hr.status === 'done' ? t('HR marked it done', 'علّمتها الموارد البشرية كمنجزة') : t('with HR', 'لدى الموارد البشرية')}
                                       </span>
@@ -427,6 +448,7 @@ export default function ShopperCases({ only }: { only?: string } = {}) {
           }}
         />
       )}
+      {viewing && <EvidenceDialog c={viewing.c} e={viewing.e} onClose={() => setViewing(null)} />}
       {reviewing && (
         <NoteDialog
           title={reviewing.approve ? t('Send to the owner', 'أرسل للمالك') : t('Ask for more evidence', 'اطلب أدلة إضافية')}
@@ -459,7 +481,14 @@ export default function ShopperCases({ only }: { only?: string } = {}) {
       {finishing && (
         <NoteDialog
           title={t('Mark this action done', 'علّم هذا الإجراء كمنجز')}
-          description={t('What was done, and when. The CX manager reads it before closing the case.', 'ما الذي نُفذ ومتى. يقرأه مدير CX قبل إغلاق الحالة.')}
+          description={
+            finishing.p.hr
+              ? t(
+                  'Your comment is required: what HR did and the outcome. The CX manager and the owner read it.',
+                  'تعليقك مطلوب: ما الذي فعلته الموارد البشرية والنتيجة. يقرأه مدير CX والمالك.',
+                )
+              : t('What was done, and when. The CX manager reads it before closing the case.', 'ما الذي نُفذ ومتى. يقرأه مدير CX قبل إغلاق الحالة.')
+          }
           required
           saveLabel={t('Mark done', 'علّم كمنجز')}
           onCancel={() => setFinishing(null)}
@@ -493,10 +522,13 @@ function DecideDialog({
   p: ShopperProposedAction
   cfg: ShopperWorkflowConfig
   onCancel: () => void
-  onSave: (v: { decision: 'confirmed' | 'modified' | 'rejected'; note: string; plannedFor?: string; deliveredBy?: 'owner' | 'ld' }) => void
+  onSave: (v: { decision: 'confirmed' | 'modified' | 'rejected'; note: string; plannedFor?: string; deliveredBy?: 'owner' | 'ld'; toHr?: boolean }) => void
 }) {
   const { t, L } = useI18n()
   const [decision, setDecision] = useState<'confirmed' | 'modified' | 'rejected'>('confirmed')
+  // 29 Nov (owner): any action can be escalated to HR (attitude or conduct); the HR officer then handles it
+  const [toHr, setToHr] = useState(false)
+  const escalating = toHr && p.kind !== 'hr'
   const [note, setNote] = useState('')
   const [date, setDate] = useState('')
   const [tried, setTried] = useState(false)
@@ -517,13 +549,13 @@ function DecideDialog({
   const placeholder =
     decision === 'rejected'
       ? t('Why it does not go ahead', 'لماذا لا يمضي')
-      : p.kind === 'training'
+      : p.kind === 'hr' || escalating
+        ? t('What you sent to HR, and why', 'ما الذي أرسلته للموارد البشرية، ولماذا')
+        : p.kind === 'training'
         ? t('Who attends, who gives it, where', 'من يحضر، ومن يقدمه، وأين')
         : p.kind === 'coaching'
           ? t('Who meets whom, and what you will agree', 'من يلتقي بمن، وما الذي ستتفقون عليه')
-          : p.kind === 'hr'
-            ? t('What you sent to HR', 'ما الذي أرسلته للموارد البشرية')
-            : t('Who does it and how', 'من ينفذه وكيف')
+          : t('Who does it and how', 'من ينفذه وكيف')
   return (
     <Dialog open onOpenChange={(o) => !o && onCancel()}>
       <DialogContent className="sm:max-w-lg">
@@ -537,7 +569,8 @@ function DecideDialog({
                 decision,
                 note: note.trim(),
                 plannedFor: showDate && date ? date : undefined,
-                deliveredBy: isTraining && decision !== 'rejected' ? delivery : undefined,
+                deliveredBy: isTraining && decision !== 'rejected' && !escalating ? delivery : undefined,
+                toHr: escalating && decision !== 'rejected' ? true : undefined,
               })
           }}
         >
@@ -563,7 +596,21 @@ function DecideDialog({
               )
             })}
           </div>
-          {isTraining && decision !== 'rejected' && (
+          {p.kind !== 'hr' && decision !== 'rejected' && (
+            <label className="ring-within flex cursor-pointer items-start gap-3 rounded-well bg-well px-4 py-3 text-sm hover:bg-well-hover">
+              <input type="checkbox" className="mt-0.5 size-4 accent-current" checked={toHr} onChange={(e) => setToHr(e.target.checked)} />
+              <span className="flex flex-col gap-0.5">
+                <span className="t-ui-strong">{t('Escalate to HR (attitude or conduct)', 'صعّدها للموارد البشرية (سلوك أو تصرف)')}</span>
+                <span className="text-xs text-muted-foreground">
+                  {t(
+                    'The HR officer handles it and sees your comment, the CX manager’s note and the evidence.',
+                    'يتابعها مسؤول الموارد البشرية ويرى تعليقك وملاحظة مدير CX والأدلة.',
+                  )}
+                </span>
+              </span>
+            </label>
+          )}
+          {isTraining && decision !== 'rejected' && !escalating && (
             <div className="flex flex-col gap-2 text-sm">
               <span className="font-medium text-foreground">{t('Who delivers it', 'من ينفذه')}</span>
               {cfg.trainingRoute === 'ld' ? (
@@ -608,7 +655,13 @@ function DecideDialog({
           {showDate && k && (
             <label className="flex flex-col gap-1 text-sm">
               <span className="font-medium text-foreground">
-                {isTraining ? (delivery === 'ld' ? t('Needed by', 'مطلوب بحلول') : t('Session date', 'موعد الجلسة')) : L(k.dateLabel)}{' '}
+                {escalating
+                  ? t('Referred to HR on', 'تاريخ الإحالة')
+                  : isTraining
+                    ? delivery === 'ld'
+                      ? t('Needed by', 'مطلوب بحلول')
+                      : t('Session date', 'موعد الجلسة')
+                    : L(k.dateLabel)}{' '}
                 {needsDate ? t('(required)', '(مطلوب)') : t('(optional)', '(اختياري)')}
               </span>
               <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-invalid={tried && !date} className="w-48" />
@@ -729,6 +782,93 @@ function PlanDialog({ p, onCancel, onSave }: { p: ShopperProposedAction; onCance
             <Button type="submit">{t('Save the plan', 'احفظ الخطة')}</Button>
           </DialogFooter>
         </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/**
+ * 29 Nov (owner): one piece of evidence, opened by anyone working the case. The shopper's checklist form is the visit itself, so it
+ * always opens. A recording, photo or chat opens from its file once the case carries one (the shopper's upload, the call recording);
+ * the sample cases carry the names of their files only, and say so.
+ */
+function EvidenceDialog({ c, e, onClose }: { c: ShopperCase; e: Evidence; onClose: () => void }) {
+  const { t, L, lang } = useI18n()
+  const v = c.visit!
+  const day = new Date(v.date).toLocaleDateString(lang === 'ar' ? 'ar-AE' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+  const Icon = EVIDENCE_ICON[e.kind]
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Icon aria-hidden className="size-5" />
+            {L(e.label)}
+          </DialogTitle>
+          <DialogDescription>
+            {c.id.toUpperCase()} · {L(v.where)} · {day}
+          </DialogDescription>
+        </DialogHeader>
+        {e.kind === 'form' ? (
+          <div className="flex max-h-[60vh] flex-col gap-4 overflow-y-auto text-sm">
+            <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+              <Fact label={t('Visited', 'تاريخ الزيارة')} value={day} />
+              <Fact label={t('Where', 'المكان')} value={L(v.where)} />
+              <Fact label={t('Channel', 'القناة')} value={L(v.channel)} />
+              <Fact label={t('Served by', 'خدمه')} value={L(v.staff)} />
+              <Fact label={t('Scenario', 'السيناريو')} value={L(v.scenario)} />
+              <Fact label={t('Visit score', 'نتيجة الزيارة')} value={`${c.visitScorePct}%`} />
+            </div>
+            <table className="w-full text-start">
+              <thead>
+                <tr className="text-muted-foreground">
+                  <th className="py-1.5 text-start font-medium">{t('Checklist item', 'بند القائمة')}</th>
+                  <th className="py-1.5 text-start font-medium">{t('Result', 'النتيجة')}</th>
+                  <th className="py-1.5 text-start font-medium">{t('Shopper note', 'ملاحظة المتسوق')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {v.items.map((i) => (
+                  <tr key={i.label.en} className="row-divider">
+                    <td className="py-1.5 text-foreground">{L(i.label)}</td>
+                    <td className="py-1.5">
+                      <StatusBadge tone={i.pass ? 'success' : 'danger'}>{i.pass ? t('Met', 'تحقق') : t('Missed', 'لم يتحقق')}</StatusBadge>
+                    </td>
+                    <td className="py-1.5 text-muted-foreground">{i.note ? L(i.note) : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="flex flex-col gap-1.5">
+              <span className="t-body-s">{t('What the shopper wrote', 'ما كتبه المتسوق')}</span>
+              <p className="border-s-2 ps-3 text-foreground italic">“{L(v.shopperNote)}”</p>
+            </div>
+          </div>
+        ) : e.url ? (
+          e.kind === 'recording' ? (
+            <audio controls preload="metadata" src={e.url} className="w-full">
+              <a href={e.url}>{t('Download the recording', 'نزّل التسجيل')}</a>
+            </audio>
+          ) : e.kind === 'photo' ? (
+            <img src={e.url} alt={L(e.label)} className="max-h-[60vh] w-full rounded-well object-contain" />
+          ) : (
+            <a href={e.url} target="_blank" rel="noreferrer" className="text-foreground underline">
+              {t('Open the conversation', 'افتح المحادثة')}
+            </a>
+          )
+        ) : (
+          <p className="rounded-well bg-well px-4 py-3 text-sm text-muted-foreground">
+            {t(
+              'This sample case lists the file but does not carry it. In the live portal the shopper’s upload or the call recording opens here, for everyone working the case.',
+              'هذه الحالة النموذجية تذكر الملف ولا تحمله. في البوابة الفعلية يفتح هنا ملف المتسوق أو تسجيل المكالمة، لكل من يعمل على الحالة.',
+            )}
+          </p>
+        )}
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={onClose}>
+            {t('Close', 'إغلاق')}
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   )
