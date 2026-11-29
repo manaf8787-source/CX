@@ -1,11 +1,12 @@
 import { useSyncExternalStore } from 'react'
 import { SURVEY_QUESTION_SETS } from './surveyQuestions'
 import type { Bi, ProductId } from '../types'
+import { sharedStorage } from '../api/sharedStorage'
 
 /**
  * The survey questions as data the CX manager edits (owner's request, 22 Nov): change the wording in both languages, add or remove a
  * question, add a set for a new moment. The starting point is the v40 sets in `surveyQuestions.ts`; edits live in this browser's
- * localStorage. A question can carry a type (NPS 0 to 10, rating 1 to 5, choice, yes or no, open text).
+ * sharedStorage. A question can carry a type (NPS 0 to 10, rating 1 to 5, choice, yes or no, open text).
  *
  * Prototype only. In the real platform these are two tables (sets, questions) behind the survey agent, and an edit applies to the next
  * survey sent, never to one already sent.
@@ -57,7 +58,7 @@ function seed(): EditableSet[] {
 
 function read(): EditableSet[] {
   try {
-    const raw = localStorage.getItem(KEY)
+    const raw = sharedStorage.getItem(KEY)
     if (raw) {
       const parsed = JSON.parse(raw) as EditableSet[]
       if (Array.isArray(parsed) && parsed.length) return parsed
@@ -74,7 +75,7 @@ const listeners = new Set<() => void>()
 function write(next: EditableSet[]) {
   sets = next
   try {
-    localStorage.setItem(KEY, JSON.stringify(next))
+    sharedStorage.setItem(KEY, JSON.stringify(next))
   } catch {
     /* ignore */
   }

@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import type { Bi, EnvId } from '../types'
 import type { CallResult } from './callSurveyRule'
 import { seededRandom, intBetween } from '../utils/random'
+import { sharedStorage } from '../api/sharedStorage'
 
 /**
  * The AI call center (BrightCall, 26 Nov, owner). The portal reads **daily totals only**: per day, environment, campaign and outcome,
@@ -105,7 +106,7 @@ const KEY = 'psicx.brightcallMapping'
 type Overrides = Record<string, MappedResult>
 function read(): Overrides {
   try {
-    const raw = localStorage.getItem(KEY)
+    const raw = sharedStorage.getItem(KEY)
     if (raw) return JSON.parse(raw) as Overrides
   } catch {
     /* storage unavailable */
@@ -136,7 +137,7 @@ export function setOutcomeResult(code: string, result: MappedResult | null) {
   overrides = next
   merged = build()
   try {
-    localStorage.setItem(KEY, JSON.stringify(next))
+    sharedStorage.setItem(KEY, JSON.stringify(next))
   } catch {
     /* ignore */
   }

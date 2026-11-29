@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { Bi } from '../types'
+import { sharedStorage } from '../api/sharedStorage'
 
 /**
  * Gifts (owner's request, 23 Nov): the CX manager or the CX team sends a gift to any customer (a detractor to recover them, a promoter or
@@ -446,7 +447,7 @@ const KEY = 'psicx.gifts'
 
 function read(): GiftState {
   try {
-    const raw = localStorage.getItem(KEY)
+    const raw = sharedStorage.getItem(KEY)
     if (raw) {
       const saved = JSON.parse(raw) as Partial<GiftState>
       // 24 Nov: sample proposals added later reach a browser that already saved its gifts
@@ -465,7 +466,7 @@ const listeners = new Set<() => void>()
 function write(next: GiftState) {
   state = next
   try {
-    localStorage.setItem(KEY, JSON.stringify(next))
+    sharedStorage.setItem(KEY, JSON.stringify(next))
   } catch {
     /* ignore */
   }

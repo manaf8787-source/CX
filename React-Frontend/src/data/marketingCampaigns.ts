@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { Bi, EnvId } from '../types'
+import { sharedStorage } from '../api/sharedStorage'
 
 /**
  * Marketing campaigns, their results and their audit (owner's and Chairman's request, 23 Nov).
@@ -14,7 +15,7 @@ import type { Bi, EnvId } from '../types'
  * is the Internal Audit and Marketing Lead's only. The audit opens only after a long tracking window, so a campaign is not judged before
  * its leads had time to convert.
  *
- * Prototype: all figures are sample data generated from the campaign code; the audit state sits in this browser's localStorage.
+ * Prototype: all figures are sample data generated from the campaign code; the audit state sits in this browser's sharedStorage.
  */
 
 export type CampaignType = 'paid_social' | 'email' | 'whatsapp' | 'sms' | 'google' | 'event'
@@ -488,7 +489,7 @@ const DEFAULT_STATE: State = {
 
 function read(): State {
   try {
-    const raw = localStorage.getItem(KEY)
+    const raw = sharedStorage.getItem(KEY)
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<State>
       const history = parsed.history ?? SAMPLE_HISTORY
@@ -537,7 +538,7 @@ const listeners = new Set<() => void>()
 function write(next: State) {
   state = next
   try {
-    localStorage.setItem(KEY, JSON.stringify(next))
+    sharedStorage.setItem(KEY, JSON.stringify(next))
   } catch {
     /* ignore */
   }

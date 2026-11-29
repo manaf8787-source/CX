@@ -12,7 +12,10 @@ import { canAccessPath } from '@/auth/access'
 import { roleDef } from '@/data/roles'
 import { customRoleLabel } from '@/data/customRoles'
 import { envName } from '@/data/environments'
-import { acceptInvite, findUserByEmail, findUserByToken, listUsers, type PortalUser } from '@/data/users'
+import { acceptInvite, findUserByEmail, findUserByToken, listUsers, SEED_USERS, type PortalUser } from '@/data/users'
+import { apiEnabled } from '@/api/config'
+import { ApiError } from '@/api/client'
+import { acceptInvitation, signInWith } from '@/api/auth'
 import { audit } from '@/data/auditLog'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -128,7 +131,16 @@ export default function Login() {
   const [target, setTarget] = useState<PortalUser | null>(null)
 
   const inviteToken = params.get('invite')
-  const invited = useMemo(() => (inviteToken ? findUserByToken(inviteToken) : undefined), [inviteToken])
+  // With the backend on, the code is checked by the backend when the form is sent; the form opens for any code.
+  const invited = useMemo(
+    () =>
+      inviteToken
+        ? apiEnabled
+          ? ({ id: '', email: '', name: '', roleId: 'cxteam', status: 'invited', invitedAt: '', inviteToken } satisfies PortalUser)
+          : findUserByToken(inviteToken)
+        : undefined,
+    [inviteToken],
+  )
   const badInvite = !!inviteToken && !invited
 
   // A short "signing in" beat, then the card leaves and the app takes over.
@@ -237,6 +249,20 @@ function SignInForm({ phase, badInvite, onDone }: { phase: Phase; badInvite: boo
   } = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: { email: '', password: '' } })
 
   const onValid = ({ email }: FormValues) => {
+    if (apiEnabled) {
+      // The backend checks the person and gives the session; the page then reloads so everything is loaded for this person.
+      signInWith(email)
+        .then(() => window.location.reload())
+        .catch((e: unknown) => {
+          const status = e instanceof ApiError ? e.status : 0
+          setLookupError(
+            status === 0
+              ? t('The portal server is not answering. Try again in a moment.', 'خادم البوابة لا يستجيب. حاول بعد قليل.')
+              : t('No active account with this email. Ask the super admin for an invitation.', 'لا يوجد حساب فعّال بهذا البريد. اطلب دعوة من المدير العام للنظام.'),
+          )
+        })
+      return
+    }
     const user = findUserByEmail(email)
     if (!user) {
       setLookupError(t('No account with this email. Ask the super admin for an invitation.', 'لا يوجد حساب بهذا البريد. اطلب دعوة من المدير العام للنظام.'))
@@ -254,7 +280,9 @@ function SignInForm({ phase, badInvite, onDone }: { phase: Phase; badInvite: boo
     onDone(user)
   }
 
-  const samples = listUsers().filter((u) => u.status === 'active')
+  // With the backend on, the directory is only loaded after sign-in, so the list would be empty here. On a development
+  // build the backend seeds the same sample directory, so the sample accounts are offered from it; never on a production build.
+  const samples = (apiEnabled ? (import.meta.env.DEV ? SEED_USERS : []) : listUsers()).filter((u) => u.status === 'active')
 
   return (
     <form
@@ -325,7 +353,7 @@ function SignInForm({ phase, badInvite, onDone }: { phase: Phase; badInvite: boo
 
       <SubmitButton phase={phase} label={t('Sign in', 'تسجيل الدخول')} />
 
-      <details className="group/samples">
+      <details className="group/samples" hidden={samples.length === 0}>
         <summary className="t-small-strong flex min-h-9 w-full cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-1 text-start text-muted-foreground outline-hidden [&::-webkit-details-marker]:hidden">
           {t('Sample accounts for the demo', 'حسابات نموذجية للعرض')}
           <span aria-hidden className="material-light inline-grid size-[26px] shrink-0 place-items-center rounded-full">
@@ -400,7 +428,14 @@ function AcceptInviteForm({ user, phase, onDone }: { user: PortalUser; phase: Ph
     defaultValues: { firstName: user.name.split(' ')[0] ?? '', lastName: user.name.split(' ').slice(1).join(' '), password: '', confirm: '' },
   })
 
+  const [acceptError, setAcceptError] = useState<string | null>(null)
   const onValid = ({ firstName, lastName }: FormValues) => {
+    if (apiEnabled) {
+      acceptInvitation(user.inviteToken ?? '', `${firstName} ${lastName}`)
+        .then(() => window.location.replace('/login'))
+        .catch(() => setAcceptError(t('This invitation link is no longer valid. Ask for a new one.', 'رابط الدعوة هذا لم يعد صالحاً. اطلب رابطاً جديداً.')))
+      return
+    }
     const active = acceptInvite(user.id, `${firstName} ${lastName}`)
     if (active) {
       audit(
@@ -422,17 +457,24 @@ function AcceptInviteForm({ user, phase, onDone }: { user: PortalUser; phase: Ph
     >
       <div className="flex flex-col gap-1.5">
         <h1 className="t-page-title">{t('Set up your account', 'إعداد حسابك')}</h1>
-        <p className="t-body-m">
-          {t('You were invited as', 'تمت دعوتك بصفة')}{' '}
-          <span className="font-medium text-foreground">
-            {user.roleId === 'custom' ? customRoleLabel(user.customRoleId) : role ? L(role.name) : user.roleId}
-          </span>
-          {' · '}
-          <span dir="ltr">{user.email}</span>
-        </p>
+        {acceptError && (
+          <InlineNote role="status" tone="warning">
+            {acceptError}
+          </InlineNote>
+        )}
+        {!apiEnabled && (
+          <p className="t-body-m">
+            {t('You were invited as', 'تمت دعوتك بصفة')}{' '}
+            <span className="font-medium text-foreground">
+              {user.roleId === 'custom' ? customRoleLabel(user.customRoleId) : role ? L(role.name) : user.roleId}
+            </span>
+            {' · '}
+            <span dir="ltr">{user.email}</span>
+          </p>
+        )}
       </div>
 
-      {role && (
+      {role && !apiEnabled && (
         <InlineNote role="note">
           <span className="text-muted-foreground">
             {user.roleId === 'custom'

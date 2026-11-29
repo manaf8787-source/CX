@@ -26,6 +26,7 @@ public static class StorageRegistration
         s.AddSingleton<IMsAssignmentStore, InMemoryMsAssignmentStore>();
         s.AddSingleton<IHrStore, InMemoryHrStore>();
         s.AddSingleton<IGiftStore, InMemoryGiftStore>();
+        s.AddSingleton<ICollectionStore, InMemoryCollectionStore>();
         return s;
     }
 
@@ -50,6 +51,7 @@ public static class StorageRegistration
         s.AddSingleton<IMsAssignmentStore, PgMsAssignmentStore>();
         s.AddSingleton<IHrStore, PgHrStore>();
         s.AddSingleton<IGiftStore, PgGiftStore>();
+        s.AddSingleton<ICollectionStore, PgCollectionStore>();
         return s;
     }
 }

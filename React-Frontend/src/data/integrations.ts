@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { Bi } from '../types'
+import { sharedStorage } from '../api/sharedStorage'
 
 /**
  * Integrations (owner's request, 23 Nov): every connection the portal has with another platform or product, in one place the Super
@@ -404,7 +405,7 @@ const KEY = 'psicx.integrations'
 
 function read(): Integration[] {
   try {
-    const raw = localStorage.getItem(KEY)
+    const raw = sharedStorage.getItem(KEY)
     if (raw) {
       const parsed = JSON.parse(raw) as Integration[]
       if (Array.isArray(parsed) && parsed.length) {
@@ -429,7 +430,7 @@ const listeners = new Set<() => void>()
 function write(next: Integration[]) {
   items = next
   try {
-    localStorage.setItem(KEY, JSON.stringify(next))
+    sharedStorage.setItem(KEY, JSON.stringify(next))
   } catch {
     /* ignore */
   }

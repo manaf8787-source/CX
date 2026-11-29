@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { Bi } from '../types'
+import { sharedStorage } from '../api/sharedStorage'
 
 /**
  * The reply library of the Public mentions page (owner's request, 23 Nov):
@@ -157,7 +158,7 @@ const KEY = 'psicx.replyLibrary'
 
 function read(): ReplyLibrary {
   try {
-    const raw = localStorage.getItem(KEY)
+    const raw = sharedStorage.getItem(KEY)
     if (raw) return { ...DEFAULT_LIBRARY, ...(JSON.parse(raw) as Partial<ReplyLibrary>) }
   } catch {
     /* storage unavailable */
@@ -171,7 +172,7 @@ const listeners = new Set<() => void>()
 function write(next: ReplyLibrary) {
   state = next
   try {
-    localStorage.setItem(KEY, JSON.stringify(next))
+    sharedStorage.setItem(KEY, JSON.stringify(next))
   } catch {
     /* ignore */
   }

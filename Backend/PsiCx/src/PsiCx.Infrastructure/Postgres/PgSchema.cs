@@ -52,6 +52,7 @@ public static class PgSchema
         ("psi_hr_personas", "HR persona rows (replaced on every recompute)"),
         ("psi_hr_sync_log", "HR last sync per Odoo/CRM model"),
         ("psi_meta", "Small single values (last refresh times)"),
+        ("psi_collections", "Screen data with no engine yet, kept in the screens' own shape; id = collection name (29 Nov)"),
     ];
 
     /// <summary>The statements that build the database. Safe to run any number of times.</summary>

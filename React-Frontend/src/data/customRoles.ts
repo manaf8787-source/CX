@@ -2,13 +2,14 @@ import { useSyncExternalStore } from 'react'
 import { ACTIONS_TABS, CUSTOMERS_TABS, PRIMARY_NAV, SETTINGS_NAV } from './nav'
 import { findUserById } from './users'
 import type { Bi, EnvId } from '../types'
+import { sharedStorage } from '../api/sharedStorage'
 
 /**
  * Custom roles (owner's request, 22 Nov): the super admin does not create another super admin from the list. For anyone else who
  * does not fit a ready-made role, they choose "Other", name the role (for example "Admin") and tick, per screen, No access, View
  * only or Can edit. The role is saved and can be given to more people.
  *
- * Prototype: kept in this browser's localStorage. "No access" and "View only / Can edit" are enforced on screens here: a View-only
+ * Prototype: kept in this browser's sharedStorage. "No access" and "View only / Can edit" are enforced on screens here: a View-only
  * screen is opened with every button and field switched off. In the real platform each screen's actions are checked on the server.
  */
 export type ScreenLevel = 'none' | 'view' | 'edit'
@@ -60,7 +61,7 @@ let rev = 0
 
 function read(): CustomRole[] {
   try {
-    const raw = localStorage.getItem(KEY)
+    const raw = sharedStorage.getItem(KEY)
     if (raw) {
       const parsed = JSON.parse(raw)
       if (Array.isArray(parsed)) return [...(parsed as CustomRole[]), ...SEED_ROLES.filter((s) => !(parsed as CustomRole[]).some((r) => r.id === s.id))]
@@ -75,7 +76,7 @@ function write(next: CustomRole[]) {
   roles = next
   rev++
   try {
-    localStorage.setItem(KEY, JSON.stringify(next))
+    sharedStorage.setItem(KEY, JSON.stringify(next))
   } catch {
     /* ignore */
   }
@@ -123,7 +124,7 @@ let activeEnv: EnvId | undefined = initialEnv()
 
 function sessionUser() {
   try {
-    const s = JSON.parse(localStorage.getItem('psicx.session') ?? 'null') as { userId?: string } | null
+    const s = JSON.parse(sharedStorage.getItem('psicx.session') ?? 'null') as { userId?: string } | null
     return s?.userId ? findUserById(s.userId) : undefined
   } catch {
     return undefined

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import type { ProductId } from '../types'
 import type { EditableQuestion } from './surveyEditor'
+import { sharedStorage } from '../api/sharedStorage'
 
 /**
  * Survey campaigns (owner's request, 22 Nov): a survey the team sends on purpose to its own people, as opposed to the fixed surveys that
@@ -153,16 +154,16 @@ function read(): SurveyCampaign[] {
   let stored: SurveyCampaign[] = []
   let seeded = false
   try {
-    const raw = localStorage.getItem(KEY)
+    const raw = sharedStorage.getItem(KEY)
     if (raw) {
       const parsed = JSON.parse(raw) as SurveyCampaign[]
       if (Array.isArray(parsed)) stored = parsed
     }
-    seeded = localStorage.getItem(SEEDED_KEY) === '1'
+    seeded = sharedStorage.getItem(SEEDED_KEY) === '1'
     if (!seeded) {
-      localStorage.setItem(SEEDED_KEY, '1')
+      sharedStorage.setItem(SEEDED_KEY, '1')
       stored = [...stored, ...seedCampaigns().filter((c) => !stored.some((x) => x.id === c.id))]
-      localStorage.setItem(KEY, JSON.stringify(stored))
+      sharedStorage.setItem(KEY, JSON.stringify(stored))
     }
   } catch {
     /* storage unavailable: lasts until reload */
@@ -177,7 +178,7 @@ const listeners = new Set<() => void>()
 function write(next: SurveyCampaign[]) {
   campaigns = next
   try {
-    localStorage.setItem(KEY, JSON.stringify(next))
+    sharedStorage.setItem(KEY, JSON.stringify(next))
   } catch {
     /* ignore */
   }

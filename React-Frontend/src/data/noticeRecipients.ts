@@ -1,11 +1,12 @@
 import { useSyncExternalStore } from 'react'
+import { sharedStorage } from '../api/sharedStorage'
 
 /**
  * Who is informed for each product (owner's request, 22 Nov): people picked from the user directory (so each has a name, an email
  * and a role the Admin created), not a free title. A product can have several people. The job title beside the name is free text
  * the CX manager can edit. Everyone is treated as an internal user for now: an outside person needs a user first.
  *
- * Prototype: kept in this browser's localStorage. In the real platform it is a table of product, user and title.
+ * Prototype: kept in this browser's sharedStorage. In the real platform it is a table of product, user and title.
  */
 export interface Recipient {
   userId: string
@@ -19,7 +20,7 @@ const listeners = new Set<() => void>()
 
 function read(): Record<string, Recipient[]> {
   try {
-    const raw = localStorage.getItem(KEY)
+    const raw = sharedStorage.getItem(KEY)
     if (raw) return JSON.parse(raw) as Record<string, Recipient[]>
   } catch {
     /* storage unavailable: lasts until reload */
@@ -30,7 +31,7 @@ function read(): Record<string, Recipient[]> {
 function write(next: Record<string, Recipient[]>) {
   data = next
   try {
-    localStorage.setItem(KEY, JSON.stringify(next))
+    sharedStorage.setItem(KEY, JSON.stringify(next))
   } catch {
     /* ignore */
   }

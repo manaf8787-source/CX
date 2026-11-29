@@ -30,6 +30,7 @@ builder.Services.AddCors(o => o.AddPolicy("web", p => p.WithOrigins(corsOrigins)
 builder.Services.AddSingleton<AuditService>();
 builder.Services.AddSingleton<UserService>();
 builder.Services.AddSingleton<SettingsService>();
+builder.Services.AddSingleton<CollectionService>();
 builder.Services.AddSingleton<IVipPatterns, NoVipPatterns>();
 builder.Services.AddSingleton<SettingsFixClockInputs>();
 builder.Services.AddSingleton<IFixClockInputs>(sp => sp.GetRequiredService<SettingsFixClockInputs>());

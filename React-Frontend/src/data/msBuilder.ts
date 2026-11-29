@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { Bi, ProductId } from '../types'
+import { sharedStorage } from '../api/sharedStorage'
 
 /**
  * Mystery shopper checklists built in the portal (29 Nov, owner): dynamic forms with scoring, conditions (a question shows only after a
@@ -7,7 +8,7 @@ import type { Bi, ProductId } from '../types'
  * approves and publishes (or creates and publishes directly). Editing a published checklist makes a new version; visits already done
  * stay on the version they used. Scenarios are created the same way.
  *
- * Prototype: kept in this browser's localStorage. The three checklists that came with the portal stay as they are (copy one to start).
+ * Prototype: kept in this browser's sharedStorage. The three checklists that came with the portal stay as they are (copy one to start).
  */
 export type QuestionType = 'single' | 'multi' | 'dropdown' | 'yesno' | 'rating' | 'text' | 'file'
 
@@ -118,7 +119,7 @@ interface State {
 const KEY = 'psicx.msBuilder'
 function read(): State {
   try {
-    const raw = localStorage.getItem(KEY)
+    const raw = sharedStorage.getItem(KEY)
     if (raw) return { checklists: [], scenarios: [], ...(JSON.parse(raw) as Partial<State>) }
   } catch {
     /* storage unavailable */
@@ -130,7 +131,7 @@ const listeners = new Set<() => void>()
 function write(next: State) {
   state = next
   try {
-    localStorage.setItem(KEY, JSON.stringify(next))
+    sharedStorage.setItem(KEY, JSON.stringify(next))
   } catch {
     /* ignore */
   }

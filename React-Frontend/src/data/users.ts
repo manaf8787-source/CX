@@ -1,6 +1,10 @@
 import { useSyncExternalStore } from 'react'
 import type { EnvId, RoleId } from '../types'
 import { setPersonGrants } from '../auth/grants'
+import { apiEnabled } from '../api/config'
+import { api } from '../api/client'
+import { boot, SYNC_ERROR_EVENT } from '../api/collections'
+import type { ApiUser } from '../api/auth'
 
 /**
  * The user directory (owner's request, 19 Nov): nobody picks a role on the sign-in screen any more. A super admin invites people by
@@ -252,7 +256,27 @@ export const SEED_USERS: PortalUser[] = [
 let users: PortalUser[] = read()
 const listeners = new Set<() => void>()
 
+/** The backend's person in the directory's own shape. */
+export function fromApiUser(u: ApiUser & { invitedAt?: string; activatedAt?: string | null; invitedBy?: string | null }): PortalUser {
+  return {
+    id: u.id,
+    email: u.email,
+    name: u.name,
+    roleId: u.roleId,
+    customRoleId: u.customRoleId ?? undefined,
+    envId: u.envId ?? undefined,
+    status: u.status,
+    invitedAt: u.invitedAt ?? new Date(0).toISOString(),
+    activatedAt: u.activatedAt ?? undefined,
+    invitedBy: u.invitedBy ?? undefined,
+    canExport: u.canExport,
+    msAccess: u.msAccess ?? undefined,
+  }
+}
+
 function read(): PortalUser[] {
+  // With the backend on, the directory is the backend's (loaded when the portal opened); the sample directory is not used.
+  if (apiEnabled) return boot.directory.map(fromApiUser)
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (raw) {
@@ -284,12 +308,36 @@ function read(): PortalUser[] {
 
 function write(next: PortalUser[]) {
   users = next
+  if (apiEnabled) {
+    listeners.forEach((l) => l())
+    return
+  }
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
   } catch {
     /* ignore */
   }
   listeners.forEach((l) => l())
+}
+
+/**
+ * With the backend on, a change to the directory is also sent to it. The screen changes at once; the backend's answer then replaces
+ * the row (it is the one that decides), and a refusal puts the directory back as the backend has it.
+ */
+function send(call: () => Promise<unknown>, email?: string) {
+  if (!apiEnabled) return
+  void call()
+    .then((answer) => {
+      const a = answer as ApiUser | { user: ApiUser; inviteToken: string } | undefined
+      if (!a) return
+      const row = 'user' in a ? { ...fromApiUser(a.user), inviteToken: a.inviteToken } : fromApiUser(a)
+      write(users.map((u) => (u.id === row.id || (email && u.email === email) ? { ...u, ...row } : u)))
+    })
+    .catch(async (e: Error) => {
+      window.dispatchEvent(new CustomEvent(SYNC_ERROR_EVENT, { detail: { name: 'users', message: e.message } }))
+      const fresh = await api.get<ApiUser[]>('/users').catch(() => undefined)
+      if (fresh) write(fresh.map(fromApiUser))
+    })
 }
 
 function subscribe(listener: () => void) {
@@ -345,6 +393,7 @@ export function inviteUser(input: { email: string; name: string; roleId: RoleId;
     invitedBy: input.invitedBy,
   }
   write([...users, user])
+  send(() => api.post('/users/invite', { email, name: user.name, roleId: user.roleId, customRoleId: user.customRoleId ?? null, envId: user.envId ?? null }), email)
   return { ok: true, user }
 }
 
@@ -358,6 +407,7 @@ export function reissueInvite(id: string): PortalUser | undefined {
       return out
     }),
   )
+  if (out) send(() => api.post(`/users/${encodeURIComponent(id)}/reinvite`))
   return out
 }
 
@@ -369,20 +419,25 @@ export function setUserRole(id: string, roleId: RoleId, customRoleId?: string, e
         : u,
     ),
   )
+  const row = users.find((u) => u.id === id)
+  send(() => api.post(`/users/${encodeURIComponent(id)}/role`, { roleId, customRoleId: row?.customRoleId ?? null, envId: row?.envId ?? null }))
 }
 
 /** Gives or takes away the "Export data" privilege of one person (Super admin or Admin; recorded in the audit log by the page). */
 export function setUserExport(id: string, on: boolean) {
   write(users.map((u) => (u.id === id ? { ...u, canExport: on } : u)))
+  send(() => api.put(`/users/${encodeURIComponent(id)}/export`, { on }))
 }
 
 /** Gives or takes away Mystery shopper access (CX manager or Super admin; recorded in the audit log by the page). */
 export function setUserMsAccess(id: string, on: boolean) {
   write(users.map((u) => (u.id === id ? { ...u, msAccess: on } : u)))
+  send(() => api.put(`/users/${encodeURIComponent(id)}/ms-access`, { on }))
 }
 
 export function setUserStatus(id: string, status: 'active' | 'disabled') {
   write(users.map((u) => (u.id === id ? { ...u, status } : u)))
+  send(() => api.post(`/users/${encodeURIComponent(id)}/${status === 'active' ? 'reactivate' : 'deactivate'}`))
 }
 
 /** The invited person accepted: active from now on, the invitation code is spent. */
@@ -400,10 +455,12 @@ export function acceptInvite(id: string, name?: string): PortalUser | undefined 
 
 export function removeUser(id: string) {
   write(users.filter((u) => u.id !== id))
+  send(() => api.del(`/users/${encodeURIComponent(id)}/invitation`))
 }
 
 /** Back to the sample directory (the admin page's "Reset sample users"). */
 export function resetUsers() {
+  if (apiEnabled) return // the real directory is never reset to the sample one
   write(SEED_USERS.map((u) => ({ ...u })))
 }
 

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { listUsers, type PortalUser } from './users'
+import { sharedStorage } from '../api/sharedStorage'
 
 /**
  * Who is away (owner's request, 22 Nov): the CX manager marks a CX team member as on leave for a period. While they are away
@@ -22,7 +23,7 @@ const listeners = new Set<() => void>()
 
 function read(): Record<string, AwayPeriod> {
   try {
-    const raw = localStorage.getItem(KEY)
+    const raw = sharedStorage.getItem(KEY)
     if (raw) {
       const parsed = JSON.parse(raw)
       if (parsed && typeof parsed === 'object') return parsed as Record<string, AwayPeriod>
@@ -36,7 +37,7 @@ function read(): Record<string, AwayPeriod> {
 function write(next: Record<string, AwayPeriod>) {
   map = next
   try {
-    localStorage.setItem(KEY, JSON.stringify(next))
+    sharedStorage.setItem(KEY, JSON.stringify(next))
   } catch {
     /* ignore */
   }

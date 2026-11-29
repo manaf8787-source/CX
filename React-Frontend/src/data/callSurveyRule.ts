@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { Bi } from '../types'
+import { sharedStorage } from '../api/sharedStorage'
 
 /**
  * The survey after a call-center call (26 Nov, owner): one survey, CSAT + CES on one screen, sent only when the call was completed and
@@ -107,7 +108,7 @@ const KEY = 'psicx.callSurveyRule'
 
 function read(): CallSurveyRule {
   try {
-    const raw = localStorage.getItem(KEY)
+    const raw = sharedStorage.getItem(KEY)
     if (raw) return { ...CALL_SURVEY_DEFAULTS, ...(JSON.parse(raw) as Partial<CallSurveyRule>) }
   } catch {
     /* storage unavailable */
@@ -134,7 +135,7 @@ export function saveCallSurveyRule(next: CallSurveyRule) {
   // only completed results can send a survey, whatever was stored
   rule = { ...next, sendOn: next.sendOn.filter((r) => callResultInfo(r)?.completed) }
   try {
-    localStorage.setItem(KEY, JSON.stringify(rule))
+    sharedStorage.setItem(KEY, JSON.stringify(rule))
   } catch {
     /* ignore */
   }

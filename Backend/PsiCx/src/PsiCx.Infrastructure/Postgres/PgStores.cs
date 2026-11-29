@@ -272,3 +272,14 @@ public sealed class PgHrStore(IDocs d) : IHrStore
         => d.UpsertAsync("psi_hr_sync_log", [(model, "", new HrSyncEntry(model, label, count, at))], ct);
     public Task<IReadOnlyList<HrSyncEntry>> SyncLogAsync(CancellationToken ct = default) => d.ListAsync<HrSyncEntry>("psi_hr_sync_log", null, ct);
 }
+
+public sealed class PgCollectionStore(IDocs d) : ICollectionStore
+{
+    private const string T = "psi_collections";
+    public Task<IReadOnlyList<CollectionDoc>> AllAsync(CancellationToken ct = default) => d.ListAsync<CollectionDoc>(T, null, ct);
+    public Task<CollectionDoc?> GetAsync(string name, CancellationToken ct = default) => d.GetAsync<CollectionDoc>(T, name, ct);
+    public Task<bool> TrySaveAsync(CollectionDoc next, long expectedVersion, CancellationToken ct = default) =>
+        expectedVersion == 0
+            ? d.InsertAsync(T, next.Name, next, "", ct)
+            : d.ReplaceIfAsync(T, next.Name, next, "version", expectedVersion.ToString(System.Globalization.CultureInfo.InvariantCulture), ct);
+}

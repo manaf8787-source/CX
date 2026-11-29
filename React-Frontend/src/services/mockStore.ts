@@ -1,17 +1,66 @@
 import type * as MockData from './mockData'
 import { sleep } from '../utils/random'
+import { apiEnabled } from '../api/config'
+import { boot, collectionOfMock, storedValue, watchCollection } from '../api/collections'
 
 /**
- * The seeded sample data is generated in its own chunk, off the first-paint path.
- * Every repository call awaits `latency()` before touching `mock`, so the data is
- * always loaded by then. A real API replaces this module, not the call sites.
+ * Where the screens' data comes from.
+ *
+ * Without the backend (no VITE_API_URL): the generated sample data, as before, in its own chunk off the first-paint path.
+ * With the backend: the same names, filled from the database when the portal opened (see api/collections.ts), and every change
+ * sent back. Every repository call awaits `latency()` before touching `mock`, so the data is always loaded by then.
  */
 export let mock: typeof MockData
 
+/**
+ * Settings and reference lists the portal needs to work (rules, matrix, CRM mapping options, question sets, access matrix,
+ * glossary, feed list, survey moments). An empty database starts from these decided defaults; everything else starts empty.
+ */
+const DEFAULTS_WHEN_EMPTY = new Set([
+  'MOCK_RULES_CONFIG',
+  'MOCK_AI_ACCESS_MATRIX',
+  'MOCK_MAPPING',
+  'MOCK_MATRIX',
+  'MOCK_QUESTION_SETS',
+  'MOCK_WEEKLY_SAMPLE_SIZE',
+  'MOCK_GLOSSARY_TERMS',
+  'MOCK_SURVEY_TRIGGERS',
+  'MOCK_PRODUCT_SURVEY_MOMENTS',
+  'MOCK_FEEDS',
+])
+
+/** Signals come from the signal engine (GET /signals); patterns are worked out from them in the browser, as before. */
+const FROM_ENGINE = new Set(['MOCK_SIGNALS'])
+
+function emptyLike(v: unknown): unknown {
+  if (Array.isArray(v)) return []
+  if (v && typeof v === 'object') return {}
+  return v
+}
+
+function fromDatabase(sample: typeof MockData): typeof MockData {
+  const source = sample as unknown as Record<string, unknown>
+  const out: Record<string, unknown> = { ...source }
+  for (const key of Object.keys(source)) {
+    if (!key.startsWith('MOCK_')) continue
+    if (FROM_ENGINE.has(key)) {
+      out[key] = boot.signals
+      continue
+    }
+    const stored = storedValue<unknown>(collectionOfMock(key))
+    out[key] = stored !== undefined && stored !== null ? stored : DEFAULTS_WHEN_EMPTY.has(key) ? source[key] : emptyLike(source[key])
+  }
+  // after a change, each collection that changed is sent back
+  for (const key of Object.keys(out)) {
+    if (key.startsWith('MOCK_') && !FROM_ENGINE.has(key)) watchCollection(collectionOfMock(key), () => out[key])
+  }
+  return out as unknown as typeof MockData
+}
+
 const loaded = import('./mockData').then((m) => {
-  mock = m
+  mock = apiEnabled ? fromDatabase(m) : m
 })
 
 export async function latency(ms: number) {
-  await Promise.all([loaded, sleep(ms)])
+  await Promise.all([loaded, sleep(apiEnabled ? 0 : ms)])
 }

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { Bi } from '../types'
+import { sharedStorage } from '../api/sharedStorage'
 
 /**
  * What each BrightCall campaign is, and which portal campaign it belongs to (26 Nov, owner). A BrightCall campaign is usually the AI
@@ -47,7 +48,7 @@ const KEY = 'psicx.campaignLinks'
 type Overrides = Record<string, CampaignLink>
 function read(): Overrides {
   try {
-    const raw = localStorage.getItem(KEY)
+    const raw = sharedStorage.getItem(KEY)
     if (raw) return JSON.parse(raw) as Overrides
   } catch {
     /* storage unavailable */
@@ -87,7 +88,7 @@ export function setCampaignLink(campaign: string, link: CampaignLink | null) {
   overrides = next
   merged = build()
   try {
-    localStorage.setItem(KEY, JSON.stringify(next))
+    sharedStorage.setItem(KEY, JSON.stringify(next))
   } catch {
     /* ignore */
   }

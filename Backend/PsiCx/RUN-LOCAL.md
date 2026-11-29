@@ -30,7 +30,16 @@ Swagger (Development): http://localhost:5209/swagger
 
 ## 5. Connect the portal
 In `React-Frontend` create `.env.local` with `VITE_API_URL=http://localhost:5209`, then `npm run dev`.
-Sign in (Development only) through `POST /api/v1/auth/sign-in` with `{"credential":"admin@psi.sample"}`.
+Sign in on the portal's own sign-in page with a work email from the directory (Development only: no password is checked yet),
+for example `cx.manager@psi.sample`. Every screen then reads and saves the database (details: `React-Frontend/src/api/README.md`).
+
+## 6. Empty database, or the sample data?
+A new database is empty: the screens show nothing until real data arrives (only the settings and reference lists start from their
+decided defaults). To see the portal as it looks on the sample data, fill the database once, with the API running, from `React-Frontend`:
+```
+PSICX_SEED=1 VITE_API_URL=http://localhost:5209 npx vitest run -c vitest.api.config.ts --mode apitest seed
+```
+To start clean again: `psql -U postgres -c "DROP DATABASE psicx" -c "CREATE DATABASE psicx"` (this deletes everything in it).
 
 ## If something fails
 Paste the first error line. Likely causes: wrong password in the connection string; port 5432 busy; `dotnet restore` blocked by a proxy.

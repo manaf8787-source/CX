@@ -157,6 +157,10 @@ CREATE TABLE IF NOT EXISTS psi_meta (id text PRIMARY KEY, grp text NOT NULL DEFA
 CREATE INDEX IF NOT EXISTS ix_psi_meta_grp ON psi_meta (grp);
 CREATE INDEX IF NOT EXISTS ix_psi_meta_seq ON psi_meta (seq);
 COMMENT ON TABLE psi_meta IS 'Small single values (last refresh times)';
+CREATE TABLE IF NOT EXISTS psi_collections (id text PRIMARY KEY, grp text NOT NULL DEFAULT '', seq bigserial, data jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS ix_psi_collections_grp ON psi_collections (grp);
+CREATE INDEX IF NOT EXISTS ix_psi_collections_seq ON psi_collections (seq);
+COMMENT ON TABLE psi_collections IS 'Screen data with no engine yet, kept in the screens'' own shape; id = collection name (29 Nov)';
 CREATE TABLE IF NOT EXISTS psi_counters (name text PRIMARY KEY, value bigint NOT NULL);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_psi_users_email ON psi_users ((data->>'email'));
 CREATE INDEX IF NOT EXISTS ix_psi_users_token ON psi_users ((data->>'inviteTokenHash'));

@@ -1,4 +1,5 @@
 import type { Bi, ShopperCase, ShopperProposedAction, ShopperVisit } from '../types'
+import { sharedStorage } from '../api/sharedStorage'
 
 /**
  * Sample mystery shopper cases (owner, 24 Nov: "fill it with dummy data, I want to see what reaches the environment manager").
@@ -477,7 +478,7 @@ const SAVE_KEY = 'psicx.shopperCases.v2'
 export function loadShopperCases(): ShopperCase[] {
   const base = buildShopperSample()
   try {
-    const raw = localStorage.getItem(SAVE_KEY)
+    const raw = sharedStorage.getItem(SAVE_KEY)
     if (raw) {
       const byId = new Map((JSON.parse(raw) as ShopperCase[]).map((c) => [c.id, c]))
       return base.map((c) => byId.get(c.id) ?? c)
@@ -490,7 +491,7 @@ export function loadShopperCases(): ShopperCase[] {
 
 export function saveShopperCases(cases: ShopperCase[]) {
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(cases))
+    sharedStorage.setItem(SAVE_KEY, JSON.stringify(cases))
   } catch {
     /* in memory only */
   }

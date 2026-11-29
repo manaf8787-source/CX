@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import type { Bi, EnvId } from '../types'
 import { seededRandom, intBetween, pick } from '../utils/random'
+import { sharedStorage } from '../api/sharedStorage'
 
 /**
  * HR operations SLAs and KPIs, set in the portal (29 Nov, owner): Odoo has no SLAs, so HR (and the people HR allows) add, change or
@@ -240,7 +241,7 @@ export const DEFAULT_RULES: SlaRule[] = [
 const KEY = 'psicx.hrSlaRules'
 function read(): SlaRule[] {
   try {
-    const raw = localStorage.getItem(KEY)
+    const raw = sharedStorage.getItem(KEY)
     if (raw) return JSON.parse(raw) as SlaRule[]
   } catch {
     /* storage unavailable */
@@ -263,7 +264,7 @@ export function useSlaRules(): SlaRule[] {
 export function saveSlaRules(next: SlaRule[]) {
   rules = next
   try {
-    localStorage.setItem(KEY, JSON.stringify(next))
+    sharedStorage.setItem(KEY, JSON.stringify(next))
   } catch {
     /* ignore */
   }
@@ -407,7 +408,7 @@ export const DEFAULT_STAGE_MAP: StageMapRow[] = [
 const MAP_KEY = 'psicx.hrStageMap'
 function readMap(): StageMapRow[] {
   try {
-    const raw = localStorage.getItem(MAP_KEY)
+    const raw = sharedStorage.getItem(MAP_KEY)
     if (raw) return JSON.parse(raw) as StageMapRow[]
   } catch {
     /* storage unavailable */
@@ -429,7 +430,7 @@ export function useStageMap(): StageMapRow[] {
 export function saveStageMap(next: StageMapRow[]) {
   stageMap = next
   try {
-    localStorage.setItem(MAP_KEY, JSON.stringify(next))
+    sharedStorage.setItem(MAP_KEY, JSON.stringify(next))
   } catch {
     /* ignore */
   }

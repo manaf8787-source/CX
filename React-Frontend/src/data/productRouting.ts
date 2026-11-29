@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { PRODUCT_ROUTING, type ProductRouting } from './v38Reference'
 import type { Bi } from '../types'
+import { sharedStorage } from '../api/sharedStorage'
 
 /**
  * Who handles a case, per product (owner's request, 23 Nov): the four roles on every case (case owner, assigned to, corrective action
@@ -18,7 +19,7 @@ const KEY = 'psicx.productRouting'
 
 function read(): Overrides {
   try {
-    const raw = localStorage.getItem(KEY)
+    const raw = sharedStorage.getItem(KEY)
     if (raw) return JSON.parse(raw) as Overrides
   } catch {
     /* storage unavailable */
@@ -41,7 +42,7 @@ function write(next: Overrides) {
   overrides = next
   merged = build()
   try {
-    localStorage.setItem(KEY, JSON.stringify(next))
+    sharedStorage.setItem(KEY, JSON.stringify(next))
   } catch {
     /* ignore */
   }

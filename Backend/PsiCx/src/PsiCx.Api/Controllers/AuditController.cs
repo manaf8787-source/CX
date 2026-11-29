@@ -25,4 +25,17 @@ public sealed class AuditController(AuditService audit, ICurrentUser me) : Contr
         await audit.RecordAsync(me.Actor, AuditKind.PageOpened, body.Detail, body.Path, ct);
         return NoContent();
     }
+
+    /// <summary>
+    /// The browser reports an export it made itself (a CSV built on the page). The server cannot see those, so this second kind is
+    /// written by the client too [Proposed, 29 Nov]. Exports made by the server (the HR export) are written by the server.
+    /// </summary>
+    [HttpPost("exported")]
+    public async Task<IActionResult> Exported([FromBody] PageOpenedRequest body, CancellationToken ct)
+    {
+        if (me.Actor is null) return Unauthorized();
+        if (string.IsNullOrWhiteSpace(body.Path) || body.Path.Length > 300 || body.Detail is null) return BadRequest();
+        await audit.RecordAsync(me.Actor, AuditKind.DataExported, body.Detail, body.Path, ct);
+        return NoContent();
+    }
 }

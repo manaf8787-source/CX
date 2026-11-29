@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { sharedStorage } from '../api/sharedStorage'
 
 /**
  * Who calls whom on the Close-the-loop list (owner's request, 22 Nov): the CX manager gives each case to a CX team member, the team
@@ -26,7 +27,7 @@ const listeners = new Set<() => void>()
 
 function read(): Record<string, CallAssignment> {
   try {
-    const raw = localStorage.getItem(KEY)
+    const raw = sharedStorage.getItem(KEY)
     if (raw) {
       const parsed = JSON.parse(raw)
       if (parsed && typeof parsed === 'object') return parsed as Record<string, CallAssignment>
@@ -40,7 +41,7 @@ function read(): Record<string, CallAssignment> {
 function write(next: Record<string, CallAssignment>) {
   map = next
   try {
-    localStorage.setItem(KEY, JSON.stringify(next))
+    sharedStorage.setItem(KEY, JSON.stringify(next))
   } catch {
     /* ignore */
   }

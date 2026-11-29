@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { Bi } from '../types'
+import { sharedStorage } from '../api/sharedStorage'
 
 /**
  * AI agent settings (owner, 24 Nov: "do we need a configuration page" → a Settings tab on the AI team page, not a new page).
@@ -80,7 +81,7 @@ const KEY = 'psicx.agentSettings'
 
 function read(): Store {
   try {
-    const raw = localStorage.getItem(KEY)
+    const raw = sharedStorage.getItem(KEY)
     if (raw) {
       const s = JSON.parse(raw) as Partial<Store>
       return { settings: { ...DEFAULT_SETTINGS, ...(s.settings ?? {}) }, log: s.log ?? [] }
@@ -96,7 +97,7 @@ const listeners = new Set<() => void>()
 function write(next: Store) {
   cache = next
   try {
-    localStorage.setItem(KEY, JSON.stringify(next))
+    sharedStorage.setItem(KEY, JSON.stringify(next))
   } catch {
     /* in memory only */
   }

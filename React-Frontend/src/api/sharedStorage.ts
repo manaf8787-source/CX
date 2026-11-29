@@ -1,0 +1,59 @@
+import { apiEnabled } from './config'
+import { boot, collectionOfStore, saveCollection } from './collections'
+
+/**
+ * The small shared stores (gift register, reply library, product routing...) used to live in each browser's localStorage, so every
+ * person saw their own copy. With the backend on, the same calls read and write the database instead, and everyone sees one copy.
+ * Keys that belong to one browser only (language, theme, sidebar, tour, session) stay in localStorage.
+ */
+export const SHARED_KEYS = new Set([
+  'psicx.customRoles',
+  'psicx.gifts',
+  'psicx.maintEvaluations',
+  'psicx.marketingAudit',
+  'psicx.surveySets',
+  'psicx.surveyCampaigns',
+  'psicx.surveyCampaignsSeeded',
+  'psicx.callAssignments',
+  'psicx.away',
+  'psicx.agentSettings',
+  'psicx.noticeRecipients',
+  'psicx.productRouting',
+  'psicx.replyLibrary',
+  'psicx.shopperWorkflow',
+  'psicx.shopperCases',
+  'psicx.integrations',
+  'psicx.hrSlaRules',
+  'psicx.hrStageMap',
+  'psicx.brightcallMapping',
+  'psicx.callSurveyRule',
+  'psicx.campaignLinks',
+  'psicx.msBuilder',
+])
+
+const shared = (key: string) => apiEnabled && SHARED_KEYS.has(key)
+
+/** Heads and C-level are informed only and external shoppers keep nothing here: their browser never saves a store. */
+const readOnly = () => boot.me?.roleId === 'exec' || boot.me?.roleId === 'shopper'
+
+/** Same three calls as localStorage, so a store changes one word to move to the database. */
+export const sharedStorage = {
+  getItem(key: string): string | null {
+    if (!shared(key)) return localStorage.getItem(key)
+    const doc = boot.docs.get(collectionOfStore(key))
+    return doc ? JSON.stringify(doc.value) : null
+  },
+  setItem(key: string, value: string): void {
+    if (!shared(key)) return localStorage.setItem(key, value)
+    if (!boot.signedIn || readOnly()) return
+    const name = collectionOfStore(key)
+    // a store that writes what is already saved (a default written when the page loads) sends nothing
+    if (boot.docs.has(name) && JSON.stringify(boot.docs.get(name)!.value) === value) return
+    void saveCollection(name, JSON.parse(value))
+  },
+  removeItem(key: string): void {
+    if (!shared(key)) return localStorage.removeItem(key)
+    if (!boot.signedIn || readOnly()) return
+    void saveCollection(collectionOfStore(key), null)
+  },
+}

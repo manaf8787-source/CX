@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { Bi, EnvId } from '../types'
+import { sharedStorage } from '../api/sharedStorage'
 
 /**
  * Maintenance follow-up (owner, 25 Nov): how the PSI property-management follow-up team (the checkers who log a repair, chase it and
@@ -396,7 +397,7 @@ let snapshot = [...seedEvaluations(), ...added]
 const listeners = new Set<() => void>()
 function read(): Evaluation[] {
   try {
-    const raw = localStorage.getItem(KEY)
+    const raw = sharedStorage.getItem(KEY)
     return raw ? (JSON.parse(raw) as Evaluation[]) : []
   } catch {
     return []
@@ -406,7 +407,7 @@ export function addEvaluation(e: Omit<Evaluation, 'id' | 'at'>) {
   const ev: Evaluation = { ...e, id: `ev-${Date.now()}`, at: Date.now() }
   added = [...added.filter((x) => !(x.requestId === e.requestId && x.rater === e.rater)), ev]
   try {
-    localStorage.setItem(KEY, JSON.stringify(added))
+    sharedStorage.setItem(KEY, JSON.stringify(added))
   } catch {
     /* private window: keep it for this session */
   }

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { Bi, EnvId, RoleId, Severity, ShopperActionKind } from '../types'
+import { sharedStorage } from '../api/sharedStorage'
 
 /**
  * Mystery shopper workflow as configuration (owner, 24 Nov: "build it so we control it later; it must be dynamic; everything ready for the
@@ -91,7 +92,7 @@ const KEY = 'psicx.shopperWorkflow'
 
 function read(): Store {
   try {
-    const raw = localStorage.getItem(KEY)
+    const raw = sharedStorage.getItem(KEY)
     if (raw) {
       const s = JSON.parse(raw) as Partial<Store>
       const c = s.config ?? DEFAULT_WORKFLOW
@@ -117,7 +118,7 @@ const listeners = new Set<() => void>()
 function write(next: Store) {
   cache = next
   try {
-    localStorage.setItem(KEY, JSON.stringify(next))
+    sharedStorage.setItem(KEY, JSON.stringify(next))
   } catch {
     /* in memory only */
   }

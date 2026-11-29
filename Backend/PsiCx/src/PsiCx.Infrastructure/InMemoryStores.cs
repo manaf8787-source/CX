@@ -379,3 +379,30 @@ public sealed class InMemoryMsAssignmentStore : IMsAssignmentStore
     public Task<IReadOnlyList<MsAnswer>> AnswersAsync(string assignmentId, CancellationToken ct = default) { lock (_gate) return Task.FromResult<IReadOnlyList<MsAnswer>>(_answers.GetValueOrDefault(assignmentId)?.ToList() ?? []); }
     public Task ReplaceAnswersAsync(string assignmentId, IReadOnlyList<MsAnswer> answers, CancellationToken ct = default) { lock (_gate) _answers[assignmentId] = answers.ToList(); return Task.CompletedTask; }
 }
+
+public sealed class InMemoryCollectionStore : ICollectionStore
+{
+    private readonly Dictionary<string, CollectionDoc> _docs = new(StringComparer.Ordinal);
+    private readonly object _gate = new();
+
+    public Task<IReadOnlyList<CollectionDoc>> AllAsync(CancellationToken ct = default)
+    {
+        lock (_gate) return Task.FromResult<IReadOnlyList<CollectionDoc>>(_docs.Values.ToList());
+    }
+
+    public Task<CollectionDoc?> GetAsync(string name, CancellationToken ct = default)
+    {
+        lock (_gate) return Task.FromResult(_docs.TryGetValue(name, out var d) ? d : null);
+    }
+
+    public Task<bool> TrySaveAsync(CollectionDoc next, long expectedVersion, CancellationToken ct = default)
+    {
+        lock (_gate)
+        {
+            var current = _docs.TryGetValue(next.Name, out var d) ? d.Version : 0;
+            if (current != expectedVersion) return Task.FromResult(false);
+            _docs[next.Name] = next;
+            return Task.FromResult(true);
+        }
+    }
+}

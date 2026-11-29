@@ -1,5 +1,4 @@
 import { latency, mock } from './mockStore'
-import { apiEnabled, listFixes, listInvestigations, listPatterns, listSignals } from '../api'
 import { buildSurveyResponses, type SurveyResponse } from './surveyResponses'
 import { fixTitle } from '@/data/fixProblem'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -67,14 +66,12 @@ async function fetchEffortSummary(personId: string) {
 }
 
 async function fetchSignals(env: EnvScope = 'all') {
-  if (apiEnabled) return listSignals(env) // the backend filters by environment
   await latency(LATENCY_MS)
   return env === 'all' ? mock.MOCK_SIGNALS : mock.MOCK_SIGNALS.filter((s) => inEnvScope(env, s.envId))
 }
 
 /** B17: patterns are computed from the rules configuration at read time (memoised), never stored. */
 async function fetchPatterns(env: EnvScope = 'all') {
-  if (apiEnabled) return listPatterns(env) // the backend computes them from the rules setting
   await latency(LATENCY_MS)
   const rules = rulesFromConfig(mock.MOCK_RULES_CONFIG)
   const signals = env === 'all' ? mock.MOCK_SIGNALS : mock.MOCK_SIGNALS.filter((s) => inEnvScope(env, s.envId))
@@ -102,7 +99,6 @@ function scopedLoop(env: EnvScope) {
 }
 
 async function fetchCorrectiveActions(env: EnvScope = 'all') {
-  if (apiEnabled) return listFixes(env)
   await latency(LATENCY_MS)
   return scopedFixes(env)
 }
@@ -113,7 +109,6 @@ async function fetchShopperCases(env: EnvScope = 'all') {
 }
 
 async function fetchInvestigations(env: EnvScope = 'all') {
-  if (apiEnabled) return listInvestigations()
   await latency(LATENCY_MS)
   if (env === 'all') return mock.MOCK_INVESTIGATIONS
   const { patternById, signalById } = scopeIndex()

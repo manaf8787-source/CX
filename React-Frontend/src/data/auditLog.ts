@@ -1,5 +1,8 @@
 import { useSyncExternalStore } from 'react'
 import type { Bi, RoleId } from '../types'
+import { apiEnabled } from '../api/config'
+import { api } from '../api/client'
+import { boot } from '../api/collections'
 
 /**
  * The audit log (owner's request, 19 Nov): for every user, which pages they opened and what they did, with the date, day and time.
@@ -71,6 +74,8 @@ let entries: AuditEntry[] = read()
 const listeners = new Set<() => void>()
 
 function read(): AuditEntry[] {
+  // with the backend on, the log is the server's (the Super admin's copy was loaded when the portal opened)
+  if (apiEnabled) return boot.audit
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (raw) {
@@ -85,6 +90,10 @@ function read(): AuditEntry[] {
 
 function write(next: AuditEntry[]) {
   entries = next
+  if (apiEnabled) {
+    listeners.forEach((l) => l())
+    return
+  }
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
   } catch {
@@ -128,6 +137,12 @@ export function audit(actor: Actor, kind: AuditKind, detail: Bi, path: string = 
     path,
   }
   write([entry, ...entries].slice(0, CAP))
+  // With the backend on, the server writes its own entries (sign-in, sign-out, users, every save). The browser reports only what the
+  // server cannot see: a page opened, an export built on the page.
+  if (apiEnabled && boot.signedIn) {
+    if (kind === 'page_opened') void api.post('/audit/page-opened', { detail, path }).catch(() => undefined)
+    if (kind === 'data_exported') void api.post('/audit/exported', { detail, path }).catch(() => undefined)
+  }
 }
 
 export function listAudit(): AuditEntry[] {
@@ -136,6 +151,7 @@ export function listAudit(): AuditEntry[] {
 
 /** The super admin's "Clear log" (prototype only: a real log is never cleared). */
 export function clearAudit() {
+  if (apiEnabled) return // the server's log is never cleared
   write([])
 }
 
