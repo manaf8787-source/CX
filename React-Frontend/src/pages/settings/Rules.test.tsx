@@ -21,7 +21,9 @@ describe('Rules page (v40 F16, F22)', () => {
     // the superseded template: no "Pending" cells, no "Cells pending" badge, no per-category columns
     expect(screen.queryByText('Cells pending')).not.toBeInTheDocument()
     expect(screen.queryAllByText('Pending')).toHaveLength(0)
-    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    // (the What-if tables further down the page are about patterns, not the matrix)
+    const decision4 = screen.getByText('Decision 4 · The escalation matrix').closest('section')!
+    expect(within(decision4).queryByRole('table')).not.toBeInTheDocument()
     // the six principles stay
     expect(screen.getByText('Heads and C-level are informed only.')).toBeInTheDocument()
   })

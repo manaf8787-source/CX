@@ -231,13 +231,13 @@ describe('"How do I use this?" replays the guided tour (v41 F28)', () => {
   }
   const replay = () => screen.getByRole('button', { name: 'How do I use this?' })
 
-  it('is a pill at the bottom of the menu, above the role card, and starts the tour from step 1', async () => {
+  // 24 Nov (owner): the help pair at the bottom of the menu, the tour first and "What the terms mean" under it (the demo role card is gone)
+  it('is a pill at the bottom of the menu, above "What the terms mean", and starts the tour from step 1', async () => {
     renderTourShell()
     const nav = screen.getByRole('navigation', { name: 'Main navigation' })
     const button = within(nav).getByRole('button', { name: 'How do I use this?' })
     expect(button).toHaveTextContent('How do I use this?')
-    // above "Viewing as (demo)"
-    expect(button.compareDocumentPosition(within(nav).getByText('Viewing as (demo)')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(button.compareDocumentPosition(within(nav).getByRole('button', { name: /What the terms mean/ })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     await userEvent.click(button)
     const card = await screen.findByRole('dialog', { name: 'One line, six steps' })
     expect(within(card).getByText(/Tour/)).toHaveTextContent('Tour 1 / 13')

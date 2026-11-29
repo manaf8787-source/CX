@@ -75,9 +75,9 @@ export const SOURCE_LABEL: Record<LeadSource, Bi> = {
 export const OWNER_LABEL: Record<Owner, Bi> = {
   ai: { en: 'AI (chatbot, AI call)', ar: 'الذكاء الاصطناعي (الشات، المكالمة الآلية)' },
   cs: { en: 'Customer Support', ar: 'خدمة العملاء' },
-  qa: { en: 'Agent QA', ar: 'Agent QA' },
+  qa: { en: 'Agent QA', ar: 'تدقيق الوكيل (QA)' },
   agent: { en: 'Sales agent', ar: 'وكيل المبيعات' },
-  return_qa: { en: 'Return QA', ar: 'Return QA' },
+  return_qa: { en: 'Return QA', ar: 'تدقيق الإرجاع (QA)' },
 }
 export const STAGE_LABEL: Record<OppStage, Bi> = {
   assigned: { en: 'Handed to an agent', ar: 'سُلّم لوكيل' },

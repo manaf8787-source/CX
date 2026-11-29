@@ -55,19 +55,19 @@ describe('StatusBadge', () => {
 })
 
 describe('PageHeader', () => {
-  it('has one h1, a description, the sample-data state, the terms button and the actions last', () => {
+  // 24 Nov: the sample-data badge is off by default (the sample tags were taken off the pages); a page can still ask for it
+  it('has one h1, a description and the actions; no sample-data state unless asked', () => {
     renderWithProviders(<PageHeader title="Signals" description="What hurt a customer" actions={<button>Add signal</button>} />)
     expect(screen.getByRole('heading', { level: 1, name: 'Signals' })).toBeInTheDocument()
     expect(screen.getByText('What hurt a customer')).toBeInTheDocument()
-    expect(screen.getByText('Sample data — nothing is sent')).toBeInTheDocument()
-    const buttons = screen.getAllByRole('button').map((b) => b.textContent)
-    expect(buttons.at(-1)).toBe('Add signal')
-    expect(buttons).toContain('What the terms mean')
+    expect(screen.queryByText('Sample data — nothing is sent')).not.toBeInTheDocument()
+    // 24 Nov (owner): "What the terms mean" moved to the sidebar, so the header carries the page's own actions only
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Add signal'])
   })
 
-  it('can leave out the sample-data state', () => {
-    renderWithProviders(<PageHeader title="Login" sample={false} />)
-    expect(screen.queryByText('Sample data — nothing is sent')).not.toBeInTheDocument()
+  it('shows the sample-data state when asked', () => {
+    renderWithProviders(<PageHeader title="Login" sample />)
+    expect(screen.getByText('Sample data — nothing is sent')).toBeInTheDocument()
   })
 })
 

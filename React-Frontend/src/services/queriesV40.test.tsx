@@ -43,7 +43,8 @@ import { usePublicMentions } from './referenceQueries'
 import { AGENT_JDS, PUBLIC_MENTIONS } from '@/data/v38Reference'
 import { RULE_IDS, rulesFromConfig } from '@/utils/ruleValues'
 import { fixDue } from '@/utils/fixClock'
-import type { MatrixCellRow } from '@/types'
+import type { MatrixCellRow, ProductId } from '@/types'
+import { detectPatterns } from '@/utils/patterns'
 import { MON_FRI } from '@/utils/workingDays'
 
 const ready = <T,>(q: { data: T | undefined }) => expect(q.data).toBeDefined()
@@ -89,16 +90,17 @@ describe('env-aware reads (v40 F14): the environment is part of the query key', 
     for (const p of result.current.patterns.data!) for (const id of p.signalIds) expect(byId.get(id)?.envId).toBe('dub')
   })
 
+  // four CRM feeds and one feed per public channel; the LinkedIn feed (down) is shared, so it counts in every environment
   it('the feeds in scope follow the switch: the late PSI Assets CRM counts only for All and PSI Assets', async () => {
     const { result } = renderHookWithProviders(() => ({ scope: useEnvScope(), feeds: useFeedScope(), all: useFeeds() }))
     await waitFor(() => ready(result.current.feeds))
-    expect(result.current.all.data).toHaveLength(8)
-    expect(result.current.feeds.data).toMatchObject({ lateCount: 1 })
+    expect(result.current.all.data).toHaveLength(12)
+    expect(result.current.feeds.data).toMatchObject({ lateCount: 2 })
     act(() => result.current.scope.setEnv('dub'))
-    await waitFor(() => expect(result.current.feeds.data?.lateCount).toBe(0))
-    expect(result.current.feeds.data?.feeds.map((f) => f.id)).toEqual(['crm_dub', 'wa', 'ai', 'app', 'sv', 'pub'])
-    act(() => result.current.scope.setEnv('ast'))
     await waitFor(() => expect(result.current.feeds.data?.lateCount).toBe(1))
+    expect(result.current.feeds.data?.feeds.map((f) => f.id)).toEqual(['crm_dub', 'wa', 'ai', 'app', 'sv', 'pub_fb', 'pub_ig', 'pub_li', 'pub_g'])
+    act(() => result.current.scope.setEnv('ast'))
+    await waitFor(() => expect(result.current.feeds.data?.lateCount).toBe(2))
   })
 })
 
@@ -109,8 +111,9 @@ describe('patterns computed from the rules at read time (v40 B17, F16)', () => {
     expect(result.current.rules.patterns.sameIssueMin).toBe(5)
     const before = result.current.patterns.data!.filter((p) => p.thresholdKind === 'same_issue')
     expect(before.length).toBeGreaterThan(0)
-    // The seeded patterns are the default-rule patterns.
-    expect(result.current.patterns.data!.map((p) => p.id)).toEqual(mock.MOCK_PATTERNS.map((p) => p.id))
+    // The seeded patterns are found again under the default rules (with those of the environment top-up of 25 Nov, see patterns.test.ts).
+    for (const p of mock.MOCK_PATTERNS) expect(result.current.patterns.data!.some((x) => x.id === p.id), p.id).toBe(true)
+    const idsBefore = result.current.patterns.data!.map((p) => p.id)
 
     await act(() => result.current.update.mutateAsync({ id: RULE_IDS.sameIssue, value: 50 }))
     await waitFor(() => expect(result.current.patterns.data!.filter((p) => p.thresholdKind === 'same_issue')).toHaveLength(0))
@@ -119,7 +122,7 @@ describe('patterns computed from the rules at read time (v40 B17, F16)', () => {
     await act(() => result.current.update.mutateAsync({ id: RULE_IDS.sameIssue, value: 5 }))
     await waitFor(() => expect(result.current.patterns.data!.filter((p) => p.thresholdKind === 'same_issue').length).toBe(before.length))
     // Ids stay stable through the round trip, so a fix stays attached to its pattern.
-    expect(result.current.patterns.data!.map((p) => p.id)).toEqual(mock.MOCK_PATTERNS.map((p) => p.id))
+    expect(result.current.patterns.data!.map((p) => p.id)).toEqual(idsBefore)
   })
 
   it('the working week is a rule: a count in value rebuilds the weekdays, days sets them', async () => {
@@ -218,10 +221,11 @@ describe('my inbox, indicators and the brief (v40 F03, F09, F20)', () => {
     for (let i = 1; i < result.current.data!.length; i++) expect(result.current.data![i - 1].priority).toBeGreaterThanOrEqual(result.current.data![i].priority)
   })
 
-  it('the Internal Audit and Marketing Lead has the weekly sample and the campaign audit rows; HR manager has an empty inbox', async () => {
+  // 23 Nov (owner): no clearance before a run, so one campaign row: "Audit after the run"
+  it('the Internal Audit and Marketing Lead has the campaign audit row and the weekly sample; HR manager has an empty inbox', async () => {
     const audit = renderHookWithProviders(() => useInbox(), { role: 'auditmkt' })
     await waitFor(() => ready(audit.result.current))
-    expect(audit.result.current.data!.map((i) => i.kind)).toEqual(['caud', 'sample', 'caud2'])
+    expect(audit.result.current.data!.map((i) => i.kind)).toEqual(['caud2', 'sample'])
     const hr = renderHookWithProviders(() => useInbox(), { role: 'hrmgr' })
     await waitFor(() => ready(hr.result.current))
     expect(hr.result.current.data).toEqual([])
@@ -244,8 +248,8 @@ describe('my inbox, indicators and the brief (v40 F03, F09, F20)', () => {
     expect(b.signals.patternsOverLine).toBeGreaterThan(0)
     expect(b.fixes.proposed).toBe(mock.MOCK_CORRECTIVE_ACTIONS.filter((f) => f.status === 'proposed').length)
     expect(b.loop.open).toBe(mock.MOCK_DETRACTOR_CALL_ITEMS.filter((l) => l.status !== 'done').length)
-    expect(b.publicMentions).toMatchObject({ last30: 16, target: 48 })
-    expect(b.sample).toEqual({ toRead: 26, read: 0 }) // the CX manager's own part of the sample (v42.1), not the original fifty
+    expect(b.publicMentions).toMatchObject({ last30: PUBLIC_MENTIONS.length, target: 48 })
+    expect(b.sample).toEqual({ toRead: mock.MOCK_WEEKLY_SAMPLE.filter((i) => i.reader === 'cx').length, read: 0 }) // the CX manager's own part (v42.1)
   })
 })
 
@@ -341,23 +345,16 @@ describe('registers: mapping, matrix, questions, sample, mentions, no answer', (
     expect(result.current.re.data).toHaveLength(4)
     expect(result.current.all.data).toHaveLength(13)
     await waitFor(() => expect(result.current.wl.data?.map((s) => s.id)).toEqual(['setup', 'call', 'addp', 'nps']))
-    // every product has a set now: empty the Wallet's in the sample to keep the empty answer covered, then put them back
-    const wallet = mock.MOCK_QUESTION_SETS.filter((s) => s.product === 'wl')
-    const others = mock.MOCK_QUESTION_SETS.filter((s) => s.product !== 'wl')
-    mock.MOCK_QUESTION_SETS.splice(0, mock.MOCK_QUESTION_SETS.length, ...others)
-    try {
-      await act(() => result.current.wl.refetch())
-      await waitFor(() => expect(result.current.wl.data).toEqual([]))
-    } finally {
-      mock.MOCK_QUESTION_SETS.push(...wallet)
-    }
+    // every product has a set now (the sets live in the editable store, data/surveyEditor.ts): a product with none gets an empty list
+    const none = renderHookWithProviders(() => useQuestionSets('none' as ProductId))
+    await waitFor(() => expect(none.result.current.data).toEqual([]))
   })
 
   it('judges the weekly sample: a verdict counts as read, wrong counts as a test, accuracy follows', async () => {
     const { result } = renderHookWithProviders(() => ({ sample: useWeeklySample(), judge: useJudgeSample() }))
     await waitFor(() => ready(result.current.sample))
-    // the CX manager reads the content rows (v42.1): 4 fixes, 12 briefs and 10 readings, not the original fifty
-    expect(result.current.sample.data).toMatchObject({ size: 26, reader: 'cx', read: 0, wrong: 0, accuracyPct: null })
+    // the CX manager reads the content rows (v42.1): the fixes, 12 briefs and 10 readings, not the original fifty
+    expect(result.current.sample.data).toMatchObject({ size: mock.MOCK_WEEKLY_SAMPLE.filter((i) => i.reader === 'cx').length, reader: 'cx', read: 0, wrong: 0, accuracyPct: null })
     expect(new Date(result.current.sample.data!.due + 'T00:00:00').getDay()).toBe(4) // every Thursday
     const [a, b, c] = result.current.sample.data!.items
     await act(() => result.current.judge.mutateAsync({ id: a.id, right: true }))
@@ -456,10 +453,11 @@ describe('the environment switch narrows everything (decided 18 Nov)', () => {
     const allLoop = result.current.loop.data!.length
     expect(allFixes).toBe(mock.MOCK_CORRECTIVE_ACTIONS.length)
     expect(allLoop).toBe(mock.MOCK_DETRACTOR_CALL_ITEMS.length)
-    expect(result.current.mentions.data).toHaveLength(16)
+    expect(result.current.mentions.data).toHaveLength(PUBLIC_MENTIONS.length)
 
     act(() => result.current.scope.setEnv('ast'))
-    const patternById = new Map(mock.MOCK_PATTERNS.map((p) => [p.id, p]))
+    // the patterns as the page computes them at read time (with the environment top-up of 25 Nov)
+    const patternById = new Map(detectPatterns(mock.MOCK_SIGNALS, { windowDays: 30 }).map((p) => [p.id, p]))
     const signalById = new Map(mock.MOCK_SIGNALS.map((s) => [s.id, s]))
     await waitFor(() => expect(result.current.loop.data?.every((l) => l.envId === 'ast')).toBe(true))
     expect(result.current.loop.data!.length).toBe(mock.MOCK_DETRACTOR_CALL_ITEMS.filter((l) => l.envId === 'ast').length)
@@ -467,8 +465,9 @@ describe('the environment switch narrows everything (decided 18 Nov)', () => {
     const expectedFixes = mock.MOCK_CORRECTIVE_ACTIONS.filter((f) => inScopeAny('ast', envsOfFix(f, patternById, signalById)))
     await waitFor(() => expect(result.current.fixes.data?.map((f) => f.id)).toEqual(expectedFixes.map((f) => f.id)))
     await waitFor(() => expect(result.current.investigations.data?.every((i) => inScopeAny('ast', envsOfFix(i, patternById, signalById)))).toBe(true))
-    await waitFor(() => expect(result.current.mentions.data?.every((m) => m.environment === 'PSI Assets')).toBe(true))
-    expect(result.current.mentions.data!.length).toBe(PUBLIC_MENTIONS.filter((m) => m.environment === 'PSI Assets').length)
+    // a comment not placed in an environment yet (an app store review) shows in every environment until someone places it
+    await waitFor(() => expect(result.current.mentions.data?.every((m) => m.environment === 'PSI Assets' || !m.environment)).toBe(true))
+    expect(result.current.mentions.data!.length).toBe(PUBLIC_MENTIONS.filter((m) => m.environment === 'PSI Assets' || !m.environment).length)
     const personEnv = new Map(mock.MOCK_PERSONS.map((p) => [p.id, p.envId]))
     await waitFor(() => expect(result.current.handoffs.data?.every((h) => personEnv.get(h.personId) === 'ast')).toBe(true))
     await waitFor(() => expect(result.current.home.data?.journeysViewed).toBe(mock.MOCK_PERSONS.filter((p) => p.envId === 'ast').length))
@@ -484,7 +483,7 @@ describe('the environment switch narrows everything (decided 18 Nov)', () => {
     await waitFor(() => ready(result.current.loop))
     await waitFor(() => ready(result.current.mentions))
     expect(result.current.loop.data!.every((l) => l.envId === 'dub')).toBe(true)
-    expect(result.current.mentions.data!.every((m) => m.environment === 'Dubai')).toBe(true)
+    expect(result.current.mentions.data!.every((m) => m.environment === 'Dubai' || !m.environment)).toBe(true)
     expect(result.current.fixes.data!.length).toBeLessThanOrEqual(mock.MOCK_CORRECTIVE_ACTIONS.length)
   })
 })
@@ -672,7 +671,8 @@ describe('the weekly sample is split by reader (v42.1 F32): every consumer count
   const readOf = (reader: 'cx' | 'audit') => own(reader).filter((i) => i.verdict !== null).length
 
   it('useWeeklySample returns the signed-in role\'s own part: audit rows for the Internal Audit and Marketing Lead, content rows for the CX manager, the CX team and the Executive', async () => {
-    for (const [role, reader, size] of [['cxmgr', 'cx', 26], ['cxteam', 'cx', 26], ['exec', 'cx', 26], ['auditmkt', 'audit', 35]] as const) {
+    const cx = own('cx').length
+    for (const [role, reader, size] of [['cxmgr', 'cx', cx], ['cxteam', 'cx', cx], ['exec', 'cx', cx], ['auditmkt', 'audit', 35]] as const) {
       const { result, unmount } = renderHookWithProviders(() => useWeeklySample(), { role })
       await waitFor(() => ready(result.current))
       expect(result.current.data, role).toMatchObject({ reader, size })
@@ -683,7 +683,7 @@ describe('the weekly sample is split by reader (v42.1 F32): every consumer count
     }
   })
 
-  it('the daily brief and the inbox say the same number as the page: 35 for audit, 26 for the CX manager\'s brief; nothing new on the CX inbox', async () => {
+  it('the daily brief and the inbox say the same number as the page: 35 for audit, the content rows for the CX manager\'s brief; nothing new on the CX inbox', async () => {
     const audit = renderHookWithProviders(() => ({ brief: useBriefInputs(), inbox: useInbox() }), { role: 'auditmkt' })
     await waitFor(() => ready(audit.result.current.brief))
     await waitFor(() => ready(audit.result.current.inbox))
@@ -693,7 +693,7 @@ describe('the weekly sample is split by reader (v42.1 F32): every consumer count
     const cx = renderHookWithProviders(() => ({ brief: useBriefInputs(), inbox: useInbox() }), { role: 'cxmgr' })
     await waitFor(() => ready(cx.result.current.brief))
     await waitFor(() => ready(cx.result.current.inbox))
-    expect(cx.result.current.brief.data!.sample).toEqual({ toRead: 26, read: readOf('cx') })
+    expect(cx.result.current.brief.data!.sample).toEqual({ toRead: own('cx').length, read: readOf('cx') })
     expect(cx.result.current.inbox.data!.some((i) => i.kind === 'sample')).toBe(false)
     cx.unmount()
   })
@@ -726,16 +726,17 @@ describe('the weekly sample is split by reader (v42.1 F32): every consumer count
   })
 })
 
-describe('public replies (decided 18 Nov): Marketing owns them, CX watches the clock', () => {
-  it('every mention names Marketing as the owner, and a mention past 48 hours without a reply is a breach CX raises a signal for', async () => {
+describe('public replies: the CX team owns them (23 Nov), with the 48-hour clock', () => {
+  it('every mention names the CX team as the owner, and a mention past 48 hours without a reply is a breach', async () => {
     const { usePublicReplyBreaches } = await import('./queriesV40')
     const { result } = renderHookWithProviders(() => ({ breaches: usePublicReplyBreaches(), brief: useBriefInputs(), mark: useMarkReplied() }))
     await waitFor(() => ready(result.current.breaches))
     await waitFor(() => ready(result.current.brief))
-    const unreplied = PUBLIC_MENTIONS.filter((m) => !m.replied)
-    expect(result.current.breaches.data!.length).toBe(unreplied.length) // the sample's mentions are all older than 48 hours
+    // two sample mentions are dated today and yesterday, so they are still inside the 48 hours
+    const unreplied = PUBLIC_MENTIONS.filter((m) => !m.replied && Date.now() - Date.parse(m.date) > 48 * 3_600_000)
+    expect(result.current.breaches.data!.length).toBe(unreplied.length)
     expect(result.current.brief.data!.publicMentions.overdue).toBe(unreplied.length)
-    for (const m of PUBLIC_MENTIONS) expect(m.owner.en).toBe('Marketing · channel owner')
+    for (const m of PUBLIC_MENTIONS) expect(m.owner.en).toBe('CX team')
     const first = unreplied[0]
     await act(() => result.current.mark.mutateAsync({ id: first.id }))
     await waitFor(() => expect(result.current.breaches.data!.some((m) => m.id === first.id)).toBe(false))

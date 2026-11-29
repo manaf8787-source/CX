@@ -16,7 +16,7 @@ import {
  * mock registers so it survives navigation. A real API replaces this module; the hooks in `campaignAuditQueries.ts` are the seam.
  *
  * The rules live here, not only in the buttons, so no caller can get round them:
- * - only the Internal Audit and Marketing Lead and the CX manager mark checks and decide (`canEditCampaignAudit`);
+ * - only the Internal Audit and Marketing Lead marks checks and decides (`canEditCampaignAudit`; 22 Nov, owner: not CX);
  * - "Cleared to run" needs all five checks passed, "Send back" at least one failed [Proposed: the prototype lets either be pressed at any time];
  * - changing a check after a verdict withdraws the verdict (the campaign waits for clearance again) [Proposed];
  * - the checks and the verdict are closed once the campaign has started [Proposed];
@@ -75,7 +75,7 @@ export interface CampaignAuditStore {
   list(): AuditCampaignView[]
   setCheck(input: { id: string; check: CheckId; value: boolean | null; by: RoleId }): AuditCampaignView
   setVerdict(input: { id: string; verdict: Verdict; by: RoleId }): AuditCampaignView
-  /** The gate: starts a cleared campaign, refuses any other. */
+  /** Starts a campaign that has not started (23 Nov, owner: no clearance is needed first; the audit is after the run). */
   start(input: { id: string; by: RoleId }): AuditCampaignView
   finish(input: { id: string; by: RoleId }): AuditCampaignView
   /** Back to the seeded state (tests). */
@@ -124,7 +124,7 @@ export function createCampaignAuditStore(
   }
 
   const mayEdit = (by: RoleId) => {
-    if (!canEditCampaignAudit(by)) throw new CampaignAuditError('not_allowed', 'Only the Internal Audit and Marketing Lead and the CX manager mark checks and decide')
+    if (!canEditCampaignAudit(by)) throw new CampaignAuditError('not_allowed', 'Only the Internal Audit and Marketing Lead marks checks and decides')
   }
 
   const mayRun = (c: AuditCampaign, by: RoleId) => {

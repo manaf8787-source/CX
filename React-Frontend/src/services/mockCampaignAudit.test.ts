@@ -68,9 +68,10 @@ describe('the campaign audit register (v42.1 F33)', () => {
     expect(view('MC-103').failed).toEqual(['people', 'chan', 'money'])
   })
 
-  it('only the Internal Audit and Marketing Lead and the CX manager may mark checks or decide', () => {
-    for (const by of ['auditmkt', 'cxmgr'] as RoleId[]) expect(code(() => store.setCheck({ id: 'MC-103', check: 'people', value: true, by })), by).toBeUndefined()
-    for (const by of ['cxteam', 'marketing', 'exec', 'envmgmt', 'ld', 'hrmgr'] as RoleId[]) {
+  // 22 Nov (owner): the campaign audit belongs to the Internal Audit and Marketing Lead, not to CX
+  it('only the Internal Audit and Marketing Lead may mark checks or decide', () => {
+    expect(code(() => store.setCheck({ id: 'MC-103', check: 'people', value: true, by: 'auditmkt' }))).toBeUndefined()
+    for (const by of ['cxmgr', 'cxteam', 'marketing', 'exec', 'envmgmt', 'ld', 'hrmgr'] as RoleId[]) {
       expect(code(() => store.setCheck({ id: 'MC-104', check: 'people', value: true, by })), by).toBe('not_allowed')
       expect(code(() => store.setVerdict({ id: 'MC-104', verdict: 'back', by })), by).toBe('not_allowed')
     }
@@ -91,10 +92,10 @@ describe('the campaign audit register (v42.1 F33)', () => {
   it('"Send back" needs at least one failed check and keeps the failed checks on the record', () => {
     passAll('MC-104')
     expect(code(() => store.setVerdict({ id: 'MC-104', verdict: 'back', by: 'auditmkt' }))).toBe('no_failed_check')
-    store.setCheck({ id: 'MC-104', check: 'msg', value: false, by: 'cxmgr' })
-    store.setCheck({ id: 'MC-104', check: 'money', value: false, by: 'cxmgr' })
-    const back = store.setVerdict({ id: 'MC-104', verdict: 'back', by: 'cxmgr' })
-    expect(back).toMatchObject({ verdict: 'back', clearance: 'sent_back', failed: ['msg', 'money'], decidedBy: 'cxmgr', stage: 'before' })
+    store.setCheck({ id: 'MC-104', check: 'msg', value: false, by: 'auditmkt' })
+    store.setCheck({ id: 'MC-104', check: 'money', value: false, by: 'auditmkt' })
+    const back = store.setVerdict({ id: 'MC-104', verdict: 'back', by: 'auditmkt' })
+    expect(back).toMatchObject({ verdict: 'back', clearance: 'sent_back', failed: ['msg', 'money'], decidedBy: 'auditmkt', stage: 'before' })
     expect(view('MC-104').failed).toEqual(['msg', 'money'])
   })
 
@@ -119,20 +120,15 @@ describe('the campaign audit register (v42.1 F33)', () => {
     expect(code(() => store.start({ id: 'MC-999', by: 'marketing' }))).toBe('not_found')
   })
 
-  it('THE GATE: a campaign that is not cleared cannot start, whoever asks, and nothing changes', () => {
-    // waiting
-    expect(code(() => store.start({ id: 'MC-103', by: 'marketing' }))).toBe('not_cleared')
-    expect(code(() => store.start({ id: 'MC-103', by: 'cxmgr' }))).toBe('not_cleared')
-    expect(code(() => store.start({ id: 'camp-ai-test', by: 'cxteam' }))).toBe('not_cleared')
-    // half marked
-    store.setCheck({ id: 'MC-103', check: 'people', value: true, by: 'auditmkt' })
-    expect(code(() => store.start({ id: 'MC-103', by: 'marketing' }))).toBe('not_cleared')
-    // sent back
+  // 23 Nov (owner): there is no clearance before a run any more; the audit is after the run only
+  it('a campaign starts without a clearance: waiting, half marked or sent back', () => {
     store.setCheck({ id: 'MC-104', check: 'money', value: false, by: 'auditmkt' })
     store.setVerdict({ id: 'MC-104', verdict: 'back', by: 'auditmkt' })
-    expect(code(() => store.start({ id: 'MC-104', by: 'marketing' }))).toBe('not_cleared')
-    for (const id of ['MC-103', 'MC-104', 'camp-ai-test']) expect(view(id).stage, id).toBe('before')
-    expect(onStage).not.toHaveBeenCalled()
+    expect(code(() => store.start({ id: 'MC-103', by: 'marketing' }))).toBeUndefined()
+    expect(code(() => store.start({ id: 'MC-104', by: 'marketing' }))).toBeUndefined()
+    expect(code(() => store.start({ id: 'camp-ai-test', by: 'cxteam' }))).toBeUndefined()
+    for (const id of ['MC-103', 'MC-104', 'camp-ai-test']) expect(view(id).stage, id).toBe('running')
+    expect(onStage).toHaveBeenCalledTimes(3)
   })
 
   it('moves a cleared campaign before -> running -> after, and tells the caller each stage', () => {
@@ -179,8 +175,6 @@ describe('the campaign audit register (v42.1 F33)', () => {
     expect(listed()).toBeUndefined()
     ai.push(created)
     expect(listed()).toMatchObject({ kind: 'ai', stage: 'before', clearance: 'waiting' })
-    passAll('camp-ai-new', 'cxmgr')
-    store.setVerdict({ id: 'camp-ai-new', verdict: 'ok', by: 'cxmgr' })
     store.start({ id: 'camp-ai-new', by: 'cxmgr' })
     expect(onStage).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'camp-ai-new', kind: 'ai', sourceId: 'camp-ai-new' }), 'running')
   })

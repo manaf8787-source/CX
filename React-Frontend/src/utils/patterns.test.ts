@@ -112,16 +112,17 @@ describe('sample data follows the rolling 30-day window', () => {
     expect(mock.MOCK_PATTERNS.some((p) => p.hasMinimumSample)).toBe(true)
   })
 
+  // 25 Nov (owner): two fixes per environment were added after the generator (ca-auh-11 to ca-ai-16) so every environment's page is filled
   it('produces a realistic handful of corrective actions across lifecycle states', async () => {
     const mock = await import('@/services/mockData')
     const actions = mock.MOCK_CORRECTIVE_ACTIONS
-    expect(actions.length).toBeGreaterThanOrEqual(4)
-    expect(actions.length).toBeLessThanOrEqual(6)
+    const generated = actions.filter((a) => /^ca-\d+$/.test(a.id))
+    expect(generated.length).toBeGreaterThanOrEqual(3)
+    expect(generated.length).toBeLessThanOrEqual(6)
+    expect(actions.length - generated.length).toBe(6)
     expect(new Set(actions.map((a) => a.status)).size).toBeGreaterThanOrEqual(3)
-    for (const a of actions) {
-      const p = mock.MOCK_PATTERNS.find((x) => x.id === a.patternId)
-      expect(p?.hasMinimumSample).toBe(true)
-    }
+    // the generator proposes a fix only on a pattern with the minimum sample
+    for (const a of generated) expect(mock.MOCK_PATTERNS.find((x) => x.id === a.patternId)?.hasMinimumSample, a.id).toBe(true)
   })
 
   it('keeps older history outside the window for timelines', async () => {
@@ -202,7 +203,11 @@ describe('patterns follow the rules (v40 B17, F16, F32)', () => {
     const rules = rulesFromConfig(mock.MOCK_RULES_CONFIG)
     const now = Date.now()
     const live = detectPatternsCached('t-sample', mock.MOCK_SIGNALS, rules.patterns, now)
-    expect(live.map((p) => p.id)).toEqual(mock.MOCK_PATTERNS.map((p) => p.id))
-    expect(live.map((p) => p.traceId)).toEqual(mock.MOCK_PATTERNS.map((p) => p.traceId))
+    // every sample pattern is found again, with the same trace id ...
+    for (const p of mock.MOCK_PATTERNS) expect(live.find((l) => l.id === p.id)?.traceId, p.id).toBe(p.traceId)
+    // ... and the read-time computation also finds the patterns of the signals added per environment on 25 Nov (MOCK_PATTERNS is
+    // built before they are added, and stays so: the generators after it draw from the seeded sequence per pattern)
+    const extra = live.filter((l) => !mock.MOCK_PATTERNS.some((p) => p.id === l.id)).map((l) => l.id)
+    expect(extra.sort()).toEqual(['environment_concentration:repeat_contact:psi_ai', 'same_agent:agent_2', 'same_agent:agent_5', 'same_issue:promise_not_kept'])
   })
 })

@@ -227,7 +227,7 @@ export default function AiAssessment() {
                   <TableHead>{t('Source', 'المصدر')}</TableHead>
                   <TableHead className="text-end">{t('Leads', 'محتملون')}</TableHead>
                   <TableHead className="text-end">{t('Qualified', 'مؤهلون')}</TableHead>
-                  <TableHead className="text-end">{t('Junk', 'Junk')}</TableHead>
+                  <TableHead className="text-end">{t('Junk', 'غير صالحة')}</TableHead>
                   <TableHead className="text-end">{t('AI accuracy', 'دقة الذكاء')}</TableHead>
                 </TableRow>
               </TableHeader>

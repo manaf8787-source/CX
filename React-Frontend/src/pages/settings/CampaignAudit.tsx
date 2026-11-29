@@ -35,7 +35,7 @@ import { SubPageHeader, ViewOnlyNotice } from './SubPageHeader'
  * the run. One campaign at a time (a segmented control), five checks each answered against what the campaign itself says (✓ or ✗), then
  * the verdict: "Cleared to run" (all five passed) or "Send back to Marketing with the failed checks" (at least one failed, listed).
  * After the run: the share of recipients matching the persona on the record (under 80% raises a targeting signal to Marketing), the
- * response rate, leads or recoveries and the cost per result. The Internal Audit and Marketing Lead and the CX manager edit; the CX team,
+ * response rate, leads or recoveries and the cost per result. The Internal Audit and Marketing Lead edits (22 Nov: not the CX manager); the CX manager, the CX team,
  * the Marketing manager and Executive read the marks and the verdict (`canEditCampaignAudit`). The gate itself lives where campaigns
  * start (Close the loop, Personas: `CampaignGate`) and in the data layer.
  *

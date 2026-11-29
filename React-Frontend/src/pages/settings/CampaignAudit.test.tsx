@@ -7,6 +7,7 @@ import { AUDIT_CHECKS } from '@/data/campaignAudit'
 import { AccessGuard } from '@/components/layout/AccessGuard'
 import { campaignAuditStore } from '@/services/campaignAuditQueries'
 import type { RoleId } from '@/types'
+// The address /settings/campaign-audit now opens the Marketing campaigns page (23 Nov); this component keeps its own rules and is tested here.
 import CampaignAudit from './CampaignAudit'
 
 vi.setConfig({ testTimeout: 20_000 })
@@ -161,13 +162,12 @@ describe('Campaign audit page: the Internal Audit and Marketing Lead (v42.1 F33)
     expect(pick('MC-103')).toHaveAttribute('aria-pressed', 'false')
   })
 
-  it('the CX manager marks checks and decides as well', async () => {
-    const user = userEvent.setup()
+  // 22 Nov (owner): the campaign audit is the Internal Audit and Marketing Lead's, not CX's
+  it('the CX manager no longer marks checks or decides', async () => {
     await page('cxmgr')
-    expect(screen.queryByText(/^View only:/)).not.toBeInTheDocument()
-    await mark(user, 'people', 'Pass')
-    await waitFor(() => expect(checkRow('people')).toHaveAttribute('data-mark', 'pass'))
-    expect(clearButton()).toBeInTheDocument()
+    expect(screen.getByText(/^View only:/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /: (Pass|Fail)$/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Cleared to run' })).not.toBeInTheDocument()
   })
 })
 
@@ -231,7 +231,7 @@ describe('Campaign audit page: after the run (v42.1 F33)', () => {
 describe('Campaign audit page: readers (v42.1 F33)', () => {
   it.each(['marketing', 'exec', 'cxteam'] as RoleId[])('%s reads the marks and the verdict: a view-only note, no buttons to mark or decide', async (role) => {
     await page(role)
-    expect(screen.getAllByRole('note').map((n) => n.textContent)).toContain('View only: the Internal Audit and Marketing Lead and the CX manager clear or send back campaigns.')
+    expect(screen.getAllByRole('note').map((n) => n.textContent)).toContain('View only: the Internal Audit and Marketing Lead clears or sends back campaigns.')
     expect(screen.queryByRole('button', { name: /: (Pass|Fail)$/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Cleared to run' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Send back to Marketing/ })).not.toBeInTheDocument()
@@ -260,7 +260,8 @@ describe('Campaign audit page: readers (v42.1 F33)', () => {
 })
 
 describe('Campaign audit page: access and Arabic (v42.1 F33)', () => {
-  it.each(['envmgmt', 'teamlead', 'aslead', 'ld', 'hrspec', 'hrmgr', 'shopper'] as RoleId[])('%s cannot open it: the access guard sends the role to its own home', async (role) => {
+  // 22 Nov (owner): not CX either (NOT_FOR_CX in auth/access.ts)
+  it.each(['cxmgr', 'cxteam', 'envmgmt', 'teamlead', 'aslead', 'ld', 'hrspec', 'hrmgr', 'shopper'] as RoleId[])('%s cannot open it: the access guard sends the role to its own home', async (role) => {
     const home = ROLE_DEFS.find((r) => r.id === role)!.home
     renderWithProviders(
       <AccessGuard>
@@ -273,7 +274,7 @@ describe('Campaign audit page: access and Arabic (v42.1 F33)', () => {
     expect(screen.queryByTestId('campaign-card')).not.toBeInTheDocument()
   })
 
-  it.each(['cxmgr', 'cxteam', 'marketing', 'auditmkt', 'exec'] as RoleId[])('%s can open it through the access guard', async (role) => {
+  it.each(['marketing', 'auditmkt', 'exec'] as RoleId[])('%s can open it through the access guard', async (role) => {
     renderWithProviders(
       <AccessGuard>
         <CampaignAudit />
@@ -306,7 +307,7 @@ describe('Campaign audit page: access and Arabic (v42.1 F33)', () => {
 
   it('shows the sample numbers in Arabic', async () => {
     await page('marketing', { lang: 'ar' })
-    expect(screen.getByText('للعرض فقط: يجيز الحملات أو يعيدها مسؤول التدقيق الداخلي والتسويق ومدير تجربة العملاء.')).toBeInTheDocument()
+    expect(screen.getByText('للعرض فقط: يجيز الحملات أو يعيدها مسؤول التدقيق الداخلي والتسويق.')).toBeInTheDocument()
     expect(screen.getByText('بعد التشغيل')).toBeInTheDocument()
     expect(screen.getByText('وصلت للأشخاص الصحيحين')).toBeInTheDocument()
     expect(screen.getByTestId('targeting-signal')).toHaveTextContent('إشارة استهداف رُفعت للتسويق')

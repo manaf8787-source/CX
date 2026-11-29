@@ -37,10 +37,14 @@ describe('indicators per product (v40 F03, F09)', () => {
     const sets = liveIndicators(PRODUCTS, MOCK_VOC_ROWS, NPS_TREND, CES_SAMPLE)
     expect(sets.map((s) => s.productId)).toEqual(live.map((p) => p.id))
     const re = sets.find((s) => s.productId === 're')!
-    expect(re.nps).toBe(npsOf(MOCK_VOC_ROWS.filter((r) => r.product === 're')))
-    expect(re.csat).toBe(csatOf(MOCK_VOC_ROWS.filter((r) => r.product === 're')))
+    // 25 Nov (owner): PSI Real Estate includes the After-Sales answers (same customers, after the deal); After-Sales keeps its own card
+    const reRows = MOCK_VOC_ROWS.filter((r) => r.product === 're' || r.product === 'af')
+    expect(re.nps).toBe(npsOf(reRows))
+    expect(re.csat).toBe(csatOf(reRows))
     expect(re.ces).toBe(71)
-    expect(re.answers).toBe(MOCK_VOC_ROWS.filter((r) => r.product === 're').reduce((s, r) => s + r.n, 0))
+    expect(re.answers).toBe(reRows.reduce((s, r) => s + r.n, 0))
+    const af = sets.find((s) => s.productId === 'af')!
+    expect(af.nps).toBe(npsOf(MOCK_VOC_ROWS.filter((r) => r.product === 'af')))
     expect(re.deltaVsLastMonth).toBe(3)
     expect(sets.find((s) => s.productId === 'af')?.ces).toBe(66)
     // A hidden product is not in the live list; asking for it directly gives its own line (no answers means dashes).

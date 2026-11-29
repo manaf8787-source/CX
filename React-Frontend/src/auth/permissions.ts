@@ -190,8 +190,8 @@ export function canAssignCalls(role: RoleId): boolean {
 }
 
 /**
- * v42.1 (F33, Decision 4): the Internal Audit and Marketing Lead and the CX manager mark the five checks and clear a campaign or send it
- * back; everyone else who can open the page (the CX team, the Marketing manager, Executive) reads the marks and the verdict.
+ * v42.1 (F33, Decision 4): the Internal Audit and Marketing Lead marks the five checks and clears a campaign or sends it back (22 Nov,
+ * owner: no longer the CX manager); everyone else who can open the page (the CX team, the Marketing manager, Executive) reads them.
  * The audit role audits and never approves a fix (Decision 2): `canActOnCorrectiveAction` stays false for it.
  */
 export function canEditCampaignAudit(role: RoleId): boolean {

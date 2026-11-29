@@ -32,8 +32,6 @@ function audit(role: RoleId) {
   )
 }
 
-/** The two mutations the audit lead uses. */
-const useLead = () => ({ check: useSetCampaignCheck(), verdict: useSetCampaignVerdict() })
 
 const passAll = async (h: ReturnType<typeof audit>, id: string) => {
   for (const check of CHECK_IDS) await act(() => h.result.current.check.mutateAsync({ id, check, value: true }))
@@ -70,44 +68,33 @@ describe('campaign audit hooks (v42.1 F33)', () => {
     expect(campaignAuditStore.list().find((c) => c.id === 'MC-103')!.checks).toEqual({})
   })
 
-  it('the CX manager edits as well as the audit lead', async () => {
+  // 22 Nov (owner): the campaign audit is the Internal Audit and Marketing Lead's, not CX's
+  it('the CX manager may not mark a check', async () => {
     const h = audit('cxmgr')
     await waitFor(() => expect(h.result.current.list.data).toBeDefined(), T)
-    await act(() => h.result.current.check.mutateAsync({ id: 'MC-104', check: 'proj', value: true }))
-    await waitFor(() => expect(h.result.current.list.data!.find((c) => c.id === 'MC-104')!.checks).toEqual({ proj: true }), T)
+    const err = await act(() => h.result.current.check.mutateAsync({ id: 'MC-104', check: 'proj', value: true }).catch((e: unknown) => e))
+    expect((err as CampaignAuditError).code).toBe('not_allowed')
+    expect(campaignAuditStore.list().find((c) => c.id === 'MC-104')!.checks).toEqual({})
   })
 
-  it('THE GATE through the hooks: a start that is not cleared rejects with not_cleared and changes nothing; cleared, it runs; finished, it is after the run', async () => {
+  // 23 Nov (owner): no clearance before a run; the audit is after it
+  it('through the hooks a campaign starts without a clearance, and finishing puts it after the run', async () => {
     const h = audit('marketing')
     await waitFor(() => expect(h.result.current.list.data).toBeDefined(), T)
-    const refused = await act(() => h.result.current.start.mutateAsync({ id: 'MC-103' }).catch((e: unknown) => e))
-    expect((refused as CampaignAuditError).code).toBe('not_cleared')
-    expect(h.result.current.list.data!.find((c) => c.id === 'MC-103')!.stage).toBe('before')
-    // the audit lead clears it (outside this role's hooks: the register is shared)
-    const lead = audit('auditmkt')
-    await waitFor(() => expect(lead.result.current.list.data).toBeDefined(), T)
-    await passAll(lead, 'MC-103')
-    await act(() => lead.result.current.verdict.mutateAsync({ id: 'MC-103', verdict: 'ok' }))
     const started = await act(() => h.result.current.start.mutateAsync({ id: 'MC-103' }))
-    expect(started).toMatchObject({ stage: 'running', clearance: 'cleared' })
+    expect(started).toMatchObject({ stage: 'running', clearance: 'waiting' })
     await waitFor(() => expect(h.result.current.list.data!.find((c) => c.id === 'MC-103')!.stage).toBe('running'), T)
     const done = await act(() => h.result.current.finish.mutateAsync({ id: 'MC-103' }))
     expect(done.stage).toBe('after')
   })
 
-  it('starting an AI interview campaign sets its own status in Close the loop; a draft stays a draft while it is not cleared', async () => {
+  it('starting an AI interview campaign sets its own status in Close the loop, and finishing closes it', async () => {
     const created = { id: 'camp-ai-hook', name: { en: 'Hook', ar: 'خطاف' }, segmentDescription: { en: 'S', ar: 'ش' }, script: { en: 's', ar: 'ص' }, status: 'draft' as const, memberIds: ['a', 'b'] }
     mock.MOCK_AI_CAMPAIGNS.push(created)
     try {
       const h = audit('cxteam')
       await waitFor(() => expect(h.result.current.list.data?.some((c) => c.id === 'camp-ai-hook')).toBe(true), T)
-      const refused = await act(() => h.result.current.start.mutateAsync({ id: 'camp-ai-hook' }).catch((e: unknown) => e))
-      expect((refused as CampaignAuditError).code).toBe('not_cleared')
       expect(created.status).toBe('draft')
-      const lead = audit('cxmgr')
-      await waitFor(() => expect(lead.result.current.list.data).toBeDefined(), T)
-      await passAll(lead, 'camp-ai-hook')
-      await act(() => lead.result.current.verdict.mutateAsync({ id: 'camp-ai-hook', verdict: 'ok' }))
       await act(() => h.result.current.start.mutateAsync({ id: 'camp-ai-hook' }))
       expect(created.status).toBe('running')
       await act(() => h.result.current.finish.mutateAsync({ id: 'camp-ai-hook' }))
@@ -135,26 +122,16 @@ describe('campaign audit hooks (v42.1 F33)', () => {
   })
 })
 
-describe('the audit lead’s inbox and brief read the register (v42.1 F33)', () => {
-  it('"Clear or send back" counts down as campaigns are cleared or sent back, and the brief line follows', async () => {
-    const h = renderHookWithProviders(() => ({ inbox: useInbox(), brief: useBriefInputs(), lead: useLead() }), { role: 'auditmkt' })
+describe('the audit lead’s inbox (23 Nov: after the run only)', () => {
+  it('has the "Audit after the run" row from the marketing campaigns, not a "Clear or send back" row', async () => {
+    const h = renderHookWithProviders(() => ({ inbox: useInbox(), brief: useBriefInputs() }), { role: 'auditmkt' })
     await waitFor(() => expect(h.result.current.inbox.data).toBeDefined(), T)
     await waitFor(() => expect(h.result.current.brief.data).toBeDefined(), T)
-    expect(h.result.current.inbox.data!.find((i) => i.kind === 'caud')!.text.en).toBe('Clear or send back: 2 campaigns waiting before they run')
-    expect(h.result.current.brief.data!.campaigns).toEqual({ waiting: 2, runningReachedPct: [71, 71, 71] })
-    // send MC-103 back
-    await act(() => h.result.current.lead.check.mutateAsync({ id: 'MC-103', check: 'money', value: false }))
-    await act(() => h.result.current.lead.verdict.mutateAsync({ id: 'MC-103', verdict: 'back' }))
-    await waitFor(() => expect(h.result.current.inbox.data!.find((i) => i.kind === 'caud')?.text.en).toBe('Clear or send back: 1 campaign waiting before it runs'), T)
-    expect(h.result.current.brief.data!.campaigns!.waiting).toBe(1)
-    // clear MC-104: nothing is left waiting, so the row goes
-    for (const check of CHECK_IDS) await act(() => h.result.current.lead.check.mutateAsync({ id: 'MC-104', check, value: true }))
-    await act(() => h.result.current.lead.verdict.mutateAsync({ id: 'MC-104', verdict: 'ok' }))
-    await waitFor(() => expect(h.result.current.inbox.data!.some((i) => i.kind === 'caud')).toBe(false), T)
-    expect(h.result.current.inbox.data!.some((i) => i.kind === 'caud2')).toBe(true)
+    expect(h.result.current.inbox.data!.some((i) => i.kind === 'caud')).toBe(false)
+    expect(h.result.current.inbox.data!.find((i) => i.kind === 'caud2')?.text.en).toMatch(/^Audit after the run: /)
   })
 
-  it('no other role waits for the audit, gets the rows or gets the brief input', async () => {
+  it('no other role gets the rows or the brief input', async () => {
     const h = renderHookWithProviders(() => ({ inbox: useInbox(), brief: useBriefInputs() }), { role: 'cxmgr' })
     await waitFor(() => expect(h.result.current.inbox.data).toBeDefined(), T)
     await waitFor(() => expect(h.result.current.brief.data).toBeDefined(), T)

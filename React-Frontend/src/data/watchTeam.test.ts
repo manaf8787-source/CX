@@ -96,7 +96,7 @@ describe('mobile mask', () => {
 
 describe('page copy', () => {
   it('has the path under Settings, the 750 ms step and the prototype copy', () => {
-    expect(WATCH_PATH).toBe('/settings/watch-ai-team')
+    expect(WATCH_PATH).toBe('/settings/ai-team') // 23 Nov: the replay is the Watch tab of The AI team
     expect(WATCH_STEP_MS).toBe(750)
     expect(WATCH_COPY.title).toEqual({ en: 'Watch the AI team work', ar: 'شاهد فريق الذكاء يعمل' })
     expect(WATCH_COPY.play.en).toBe('Play (6 seconds)')

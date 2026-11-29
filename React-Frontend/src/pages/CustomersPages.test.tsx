@@ -84,12 +84,12 @@ describe('Customers: a person (v40 F07, F17, F24)', () => {
 })
 
 describe('Customers: the list page', () => {
-  it('has the heading, the three tabs and "Everyone on record"', async () => {
+  it('has the heading, the three tabs and the list "Customers and what they told us"', async () => {
     renderWithProviders(<Customers />, { role: 'cxmgr', route: '/customers', path: '/customers' })
     expect(screen.getByRole('heading', { level: 1, name: 'Customers' })).toBeInTheDocument()
     expect(screen.getByText('One record per person, every contact on it; who is drifting away; who our customers are.')).toBeInTheDocument()
     expect(screen.getAllByRole('link', { name: /Find a person|Who is leaving|Personas and campaigns/ })).toHaveLength(3)
-    expect(await screen.findByText('Everyone on record', {}, T)).toBeInTheDocument()
+    expect(await screen.findByText('Customers and what they told us', {}, T)).toBeInTheDocument()
   })
 
   it('a ?q= search from Home starts the list already filtered', async () => {

@@ -7,7 +7,12 @@ import * as mock from '@/services/mockData'
 const downloadCsv = vi.fn()
 vi.mock('@/utils/csv', () => ({ downloadCsv: (...a: unknown[]) => downloadCsv(...a) }))
 
+import { writeSession } from '@/auth/session'
+import { setUserExport } from '@/data/users'
 import { CustomerList } from './CustomerList'
+
+/** 26 Nov (owner): exporting is a per-person privilege, so an export test signs in as a person (the CX manager holds it in the sample). */
+const signInAs = (userId: string, email: string) => writeSession({ userId, email, displayName: null, signedInAt: '2026-11-29T09:00:00Z' })
 
 // Pages load their sample after a short delay and a full run is busy: give a test room.
 vi.setConfig({ testTimeout: 20_000 })
@@ -26,15 +31,15 @@ const loaded = async () => {
 }
 const firstPerson = mock.MOCK_PERSONS[4] // p-005, DNCR in the sample
 
-describe('Everyone on record (v40 F29)', () => {
-  it('lists everyone with the eight columns, a link per person and the count', async () => {
+describe('Customers and what they told us (v40 F29)', () => {
+  it('lists everyone with the columns, the last feedback, a link per person and the count', async () => {
     renderWithProviders(<CustomerList />, { role: 'cxmgr' })
     await loaded()
-    for (const h of ['Person', 'Type', 'Environment', 'Source', 'Product', 'Last contact', 'Problems', 'Drifting']) {
-      expect(screen.getByRole('columnheader', { name: new RegExp(`^${h}`) })).toBeInTheDocument()
+    for (const h of ['Person', 'Type', 'Environment', 'Source', 'Product', 'Last contact', 'Last feedback', 'Open', 'Risk']) {
+      expect(screen.getAllByRole('columnheader', { name: new RegExp(`^${h}`) }).length).toBeGreaterThan(0)
     }
-    expect(screen.getByText('Everyone on record')).toBeInTheDocument()
-    expect(screen.getByText('Browse instead of search. Filter, then open a person or export the list for a call round or a campaign.')).toBeInTheDocument()
+    expect(screen.getByText('Customers and what they told us')).toBeInTheDocument()
+    expect(screen.getByText(/Everyone we have a record of, with the last thing they told us\./)).toBeInTheDocument()
     const link = screen.getAllByRole('link').find((l) => l.getAttribute('href')?.startsWith('/customers/'))!
     expect(link.getAttribute('href')).toMatch(/^\/customers\/p-\d{3}$/)
   })
@@ -77,31 +82,52 @@ describe('Everyone on record (v40 F29)', () => {
 
     renderWithProviders(<CustomerList />, { role: 'auditmkt' })
     await loaded()
-    const personLinks = screen.getAllByRole('link').filter((l) => l.getAttribute('href')?.startsWith('/customers/'))
-    expect(personLinks.length).toBeGreaterThan(0)
-    for (const l of personLinks) expect(l.textContent).toMatch(/^P-\d{3}$/)
+    // the person cell is the reference (the row's other cells link to the same record)
+    const personLinks = screen.getAllByRole('link').filter((l) => /^P-\d{3}$/.test(l.textContent ?? ''))
+    expect(personLinks.length).toBeGreaterThan(0) // one page of the list
+    expect(screen.getAllByRole('link').some((l) => mock.MOCK_PERSONS.some((p) => p.name === l.textContent))).toBe(false)
     expect(screen.getByText(/Names and mobiles are not shown to this role/)).toBeInTheDocument()
   })
 
   it('exports the filtered rows with the mobile for a role that sees names, and without it for the Internal Audit and Marketing Lead', async () => {
-    const { unmount } = renderWithProviders(<CustomerList />, { role: 'cxteam' })
+    signInAs('u-cxmgr', 'cx.manager@psi.sample')
+    const { unmount } = renderWithProviders(<CustomerList />, { role: 'cxmgr' })
     await loaded()
     await userEvent.click(screen.getByRole('button', { name: 'Export list (CSV)' }))
     expect(downloadCsv).toHaveBeenCalledTimes(1)
     const [file, rows] = downloadCsv.mock.calls[0] as [string, Record<string, string>[]]
     expect(file).toMatch(/\.csv$/)
     expect(rows).toHaveLength(30)
-    expect(Object.keys(rows[0])).toEqual(['Person', 'Mobile', 'Type', 'Environment', 'Source', 'Last contact'])
+    // with the last feedback, the open items and the risk the list shows (the export carries what you see)
+    expect(Object.keys(rows[0]).slice(0, 6)).toEqual(['Person', 'Mobile', 'Type', 'Environment', 'Source', 'Last contact'])
     expect(rows[0].Mobile).toMatch(/^\+/)
     unmount()
 
     downloadCsv.mockClear()
-    renderWithProviders(<CustomerList />, { role: 'auditmkt' })
+    // the audit lead holds no export privilege in the sample: give it for this test, then take it back
+    setUserExport('u-audit', true)
+    signInAs('u-audit', 'audit@psi.sample')
+    try {
+      renderWithProviders(<CustomerList />, { role: 'auditmkt' })
+      await loaded()
+      await userEvent.click(screen.getByRole('button', { name: 'Export list (CSV)' }))
+      const [, audit] = downloadCsv.mock.calls[0] as [string, Record<string, string>[]]
+      expect(Object.keys(audit[0])).not.toContain('Mobile')
+      expect(Object.keys(audit[0]).slice(0, 5)).toEqual(['Person', 'Type', 'Environment', 'Source', 'Last contact'])
+      expect(audit.every((r) => /^P-\d{3}$/.test(r.Person))).toBe(true)
+    } finally {
+      setUserExport('u-audit', false)
+      writeSession(null)
+    }
+  })
+
+  it('a person without the export privilege sees the button locked, and nothing is written', async () => {
+    signInAs('u-cxteam', 'cx.team@psi.sample')
+    renderWithProviders(<CustomerList />, { role: 'cxteam' })
     await loaded()
-    await userEvent.click(screen.getByRole('button', { name: 'Export list (CSV)' }))
-    const [, audit] = downloadCsv.mock.calls[0] as [string, Record<string, string>[]]
-    expect(Object.keys(audit[0])).toEqual(['Person', 'Type', 'Environment', 'Source', 'Last contact'])
-    expect(audit.every((r) => /^P-\d{3}$/.test(r.Person))).toBe(true)
+    expect(screen.getByRole('button', { name: 'Export list (CSV)' })).toBeDisabled()
+    writeSession(null)
+    expect(downloadCsv).not.toHaveBeenCalled()
   })
 
   it('a role fixed to one environment sees a chip, not the environment filter', async () => {
@@ -118,7 +144,7 @@ describe('Everyone on record (v40 F29)', () => {
   it('speaks Arabic', async () => {
     renderWithProviders(<CustomerList />, { role: 'cxmgr', lang: 'ar' })
     expect(await screen.findByText('30 شخصاً', {}, { timeout: 8000 })).toBeInTheDocument()
-    expect(screen.getByText('كل من في السجل')).toBeInTheDocument()
+    expect(screen.getByText('العملاء وما قالوه لنا')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'تصدير القائمة (CSV)' })).toBeInTheDocument()
   })
 })

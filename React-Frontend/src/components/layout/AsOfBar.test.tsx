@@ -8,23 +8,25 @@ beforeAll(() => preferReducedMotion())
 const bar = () => screen.getByRole('region', { name: 'Data freshness and environment' })
 
 describe('"Data as of" bar and environment switch (v40 F14)', () => {
-  it('shows when the data is as of, the late feed chip as a link to Data feeds, and the Environment select', async () => {
-    renderWithProviders(<AsOfBar />, { role: 'cxmgr' })
+  // 23 Nov: the feeds live on Integrations for the Super admin and the Admin; the sample has two feeds out (PSI Assets CRM late, LinkedIn down)
+  it('shows when the data is as of, the late feed chip as a link to the feeds on Integrations, and the Environment select', async () => {
+    renderWithProviders(<AsOfBar />, { role: 'admin' })
     expect(within(bar()).getByText(/Data as of/)).toBeInTheDocument()
-    const chip = await within(bar()).findByRole('link', { name: '1 feed late or missing' }, { timeout: 8000 })
-    expect(chip).toHaveAttribute('href', '/settings/feeds')
+    const chip = await within(bar()).findByRole('link', { name: '2 feeds late or missing' }, { timeout: 8000 })
+    expect(chip).toHaveAttribute('href', '/admin/integrations?tab=feeds')
     expect(within(bar()).getByText('Environment')).toBeInTheDocument()
     const select = within(bar()).getByRole('combobox')
     expect(select).toHaveTextContent('All environments')
     expect(select).toHaveAccessibleName('Environment')
   })
 
-  it('describes what the switch narrows, and what it does not (decided 18 Nov: fixes and the call list are narrowed)', () => {
+  // 18 Nov: fixes and the call list are narrowed; since then the NPS, CSAT and CES indicators are narrowed too
+  it('describes what the switch narrows', () => {
     renderWithProviders(<AsOfBar />, { role: 'cxmgr' })
     const hint = document.getElementById('asof-env-hint')!
     expect(hint.textContent).toMatch(/fixes/)
     expect(hint.textContent).toMatch(/call list/)
-    expect(hint.textContent).toMatch(/Indicators per product are not narrowed/)
+    expect(hint.textContent).toMatch(/the NPS, CSAT and CES indicators/)
     expect(within(bar()).getByRole('combobox')).toHaveAccessibleDescription(hint.textContent!)
   })
 
@@ -34,9 +36,9 @@ describe('"Data as of" bar and environment switch (v40 F14)', () => {
     expect(within(bar()).getByRole('combobox')).toHaveTextContent('PSI Assets (rental)')
   })
 
-  it('does not link the chip for a role that cannot open Data feeds, and shows it as plain text', async () => {
+  it('does not link the chip for a role that cannot open the feeds, and shows it as plain text', async () => {
     renderWithProviders(<AsOfBar />, { role: 'teamlead' })
-    expect(await within(bar()).findByText('1 feed late or missing', {}, { timeout: 8000 })).toBeInTheDocument()
+    expect(await within(bar()).findByText('2 feeds late or missing', {}, { timeout: 8000 })).toBeInTheDocument()
     expect(within(bar()).queryByRole('link')).not.toBeInTheDocument()
   })
 
@@ -52,7 +54,7 @@ describe('"Data as of" bar and environment switch (v40 F14)', () => {
     renderWithProviders(<AsOfBar />, { role: 'cxmgr', lang: 'ar' })
     const region = screen.getByRole('region', { name: 'حداثة البيانات والبيئة' })
     expect(within(region).getByText(/البيانات حتى/)).toBeInTheDocument()
-    expect(await within(region).findByText('تغذية واحدة متأخرة أو مفقودة', {}, { timeout: 8000 })).toBeInTheDocument()
+    expect(await within(region).findByText('تغذيتان متأخرتان أو مفقودتان', {}, { timeout: 8000 })).toBeInTheDocument()
     expect(within(region).getByRole('combobox')).toHaveTextContent('كل البيئات')
   })
 })

@@ -628,7 +628,7 @@ export interface PublicMention {
   replyHours: number | null
   /** The person later identified themselves on a private channel. */
   becameIdentified: boolean
-  /** v40 (F30): who owns the public reply: Marketing, the channel owner (decided 18 Nov). CX watches the 48-hour clock and raises a signal when it is missed; the Internal Audit and Marketing Lead audits monthly. */
+  /** Who owns the public reply: the CX team since 23 Nov (owner; 18 Nov had Marketing, the channel owner). The 48-hour clock still applies; the Internal Audit and Marketing Lead audits monthly. */
   owner: Bi
   /** v40 (F30): when the mention was marked replied (ISO), set by `useMarkReplied`. */
   repliedAt?: string
@@ -655,7 +655,7 @@ export interface PublicMention {
   pageProduct?: ProductId
 }
 
-/** The owner column of the public mentions page (decided 18 Nov: Marketing, channel owner). */
+/** The owner column of the public mentions page. 23 Nov (owner): a CX team member replies (18 Nov had Marketing, the channel owner). */
 export const PUBLIC_REPLY_OWNER: Bi = b('CX team', 'فريق CX')
 
 /** An ISO day this many days before today. */

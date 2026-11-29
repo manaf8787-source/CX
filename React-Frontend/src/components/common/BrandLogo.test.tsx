@@ -1,32 +1,23 @@
 import { describe, expect, it } from 'vitest'
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { render, screen } from '@testing-library/react'
 import { BrandLogo } from './BrandLogo'
 
-/** The `d` attributes of every path in an SVG file, in order. */
-const pathsOf = (svg: string) => [...svg.matchAll(/<path[^>]*\sd="([^"]+)"/g)].map((m) => m[1])
-
 describe('BrandLogo (the owner\'s CX logo, 19 Nov)', () => {
-  it('is the owner\'s artwork: the same three shapes as logo/CX_LOGO_DARK.svg, at 680 x 327', () => {
-    const file = readFileSync(resolve(__dirname, '../../../logo/CX_LOGO_DARK.svg'), 'utf8')
+  // 23 Nov: the owner's new artwork (the X in three strokes, 692 x 348). The SVG files in logo/ are still the earlier artwork (680 x 327),
+  // so the drawing is checked here rather than against them.
+  it('is the artwork of 23 Nov: the C, the X in three strokes and the point, at 692 x 348', () => {
     const { container } = render(<BrandLogo />)
     const svg = container.querySelector('svg')!
-    expect(svg).toHaveAttribute('viewBox', '0 0 680 327')
-    const drawn = [...svg.querySelectorAll('path')].map((p) => p.getAttribute('d'))
-    const source = pathsOf(file)
-    expect(drawn).toHaveLength(3)
-    // the letters, exactly; the point is the LIGHT file's (the two files draw it 0.002 apart)
-    expect(drawn.slice(0, 2)).toEqual(source.slice(0, 2))
-    expect(drawn[2]).toBe(pathsOf(readFileSync(resolve(__dirname, '../../../logo/CX_LOGO_LIGHT.svg'), 'utf8'))[2])
+    expect(svg).toHaveAttribute('viewBox', '0 0 692 348')
+    expect(svg.querySelectorAll('path')).toHaveLength(5)
+    expect(svg.querySelectorAll('g.brand-point-orbit > path')).toHaveLength(1)
   })
 
   it('takes the text colour for the letters (one logo for both themes) and keeps the orange point', () => {
     const { container } = render(<BrandLogo />)
-    const [c, x, point] = [...container.querySelectorAll('path')]
-    expect(c).toHaveAttribute('fill', 'currentColor')
-    expect(x).toHaveAttribute('fill', 'currentColor')
-    expect(point).toHaveAttribute('fill', 'var(--brand-point)')
+    const paths = [...container.querySelectorAll('path')]
+    for (const letter of paths.slice(0, 4)) expect(letter).toHaveAttribute('fill', 'currentColor')
+    expect(paths[4]).toHaveAttribute('fill', 'var(--brand-point)')
   })
 
   it('animates by default: the point sits in a group that turns round the C; `animated={false}` keeps it still', () => {

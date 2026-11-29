@@ -34,7 +34,7 @@ function walk(value: unknown, where: string, out: Missing[], seen: Set<unknown>)
 }
 
 /** Brand and product names, codes and units are written the same way in both languages. */
-const SAME_IN_BOTH = /^(PSI\b.*|NPS|CSAT|CES|CRM|SLA|KPI|AI|IVR|ID|HR|L&D|CX|QA|WhatsApp|Instagram|TikTok|Facebook|LinkedIn|X|Google|Bayut|Property Finder|Dubizzle|[A-Z0-9 .:/%+·-]+)$/
+const SAME_IN_BOTH = /^(PSI\b.*|NPS|CSAT|CES|CRM|SLA|KPI|AI|IVR|ID|HR|L&D|CX|QA|WhatsApp|Instagram|TikTok|Facebook|LinkedIn|X|Google|Bayut|Property Finder|Dubizzle|Odoo|PropX\b.*|[A-Z0-9 .:/%+·-]+)$/
 
 describe('i18n completeness', () => {
   it('found the modules to check', () => {

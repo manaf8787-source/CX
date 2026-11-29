@@ -94,7 +94,8 @@ describe('a wrong lowers the agent\'s pass rate (decided 18 Nov) [Proposed formu
     const rows = (check: SampleCheck) => mock.MOCK_WEEKLY_SAMPLE.filter((i) => i.check === check).length
     expect(sampled(5)).toBe(rows('fix') + rows('routing') + rows('access'))
     expect(sampled(7)).toBe(rows('journey') + rows('targeting'))
-    expect(sampled(5)).toBe(11)
+    // nine fixes since the environment top-up of 25 Nov: 9 fix rows + 9 routing rows + 3 access rows
+    expect(sampled(5)).toBe(21)
     expect(sampled(7)).toBe(14)
   })
 

@@ -103,8 +103,9 @@ describe('sample detractor list exercises the rule', () => {
   it('has incidents inside and outside the window, on all three instruments', () => {
     const results = MOCK_DETRACTOR_CALL_ITEMS.map((i) => recoveryStatus(i))
     expect(results.filter((r) => r.status === 'too_early').length).toBe(6)
-    expect(results.filter((r) => r.status === 'recovered').length).toBe(3)
-    expect(results.filter((r) => r.status === 'not_recovered').length).toBe(3)
+    // 26 Nov: some called detractors were surveyed again; dcl-7's second NPS stayed low, so it is no longer recovered
+    expect(results.filter((r) => r.status === 'recovered').length).toBe(2)
+    expect(results.filter((r) => r.status === 'not_recovered').length).toBe(4)
     expect(new Set(MOCK_DETRACTOR_CALL_ITEMS.map((i) => i.instrument))).toEqual(new Set(['nps', 'csat', 'ces']))
   })
 

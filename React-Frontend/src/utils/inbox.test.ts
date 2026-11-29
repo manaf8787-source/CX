@@ -112,7 +112,8 @@ describe('My inbox (v40 F20)', () => {
   })
 
   it('the weekly sample is on the Internal Audit and Marketing Lead only, due Thursday', () => {
-    const items = buildInbox(input({ role: 'auditmkt', sampleRead: 0, sampleSize: 50 }))
+    // (the audit lead's other row, the campaigns to audit after the run, is tested in campaignAudit.test.ts)
+    const items = buildInbox(input({ role: 'auditmkt', sampleRead: 0, sampleSize: 50 })).filter((i) => i.kind === 'sample')
     expect(items).toHaveLength(1)
     expect(items[0]).toMatchObject({ kind: 'sample', daysLeft: 2, priority: 1, target: '/settings/weekly-sample', who: null })
     expect(items[0].text.en).toBe('Weekly sample: 50 outputs to read, 0 read')
@@ -138,7 +139,7 @@ describe('My inbox (v40 F20)', () => {
     expect(run('ld')).toEqual(['approve:ca-1']) // training gap only
     expect(run('envmgmt', 'Dubai')).toEqual(['approve:ca-1']) // its own environment, no loop, no investigations
     expect(run('teamlead')).toEqual(['approve:ca-1', 'approve:ca-2'])
-    for (const role of ['hrmgr', 'shopper', 'auditmkt', 'marketing'] as const) expect(run(role), role).toEqual(role === 'auditmkt' ? ['sample:week'] : [])
+    for (const role of ['hrmgr', 'shopper', 'auditmkt', 'marketing'] as const) expect(run(role), role).toEqual(role === 'auditmkt' ? ['campaign-audit:ready', 'sample:week'] : [])
   })
 
   it('visibleFixes follows the Actions rules', () => {

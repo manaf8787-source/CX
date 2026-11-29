@@ -1,13 +1,17 @@
-import { beforeAll, describe, expect, it } from 'vitest'
-import { screen, waitFor, within } from '@testing-library/react'
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import type { ReactNode } from 'react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { preferReducedMotion, renderWithProviders } from '@/test/render'
 import { RequireAuth } from '@/auth/AuthContext'
 import { readSession } from '@/auth/session'
-import { ROLE_DEFS, SIGN_IN_COPY } from '@/data/roles'
 import Login from './Login'
 
+// 19 Nov (owner): nobody picks a role at sign-in. A person signs in with the work email the super admin invited; the role comes from the
+// account. In the prototype the password is not stored or checked; the sample accounts fill the form for the demo.
+
 beforeAll(() => preferReducedMotion())
+beforeEach(() => localStorage.clear())
 
 const Protected = () => (
   <RequireAuth>
@@ -15,108 +19,79 @@ const Protected = () => (
   </RequireAuth>
 )
 
-const MAIN = ['CX manager', 'CX team', 'Environment management', 'Marketing manager', 'L&D manager', 'Internal Audit and Marketing Lead']
-const FOLDED = ['Sales team lead', 'After-Sales team lead', 'HR specialist', 'HR manager', 'Executive', 'Mystery shopper']
-const radioStartingWith = (name: string) => screen.getByRole('radio', { name: (n) => n.toLowerCase().startsWith(name.toLowerCase()) })
+const open = (extra: { path: string; element: ReactNode }[] = [], lang: 'en' | 'ar' = 'en') =>
+  renderWithProviders(<Login />, { route: '/login', path: '/login', routes: extra, lang })
 
-describe('sample sign-in', () => {
-  it('labels itself as a sample with no password field', () => {
-    renderWithProviders(<Login />, { route: '/login', path: '/login' })
-    expect(screen.getAllByText(/no real authentication/i).length).toBeGreaterThan(0)
-    expect(document.querySelector('input[type="password"]')).toBeNull()
-  })
+async function signInAs(email: string) {
+  await userEvent.type(screen.getByLabelText('Work email'), email)
+  await userEvent.type(screen.getByLabelText('Password'), 'anything')
+  await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+}
 
-  it('says it is the v40 prototype and that in the real platform the role comes from the directory (S12)', () => {
-    renderWithProviders(<Login />, { route: '/login', path: '/login' })
+describe('sign-in with the invited email', () => {
+  it('asks for the work email and a password, says the role is on the account, and that there is no self sign-up', () => {
+    open()
     expect(screen.getByRole('heading', { level: 1, name: 'Sign in' })).toBeInTheDocument()
-    expect(screen.getByText(SIGN_IN_COPY.note.en)).toBeInTheDocument()
-    expect(screen.getAllByText(/Prototype v42/).length).toBeGreaterThan(0)
-    expect(screen.queryByText(/v38/)).not.toBeInTheDocument()
+    expect(screen.getByText('Use the work email the super admin invited. Your role is set on your account.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Work email')).toHaveAttribute('type', 'email')
+    expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'password')
+    expect(screen.getByText(/Prototype: the password is not stored or checked yet/)).toBeInTheDocument()
+    expect(screen.getByText(/there is no self sign-up/)).toBeInTheDocument()
+    // no role picker any more
+    expect(screen.queryAllByRole('radio').filter((r) => r.closest('form'))).toHaveLength(0)
   })
 
-  it('requires a role before signing in', async () => {
-    renderWithProviders(<Login />, { route: '/login', path: '/login' })
-    await userEvent.click(screen.getByRole('button', { name: /^sign in$/i }))
-    expect(await screen.findByText('Choose a role to continue.')).toBeInTheDocument()
+  it('needs an email and a password before it looks anyone up', async () => {
+    open()
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(await screen.findByText('Enter your work email.')).toBeInTheDocument()
+    expect(screen.getByText('Enter your password.')).toBeInTheDocument()
     expect(readSession()).toBeNull()
   })
 
-  it('shows the six main roles first and folds the rest under "Other roles used in the demo" (v40 F28)', () => {
-    renderWithProviders(<Login />, { route: '/login', path: '/login' })
-    const folded = document.querySelector('details')!
-    // the twelve roles (the language and theme switches above the card are radio groups of their own)
-    expect(document.querySelectorAll('input[type="radio"]')).toHaveLength(12)
-    expect(folded).not.toHaveAttribute('open')
-    for (const name of MAIN) expect(folded.contains(radioStartingWith(name)), `${name} is a main role`).toBe(false)
-    for (const name of FOLDED) expect(folded.contains(radioStartingWith(name)), `${name} is folded`).toBe(true)
-    expect(screen.getByText(SIGN_IN_COPY.otherRoles.en)).toBeInTheDocument()
-    const main = document.querySelector('[data-group="main-roles"]')!
-    expect(within(main as HTMLElement).getAllByRole('radio')).toHaveLength(6)
+  it('refuses an email that has no account, and one whose invitation was not accepted yet', async () => {
+    open()
+    await signInAs('nobody@psi.sample')
+    expect(await screen.findByText('No account with this email. Ask the super admin for an invitation.')).toBeInTheDocument()
+    expect(readSession()).toBeNull()
+    await userEvent.clear(screen.getByLabelText('Work email'))
+    await userEvent.type(screen.getByLabelText('Work email'), 'aftersales.lead@psi.sample')
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(await screen.findByText('Your invitation has not been accepted yet. Open the invitation link you received.')).toBeInTheDocument()
+    expect(readSession()).toBeNull()
   })
 
-  it('shows each role card with its full description as the tooltip, and the full text again once it is chosen', async () => {
-    renderWithProviders(<Login />, { route: '/login', path: '/login' })
-    const auditor = ROLE_DEFS.find((r) => r.id === 'auditmkt')!
-    const label = radioStartingWith('Internal Audit and Marketing Lead').closest('label')!
-    expect(label.querySelector(`[title="${auditor.description.en}"]`)).not.toBeNull()
-    await userEvent.click(radioStartingWith('Internal Audit and Marketing Lead'))
-    expect(screen.getByText(auditor.description.en, { selector: 'p *, p' })).toBeInTheDocument()
-  })
-
-  it('opens the folded roles when one of them is chosen, and the sign-in button names the role', async () => {
-    renderWithProviders(<Login />, { route: '/login', path: '/login' })
-    const details = document.querySelector('details')!
-    await userEvent.click(screen.getByText(SIGN_IN_COPY.otherRoles.en))
-    expect(details).toHaveAttribute('open')
-    await userEvent.click(radioStartingWith('Executive'))
-    expect(screen.getByRole('button', { name: /sign in as executive/i })).toBeInTheDocument()
-  })
-
-  it('signs in with the chosen role and lands on that role’s home page', async () => {
-    renderWithProviders(<Login />, { route: '/login', path: '/login', routes: [{ path: '/settings/mystery-shopper', element: <p>Shopper tasks</p> }] })
-    await userEvent.click(screen.getByText(/Other roles used in the demo/))
-    await userEvent.click(radioStartingWith('mystery shopper'))
-    await userEvent.type(screen.getByRole('textbox'), '  Sample  ')
-    await userEvent.click(screen.getByRole('button', { name: /sign in as/i }))
-    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/settings/mystery-shopper'), { timeout: 4000 })
-    expect(readSession()?.displayName).toBe('Sample')
-    expect(localStorage.getItem('psicx.role')).toBe('shopper')
-  })
-
-  it('Marketing lands on Home and the Internal Audit and Marketing Lead on the overview (F35)', async () => {
-    const { unmount } = renderWithProviders(<Login />, { route: '/login', path: '/login', routes: [{ path: '/home', element: <p>Home page</p> }] })
-    await userEvent.click(radioStartingWith('Marketing manager'))
-    await userEvent.click(screen.getByRole('button', { name: /sign in as/i }))
+  it('a sample account fills the form; signing in lands on the role’s own home (the CX manager on Home)', async () => {
+    open([{ path: '/home', element: <p>Home page</p> }])
+    await userEvent.click(screen.getByText('Sample accounts for the demo'))
+    await userEvent.click(screen.getByRole('button', { name: /cx\.manager@psi\.sample/ }))
+    expect(screen.getByLabelText('Work email')).toHaveValue('cx.manager@psi.sample')
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/home'), { timeout: 4000 })
-    unmount()
-    localStorage.clear()
-    renderWithProviders(<Login />, { route: '/login', path: '/login', routes: [{ path: '/overview', element: <p>Overview page</p> }] })
-    await userEvent.click(radioStartingWith('Internal Audit and Marketing Lead'))
-    await userEvent.click(screen.getByRole('button', { name: /sign in as/i }))
+    expect(readSession()?.email).toBe('cx.manager@psi.sample')
+    expect(localStorage.getItem('psicx.role')).toBe('cxmgr')
+  })
+
+  it('the Internal Audit and Marketing Lead lands on the overview (F35)', async () => {
+    open([{ path: '/overview', element: <p>Overview page</p> }])
+    await signInAs('audit@psi.sample')
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/overview'), { timeout: 4000 })
   })
 
   it('sends a signed-out visitor to /login and back to the page they wanted', async () => {
-    renderWithProviders(<Protected />, {
-      route: '/actions/signals',
-      path: '/actions/signals',
-      routes: [{ path: '/login', element: <Login /> }],
-    })
+    renderWithProviders(<Protected />, { route: '/actions/signals', path: '/actions/signals', routes: [{ path: '/login', element: <Login /> }] })
     expect(screen.getByTestId('location')).toHaveTextContent('/login')
-    await userEvent.click(radioStartingWith('cx manager'))
-    await userEvent.click(screen.getByRole('button', { name: /sign in as/i }))
+    await signInAs('cx.manager@psi.sample')
     expect(await screen.findByText('Protected page', {}, { timeout: 4000 })).toBeInTheDocument()
     expect(screen.getByTestId('location')).toHaveTextContent('/actions/signals')
   })
 
-  it('renders in Arabic with Arabic copy: the S12 note, the six roles, the folded summary', () => {
-    renderWithProviders(<Login />, { route: '/login', path: '/login', lang: 'ar' })
+  it('renders in Arabic', () => {
+    open([], 'ar')
     expect(document.documentElement.dir).toBe('rtl')
-    expect(screen.getByRole('button', { name: 'تسجيل الدخول' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 1, name: 'تسجيل الدخول' })).toBeInTheDocument()
-    expect(screen.getByText(SIGN_IN_COPY.note.ar)).toBeInTheDocument()
-    expect(screen.getByText(SIGN_IN_COPY.otherRoles.ar)).toBeInTheDocument()
-    expect(screen.getByRole('radio', { name: (n) => n.startsWith('مدير تجربة العملاء') })).toBeInTheDocument()
-    expect(screen.getAllByText(/الإصدار 42/).length).toBeGreaterThan(0)
+    expect(screen.getByRole('button', { name: 'تسجيل الدخول' })).toBeInTheDocument()
+    expect(screen.getByLabelText('البريد الوظيفي')).toBeInTheDocument()
+    expect(screen.getByText('حسابات نموذجية للعرض')).toBeInTheDocument()
   })
 })

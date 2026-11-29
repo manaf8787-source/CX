@@ -11,7 +11,8 @@ describe('route loaders', () => {
   }, 60_000)
 
   it('has a loader for each v40 page', () => {
-    for (const key of ['inbox', 'overview', 'feeds', 'crmMapping', 'escalationMatrix', 'surveyQuestions', 'weeklySample', 'publicMentions', 'surveys']) {
+    // the survey questions are a tab of the Surveys page since 23 Nov (/settings/survey-questions redirects there)
+    for (const key of ['inbox', 'overview', 'feeds', 'crmMapping', 'escalationMatrix', 'weeklySample', 'publicMentions', 'surveys']) {
       expect(pageLoaders, key).toHaveProperty(key)
     }
   })
@@ -19,7 +20,8 @@ describe('route loaders', () => {
   it('has a loader for the v42 replay page, warmed with the Settings layout (a more specific prefix than /settings)', async () => {
     expect(pageLoaders).toHaveProperty('watchTeam')
     expect(typeof (await pageLoaders.watchTeam()).default).toBe('function')
-    expect(() => prefetchPath('/settings/watch-ai-team')).not.toThrow()
+    // 23 Nov: one page "The AI team" with tabs; the replay is its Watch tab and the old address redirects
+    expect(() => prefetchPath('/settings/ai-team')).not.toThrow()
   })
 
   it('has a loader for the v42.1 campaign audit, warmed with the Settings layout, and the lazy route is wired in App', async () => {
@@ -40,7 +42,7 @@ describe('route loaders', () => {
     const menu = [...PRIMARY_NAV.flatMap((g) => g.items), ...SETTINGS_NAV].map((i) => i.path)
     expect(menu).toContain('/inbox')
     expect(menu).toContain('/overview')
-    expect(menu).toContain('/settings/watch-ai-team')
+    expect(menu).toContain('/settings/ai-team')
     expect(menu).toContain('/settings/campaign-audit')
   })
 

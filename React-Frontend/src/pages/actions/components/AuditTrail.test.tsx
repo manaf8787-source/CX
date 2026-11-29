@@ -23,7 +23,7 @@ describe('AuditTrail (v40 F21)', () => {
     expect(within(rows[0]).getByText('2026-11-03 14:30')).toBeInTheDocument()
     expect(within(rows[0]).getByText('Approved')).toBeInTheDocument()
     expect(within(rows[0]).getByText('CX manager')).toBeInTheDocument()
-    expect(within(rows[1]).getByText('Environment management')).toBeInTheDocument()
+    expect(within(rows[1]).getByText('Environment CEO')).toBeInTheDocument() // 22 Nov: the environment management role is the Environment CEO
     expect(within(rows[2]).getByText('System')).toBeInTheDocument()
   })
 

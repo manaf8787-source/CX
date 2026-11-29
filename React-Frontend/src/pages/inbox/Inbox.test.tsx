@@ -32,8 +32,9 @@ describe('My inbox page (v40 F20)', () => {
     expect(within(inv).getByLabelText('No date')).toBeInTheDocument()
     // The urgent badge and the link target.
     expect(screen.getAllByText(/^(Most urgent|Urgent)$/).length).toBeGreaterThan(0)
+    // 26 Nov: a row opens its record inside the inbox (/inbox/open + the record's own path and query)
     const link = within(rows[0]).getByRole('link', { name: /Open/ })
-    expect(link.getAttribute('href')).toMatch(/^\/(actions|close-the-loop)/)
+    expect(link.getAttribute('href')).toMatch(/^\/inbox\/open\/(actions|close-the-loop|settings)\//)
   })
 
   it('counts approvals and calls in working days and fix dates in calendar days', async () => {
@@ -47,8 +48,9 @@ describe('My inbox page (v40 F20)', () => {
     if (doRow) expect(doRow.textContent).not.toMatch(/working days/)
   })
 
+  // the box shows when the first row is a step of the six (a fix, a call, an investigation): a team lead's first row is a fix
   it('says where the first row sits on the six steps and what happens next', async () => {
-    renderWithProviders(<Inbox />, { role: 'cxmgr' })
+    renderWithProviders(<Inbox />, { role: 'teamlead' })
     await table()
     const box = screen.getByRole('region', { name: 'Next step' })
     expect(within(box).getByText('Next step:')).toBeInTheDocument()
@@ -56,41 +58,33 @@ describe('My inbox page (v40 F20)', () => {
     expect(within(box).getAllByRole('link').filter((l) => l.getAttribute('aria-current') === 'step')).toHaveLength(1)
   })
 
-  it('gives the Internal Audit and Marketing Lead the weekly sample row, linked to the sample page, and no next-step box', async () => {
-    renderWithProviders(<Inbox />, { role: 'auditmkt' })
+  it('a first row outside the six steps (a public comment for the CX manager) has no next-step box', async () => {
+    renderWithProviders(<Inbox />, { role: 'cxmgr' })
     const rows = bodyRows(await table())
-    // v42.1 (F33): the two campaign audit rows come with it, "Clear or send back" first (urgent) and "Audit after the run" last
-    expect(rows).toHaveLength(3)
-    const sample = rows.find((r) => /Weekly sample: \d+ outputs to read, 0 read/.test(r.textContent ?? ''))!
-    expect(sample).toBeDefined()
-    expect(within(sample).getByRole('link', { name: /Open/ })).toHaveAttribute('href', '/settings/weekly-sample')
+    expect(rows[0]).toHaveAttribute('data-kind', 'mention')
     expect(screen.queryByRole('region', { name: 'Next step' })).not.toBeInTheDocument()
   })
 
-  it('gives the Internal Audit and Marketing Lead "Clear or send back" (urgent, two working days) and "Audit after the run", both opening the Campaign audit', async () => {
+  // 23 Nov (owner): no clearance before a run, so the audit lead has one campaign row, "Audit after the run", before the weekly sample
+  it('gives the Internal Audit and Marketing Lead "Audit after the run" and the weekly sample, and no next-step box', async () => {
     renderWithProviders(<Inbox />, { role: 'auditmkt' })
     const rows = bodyRows(await table())
-    expect(rows.map((r) => r.getAttribute('data-kind'))).toEqual(['caud', 'sample', 'caud2'])
-    const [clear, , after] = rows
-    expect(clear).toHaveAttribute('data-priority', '2')
-    expect(clear.textContent).toMatch(/Clear or send back: 2 campaigns waiting before they run/)
-    expect(clear.textContent).toMatch(/Most urgent/)
-    expect(clear.textContent).toMatch(/2 working days left/)
-    expect(clear.textContent).toMatch(/Marketing manager/)
-    expect(within(clear).getByRole('link', { name: /Open/ })).toHaveAttribute('href', '/settings/campaign-audit')
-    expect(after).toHaveAttribute('data-priority', '0')
-    expect(after.textContent).toMatch(/Audit after the run: 2 finished campaigns/)
-    expect(after.textContent).toMatch(/5 working days left/)
-    expect(within(after).getByRole('link', { name: /Open/ })).toHaveAttribute('href', '/settings/campaign-audit')
-    // both rows are in the table
-    expect(document.querySelectorAll('[data-kind="caud"], [data-kind="caud2"]')).toHaveLength(2)
+    expect(rows.map((r) => r.getAttribute('data-kind'))).toEqual(['caud2', 'sample'])
+    const [after, sample] = rows
+    expect(after).toHaveAttribute('data-priority', '2')
+    expect(after.textContent).toMatch(/Audit after the run: 3 campaigns are ready, one or more past the date/)
+    expect(after.textContent).toMatch(/Most urgent/)
+    expect(within(after).getByRole('link', { name: /Open/ })).toHaveAttribute('href', '/settings/campaign-audit?tab=audit')
+    expect(sample.textContent).toMatch(/Weekly sample: \d+ outputs to read, 0 read/)
+    expect(within(sample).getByRole('link', { name: /Open/ })).toHaveAttribute('href', '/inbox/open/settings/weekly-sample')
+    expect(screen.queryByRole('region', { name: 'Next step' })).not.toBeInTheDocument()
+    expect(document.querySelectorAll('[data-kind="caud"]')).toHaveLength(0)
   })
 
-  it('shows the campaign rows in Arabic with their agreement in number', async () => {
+  it('shows the campaign row in Arabic with its agreement in number', async () => {
     renderWithProviders(<Inbox />, { role: 'auditmkt', lang: 'ar' })
     const rows = bodyRows(await table())
-    expect(rows[0].textContent).toMatch(/إجازة أو إعادة: حملتان تنتظران قبل التشغيل/)
-    expect(rows[2].textContent).toMatch(/تدقيق بعد التشغيل: حملتان انتهتا/)
+    expect(rows[0].textContent).toMatch(/التدقيق بعد التشغيل: 3 حملات جاهزة، وبعضها تجاوز الموعد/)
   })
 
   it('shows "Nothing on you today." for a role with nothing on it', async () => {
@@ -107,7 +101,7 @@ describe('My inbox page (v40 F20)', () => {
   })
 
   it('speaks Arabic', async () => {
-    renderWithProviders(<Inbox />, { role: 'cxmgr', lang: 'ar' })
+    renderWithProviders(<Inbox />, { role: 'teamlead', lang: 'ar' })
     expect(document.documentElement.dir).toBe('rtl')
     expect(screen.getByRole('heading', { level: 1, name: 'صندوقي' })).toBeInTheDocument()
     const t = await table()

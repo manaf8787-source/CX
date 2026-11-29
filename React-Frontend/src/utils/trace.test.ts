@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import * as mock from '@/services/mockData'
+import { PATTERN_RULES, detectPatterns } from './patterns'
 import { RP_ID, buildTraceIndex, caId, chainFrom, displayId, evId, fixHasCheck, fixHasReport, invId, isDisplayId, kindOfTraceId, patternTraceIds, personRef, ptId, resolveTraceRef, sgId, traceIndexFor, traceRoute, vrId } from './trace'
 
-const ix = () => buildTraceIndex({ interactions: mock.MOCK_INTERACTIONS, signals: mock.MOCK_SIGNALS, patterns: mock.MOCK_PATTERNS, fixes: mock.MOCK_CORRECTIVE_ACTIONS })
+// the patterns as the pages compute them at read time (they include the environment top-up of 25 Nov, which MOCK_PATTERNS predates)
+const livePatterns = detectPatterns(mock.MOCK_SIGNALS, { windowDays: PATTERN_RULES.windowDays })
+const ix = () => buildTraceIndex({ interactions: mock.MOCK_INTERACTIONS, signals: mock.MOCK_SIGNALS, patterns: livePatterns, fixes: mock.MOCK_CORRECTIVE_ACTIONS })
 
 describe('trace display ids (v40 F10)', () => {
   it('maps internal ids to EV, SG, CA, VR, INV and RP', () => {

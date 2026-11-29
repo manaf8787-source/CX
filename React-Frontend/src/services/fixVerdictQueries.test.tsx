@@ -7,10 +7,14 @@ import { useAcceptFixAsIs, useInvestigateFromFix, useRequestSecondStep, useSecon
 import { useCorrectiveActionsAll, useInvestigations } from './queries'
 import type { CorrectiveAction } from '@/types'
 
+/** The number after the highest fix number in the register (ca-ai-16 -> 17). */
+const nextNumber = () => Math.max(0, ...mock.MOCK_CORRECTIVE_ACTIONS.map((f) => Number(/(\d+)$/.exec(f.id)?.[1] ?? 0))) + 1
+
 /** A throwaway fix on the seeded sample (the mock registers are shared inside this file; each test makes its own). */
 function makeFix(over: Partial<CorrectiveAction>): CorrectiveAction {
   const base = mock.MOCK_CORRECTIVE_ACTIONS[0]
-  const n = mock.MOCK_CORRECTIVE_ACTIONS.length + 1
+  // the next number of the sample's own numbering (the environment fixes of 25 Nov are ca-auh-11 to ca-ai-16), as nextFixId does
+  const n = nextNumber()
   const fix: CorrectiveAction = {
     ...base,
     id: `ca-${n}`,
@@ -41,12 +45,13 @@ describe('useRequestSecondStep: ask for a second step', () => {
   it('creates a NEW proposed fix on the same pattern, linked to its parent, and writes an audit line on both fixes', async () => {
     const parent = makeFix({ status: 'partial', verificationResult: 'partial', owner: 'Direct manager (Dubai environment manager)', kind: 'employee' })
     const count = mock.MOCK_CORRECTIVE_ACTIONS.length
+    const next = nextNumber()
     const { result } = renderHookWithProviders(() => useRequestSecondStep(), { role: 'cxmgr' })
     const child = await act(() => result.current.mutateAsync({ parentId: parent.id }))
 
-    // the new id continues the sample numbering: the last was ca-N, so ca-(N+1), shown CA-2(N+1)
+    // the new id continues the sample numbering: the highest was N, so ca-(N+1), shown CA-2(N+1)
     expect(mock.MOCK_CORRECTIVE_ACTIONS).toHaveLength(count + 1)
-    expect(child.id).toBe(`ca-${count + 1}`)
+    expect(child.id).toBe(`ca-${next}`)
     expect(mock.MOCK_CORRECTIVE_ACTIONS.at(-1)).toBe(child)
     // same pattern, kind, owner and product, proposed now, by a person
     expect(child).toMatchObject({ status: 'proposed', patternId: parent.patternId, kind: 'employee', owner: parent.owner, product: parent.product, parentFixId: parent.id, parentOutcome: 'partial' })
@@ -57,7 +62,7 @@ describe('useRequestSecondStep: ask for a second step', () => {
     // the 5-working-day approval window starts now: a new proposal, no decision
     expect(child.decision).toBeUndefined()
     // audit on both
-    expect(parent.auditLog.at(-1)).toMatchObject({ byRole: 'cxmgr', what: { en: `Second step requested: CA-2${String(count + 1).padStart(2, '0')}` } })
+    expect(parent.auditLog.at(-1)).toMatchObject({ byRole: 'cxmgr', what: { en: `Second step requested: CA-${200 + next}` } })
     expect(child.auditLog).toHaveLength(1)
     expect(child.auditLog[0]).toMatchObject({ byRole: 'cxmgr', what: { en: expect.stringMatching(/^Second step requested after CA-2\d+/) } })
     // the parent keeps its verdict

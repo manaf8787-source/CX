@@ -6,6 +6,7 @@ import { AssistantContext } from '@/components/ai/AssistantContext'
 import { canUseAssistant } from '@/auth/access'
 import Home from '@/pages/Home'
 import type { RoleId } from '@/types'
+import AiTeam from '@/pages/settings/AiTeam'
 import { WatchTeamButton } from './WatchTeamButton'
 
 beforeAll(() => preferReducedMotion())
@@ -16,7 +17,7 @@ describe('"Watch the AI team work" button (v42 F31)', () => {
   it.each(['cxmgr', 'cxteam', 'envmgmt', 'marketing', 'auditmkt', 'exec'] as RoleId[])('%s gets a link to the replay page', (role) => {
     renderWithProviders(<WatchTeamButton />, { role })
     const link = screen.getByRole('link', { name: 'Watch the AI team work' })
-    expect(link).toHaveAttribute('href', '/settings/watch-ai-team')
+    expect(link).toHaveAttribute('href', '/settings/ai-team?tab=watch')
     // the link is the button (asChild), not a button inside a link
     expect(link).toHaveAttribute('data-slot', 'button')
     expect(link.querySelector('button')).toBeNull()
@@ -30,29 +31,28 @@ describe('"Watch the AI team work" button (v42 F31)', () => {
 
   it('speaks Arabic', () => {
     renderWithProviders(<WatchTeamButton />, { role: 'cxmgr', lang: 'ar' })
-    expect(screen.getByRole('link', { name: 'شاهد فريق الذكاء يعمل' })).toHaveAttribute('href', '/settings/watch-ai-team')
+    expect(screen.getByRole('link', { name: 'شاهد فريق الذكاء يعمل' })).toHaveAttribute('href', '/settings/ai-team?tab=watch')
   })
 
-  it('sits on Home right under the six steps, after the step line and before the Daily brief', async () => {
+  // 25 Nov (owner): the six steps moved from Home to "The AI team" page (How it works tab), with this button under them
+  it('sits on the AI team page right under the six steps, not inside them', async () => {
+    renderWithProviders(<AiTeam />, { role: 'cxmgr', route: '/settings/ai-team?tab=how' })
+    const steps = await screen.findByRole('navigation', { name: 'The six steps, with live counts' }, T)
+    const link = screen.getByRole('link', { name: 'Watch the AI team work' })
+    expect(steps.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(within(steps).queryByRole('link', { name: 'Watch the AI team work' })).not.toBeInTheDocument()
+    expect(within(steps).getAllByRole('link')).toHaveLength(6)
+  })
+
+  it('Home no longer carries the six steps or the button', async () => {
     const ui: ReactNode = (
       <AssistantContext.Provider value={{ available: canUseAssistant('cxmgr'), open: () => {} }}>
         <Home />
       </AssistantContext.Provider>
     )
     renderWithProviders(ui, { role: 'cxmgr' })
-    const steps = await screen.findByRole('navigation', { name: 'The six steps, with live counts' }, T)
-    const link = screen.getByRole('link', { name: 'Watch the AI team work' })
-    // after the steps, not inside them (the step line keeps exactly its six links)
-    expect(steps.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(within(steps).queryByRole('link', { name: 'Watch the AI team work' })).not.toBeInTheDocument()
-    expect(within(steps).getAllByRole('link')).toHaveLength(6)
-    const brief = await screen.findByRole('list', { name: 'Daily brief lines' }, T)
-    expect(link.compareDocumentPosition(brief) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  })
-
-  it('a team lead sees Home without the button', async () => {
-    renderWithProviders(<Home />, { role: 'teamlead' })
-    await screen.findByRole('navigation', { name: 'The six steps, with live counts' }, T)
+    await screen.findByRole('heading', { name: 'Your day in nine numbers' }, T)
+    expect(screen.queryByRole('navigation', { name: 'The six steps, with live counts' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Watch the AI team work' })).not.toBeInTheDocument()
   })
 })

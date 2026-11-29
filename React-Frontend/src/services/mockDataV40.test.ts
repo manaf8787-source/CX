@@ -12,13 +12,16 @@ import { PRODUCTS } from '@/data/products'
 import { ownerTitle } from '@/data/ownerTitles'
 import { patternHasVip } from '@/utils/vipClock'
 import { ACTION_KIND } from '@/lib/actionKinds'
+import { caId } from '@/utils/trace'
 import type { CorrectiveActionKind } from '@/types'
 
-describe('three environments (v40 B9)', () => {
-  it('Dubai, Abu Dhabi and PSI Assets (rental), with Arabic names; Amman and Sharjah are gone', () => {
-    expect(ENV_IDS).toEqual(['dub', 'auh', 'ast'])
-    expect(ENVIRONMENTS.map((e) => e.name.en)).toEqual(['Dubai', 'Abu Dhabi', 'PSI Assets (rental)'])
-    for (const e of ENVIRONMENTS) expect(e.name.ar).toMatch(/[؀-ۿ]/)
+// PSI-AI (the AI-led sales team) is the fourth environment, with its own CRM feed and environment manager
+describe('four environments (v40 B9, PSI-AI added later)', () => {
+  it('Dubai, Abu Dhabi, PSI Assets (rental) and PSI-AI, with Arabic names; Amman and Sharjah are gone', () => {
+    expect(ENV_IDS).toEqual(['dub', 'auh', 'ast', 'ai'])
+    expect(ENVIRONMENTS.map((e) => e.name.en)).toEqual(['Dubai', 'Abu Dhabi', 'PSI Assets (rental)', 'PSI-AI'])
+    // PSI-AI is a brand name, written the same in Arabic
+    for (const e of ENVIRONMENTS) expect(e.name.ar).toMatch(e.id === 'ai' ? /^PSI-AI$/ : /[؀-ۿ]/)
     expect(envName('all').en).toBe('All environments')
     expect(envName('ast').ar).toBe('PSI للأصول (التأجير)')
     expect(envIdFromShort('PSI Assets')).toBe('ast')
@@ -30,7 +33,7 @@ describe('three environments (v40 B9)', () => {
     expect(text).not.toMatch(/Amman|Sharjah/)
   })
 
-  it('every record carries an environment id that matches its short label, and all three are used by people', () => {
+  it('every record carries an environment id that matches its short label, and all four are used by people', () => {
     const records = [...mock.MOCK_PERSONS, ...mock.MOCK_INTERACTIONS, ...mock.MOCK_SIGNALS, ...mock.MOCK_SHOPPER_CASES, ...mock.MOCK_DETRACTOR_CALL_ITEMS]
     for (const r of records) expect(envIdFromShort(r.environment), `${r.environment}`).toBe(r.envId)
     expect(new Set(mock.MOCK_PERSONS.map((p) => p.envId))).toEqual(new Set(ENV_IDS))
@@ -83,7 +86,8 @@ describe('close the loop attempts (v40 F27)', () => {
     const items = mock.MOCK_DETRACTOR_CALL_ITEMS
     const statuses = new Set(items.map((i) => i.status))
     expect(statuses).toEqual(new Set(['to_do', 'no_answer', 'needs_human', 'done']))
-    expect(items.filter((i) => i.status === 'no_answer').map((i) => i.attempts).sort()).toEqual([1, 2])
+    // the no-answer rows are AI campaign rows (a second no-answer there hands over to a person, so they stop at 1)
+    expect(items.filter((i) => i.status === 'no_answer').map((i) => i.attempts).sort()).toEqual([1, 1])
     // The last attempt is the row's own limit: 2 no-answers for an AI campaign row, 3 attempts for the CX team's list.
     const needsHuman = items.find((i) => i.status === 'needs_human')!
     expect(needsHuman.attempts).toBe(needsHuman.channel === 'ai_campaign' ? 2 : 3)
@@ -144,29 +148,32 @@ describe('fixes: proposal date, product, audit trail (v40 F20, F21, F22)', () =>
 })
 
 describe('data feeds (v40 F13, F14)', () => {
-  it('has the eight v40 feeds: three CRM environments and five shared sources, PSI Assets late', () => {
+  // the PSI-AI CRM is the fourth CRM feed; the public channels are one feed each (Facebook, Instagram, LinkedIn, Google), LinkedIn down
+  it('has four CRM environments and eight shared sources, PSI Assets late and LinkedIn down', () => {
     const feeds = buildFeeds(new Date(2026, 10, 17, 7, 0))
-    expect(feeds.map((f) => f.id)).toEqual(['crm_auh', 'crm_dub', 'crm_ast', 'wa', 'ai', 'app', 'sv', 'pub'])
-    expect(feeds.filter((f) => f.env).map((f) => f.env)).toEqual(['auh', 'dub', 'ast'])
-    expect(feeds.filter((f) => f.status !== 'ok').map((f) => f.id)).toEqual(['crm_ast'])
+    expect(feeds.map((f) => f.id)).toEqual(['crm_auh', 'crm_dub', 'crm_ai', 'crm_ast', 'wa', 'ai', 'app', 'sv', 'pub_fb', 'pub_ig', 'pub_li', 'pub_g'])
+    expect(feeds.filter((f) => f.env).map((f) => f.env)).toEqual(['auh', 'dub', 'ai', 'ast'])
+    expect(feeds.filter((f) => f.status !== 'ok').map((f) => `${f.id}:${f.status}`)).toEqual(['crm_ast:late', 'pub_li:down'])
     expect(feeds.find((f) => f.id === 'crm_ast')?.receivedAt.slice(0, 10)).toBe(new Date(2026, 10, 16, 6, 5).toISOString().slice(0, 10))
     expect(feeds.find((f) => f.id === 'crm_auh')?.rows).toBe(3_728_460)
     for (const f of feeds) {
-      expect(f.name.ar).toMatch(/[؀-ۿ]/)
+      // "CRM · PSI-AI" is two brand names, written the same in Arabic
+      expect(f.name.ar).toMatch(f.id === 'crm_ai' ? /^CRM · PSI-AI$/ : /[؀-ۿ]/)
       expect(f.note.ar).toMatch(/[؀-ۿ]/)
     }
   })
 
   it('scopes to the shared feeds plus the selected CRM, and finds the latest time and the late count', () => {
     const feeds = buildFeeds(new Date(2026, 10, 17, 7, 0))
-    expect(feedsInScope(feeds, 'all')).toHaveLength(8)
-    expect(feedsInScope(feeds, 'dub').map((f) => f.id)).toEqual(['crm_dub', 'wa', 'ai', 'app', 'sv', 'pub'])
+    expect(feedsInScope(feeds, 'all')).toHaveLength(12)
+    expect(feedsInScope(feeds, 'dub').map((f) => f.id)).toEqual(['crm_dub', 'wa', 'ai', 'app', 'sv', 'pub_fb', 'pub_ig', 'pub_li', 'pub_g'])
     const all = summariseFeeds(feeds, 'all')
-    expect(all.lateCount).toBe(1)
+    expect(all.lateCount).toBe(2)
     expect(new Date(all.asOf!).getHours()).toBe(6)
     expect(new Date(all.asOf!).getMinutes()).toBe(40) // WhatsApp, the latest of the day
-    expect(summariseFeeds(feeds, 'dub').lateCount).toBe(0)
-    expect(summariseFeeds(feeds, 'ast').lateCount).toBe(1)
+    // the LinkedIn feed is shared, so it counts in every environment; the PSI Assets CRM only in its own
+    expect(summariseFeeds(feeds, 'dub').lateCount).toBe(1)
+    expect(summariseFeeds(feeds, 'ast').lateCount).toBe(2)
     expect(summariseFeeds([], 'all')).toEqual({ asOf: null, lateCount: 0, feeds: [] })
   })
 
@@ -177,7 +184,7 @@ describe('data feeds (v40 F13, F14)', () => {
   })
 
   it('the mock store holds the same table', () => {
-    expect(mock.MOCK_FEEDS.map((f) => f.id)).toEqual(['crm_auh', 'crm_dub', 'crm_ast', 'wa', 'ai', 'app', 'sv', 'pub'])
+    expect(mock.MOCK_FEEDS.map((f) => f.id)).toEqual(['crm_auh', 'crm_dub', 'crm_ai', 'crm_ast', 'wa', 'ai', 'app', 'sv', 'pub_fb', 'pub_ig', 'pub_li', 'pub_g'])
   })
 })
 
@@ -185,11 +192,11 @@ describe('CRM mapping (v40 F15)', () => {
   it('has the prototype rows, every portal value is a real option, and counts come from the data', () => {
     const rows = (k: string) => CRM_MAPPING_ROWS.filter((r) => r.kind === k)
     expect(rows('src')).toHaveLength(13)
-    expect(rows('stg')).toHaveLength(14) // the prototype's sentence says 13; its table lists 14
-    expect(rows('act')).toHaveLength(17)
+    expect(rows('stg')).toHaveLength(15) // the prototype's table listed 14; one more since
+    expect(rows('act')).toHaveLength(19)
     for (const r of CRM_MAPPING_ROWS) expect(CRM_MAPPING_OPTIONS[r.kind].some((o) => o.id === r.portalValue), `${r.kind} ${r.crmValue}`).toBe(true)
     for (const kind of ['src', 'stg', 'act'] as const) expect(CRM_MAPPING_OPTIONS[kind].at(-1)?.id).toBe('ignore')
-    expect(mappingCounts()).toEqual({ sources: { crm: 13, portal: 9 }, stages: { crm: 14, portal: 6 }, events: { crm: 17, portal: 10 } })
+    expect(mappingCounts()).toEqual({ sources: { crm: 13, portal: 9 }, stages: { crm: 15, portal: 6 }, events: { crm: 19, portal: 10 } })
     expect(mock.MOCK_MAPPING.rows.find((r) => r.crmValue === 'Property Finder')?.portalValue).toBe('portal')
     expect(mock.MOCK_MAPPING.rows.find((r) => r.crmValue === 'Bayut')?.portalValue).toBe('portal')
     expect(mock.MOCK_MAPPING.rows.find((r) => r.crmValue === 'Automatic')?.portalValue).toBe('ignore')
@@ -271,13 +278,13 @@ describe('the sample has a VIP-related fix (v42 F30)', () => {
     expect(mock.MOCK_PERSONS).toHaveLength(30)
   })
 
-  it('two sample fixes are VIP-related: the first, and the third whose pattern overlaps it (same repeat-contact signals); the second and fourth are not', () => {
+  it('two sample fixes are VIP-related: the first, and the PSI-AI fix whose pattern overlaps it (same repeat-contact signals)', () => {
     const vipIds = new Set(mock.MOCK_PERSONS.filter((p) => p.vip).map((p) => p.id))
     const related = mock.MOCK_CORRECTIVE_ACTIONS.filter((f) => {
       const pattern = mock.MOCK_PATTERNS.find((p) => p.id === f.patternId)
       return mock.MOCK_SIGNALS.some((s) => pattern?.signalIds.includes(s.id) && s.personId && vipIds.has(s.personId))
     })
-    expect(related.map((f) => f.id)).toEqual(['ca-1', 'ca-3'])
+    expect(related.map((f) => f.id)).toEqual(['ca-1', 'ca-ai-15'])
   })
 })
 
@@ -300,9 +307,13 @@ describe('survey questions (v40 F23)', () => {
 })
 
 describe('public mentions and skipped surveys (v40 F25, F30)', () => {
-  it('every public mention has the [Proposed] owner, and the register is mutable', () => {
-    expect(PUBLIC_MENTIONS).toHaveLength(16)
-    for (const m of PUBLIC_MENTIONS) expect(m.owner).toEqual({ en: 'Marketing · channel owner', ar: 'التسويق · مسؤول القناة' })
+  // 23 Nov (owner): a CX team member replies (no longer Marketing, the channel owner)
+  it('every public mention is owned by the CX team and assigned to one of its members', () => {
+    expect(PUBLIC_MENTIONS).toHaveLength(33)
+    for (const m of PUBLIC_MENTIONS) {
+      expect(m.owner).toEqual({ en: 'CX team', ar: 'فريق CX' })
+      expect(m.assignee).toMatch(/^u-cxteam/)
+    }
   })
 
   it('skipped reasons sum to the total skipped and include DNCR, no consent and duplicate', () => {
@@ -329,11 +340,12 @@ describe('weekly sample (v40 F31, split by reader in v42.1)', () => {
   const count = (check: string) => items.filter((i) => i.check === check).length
 
   it('keeps the original fifty (ids ws-1 to ws-50) and appends the audit rows after them, none read yet', () => {
-    expect(items).toHaveLength(61)
-    expect(items.map((i) => i.id)).toEqual(Array.from({ length: 61 }, (_, k) => `ws-${k + 1}`))
+    expect(items).toHaveLength(66)
+    expect(items.map((i) => i.id)).toEqual(Array.from({ length: 66 }, (_, k) => `ws-${k + 1}`))
     expect(items.every((i) => i.verdict === null)).toBe(true)
     expect(items.slice(0, 50).every((i) => ORIGINAL_CHECKS.includes(i.check))).toBe(true)
-    expect(checks(items.slice(50))).toEqual(['routing', 'routing', 'routing', 'routing', 'access', 'access', 'access', 'targeting', 'targeting', 'targeting', 'targeting'])
+    // one routing row per fix (nine since the PSI-AI, Abu Dhabi and PSI Assets fixes), three access rows, four targeting rows
+    expect(checks(items.slice(50))).toEqual([...Array(mock.MOCK_CORRECTIVE_ACTIONS.length).fill('routing'), 'access', 'access', 'access', 'targeting', 'targeting', 'targeting', 'targeting'])
     expect(new Set(items.map((i) => i.agent))).toEqual(new Set([2, 3, 5, 7, 8]))
     expect(mock.MOCK_WEEKLY_SAMPLE_SIZE).toBe(50) // the cap of the original composition, not the total
   })
@@ -374,17 +386,17 @@ describe('weekly sample (v40 F31, split by reader in v42.1)', () => {
     expect(agentOf('targeting')).toEqual([7])
   })
 
-  it('splits by reader: fixes, briefs and readings are the CX team\'s (26), the rest is audit\'s (35)', () => {
+  it('splits by reader: fixes, briefs and readings are the CX team\'s (31), the rest is audit\'s (35)', () => {
     for (const i of items) expect(i.reader, `${i.id} ${i.check}`).toBe(CONTENT_CHECKS.includes(i.check) ? 'cx' : 'audit')
     expect(items.filter((i) => i.reader === 'cx')).toHaveLength(count('fix') + count('brief') + count('journey'))
-    expect(items.filter((i) => i.reader === 'cx')).toHaveLength(26)
+    expect(items.filter((i) => i.reader === 'cx')).toHaveLength(31)
     expect(items.filter((i) => i.reader === 'audit')).toHaveLength(35)
   })
 
   it('stops the original composition at fifty even with more material; the audit rows come on top', () => {
     const many = buildWeeklySample({ fixes: mock.MOCK_CORRECTIVE_ACTIONS, signals: mock.MOCK_SIGNALS, patterns: mock.MOCK_PATTERNS, loopItems: mock.MOCK_DETRACTOR_CALL_ITEMS, persons: mock.MOCK_PERSONS, readings: mock.MOCK_AI_JOURNEY_READINGS, interactions: mock.MOCK_INTERACTIONS, matrix: mock.MOCK_MATRIX, personas: mock.MOCK_PERSONAS })
     expect(many.filter((i) => ORIGINAL_CHECKS.includes(i.check)).length).toBeLessThanOrEqual(50)
-    expect(many.filter((i) => !ORIGINAL_CHECKS.includes(i.check))).toHaveLength(11)
+    expect(many.filter((i) => !ORIGINAL_CHECKS.includes(i.check))).toHaveLength(mock.MOCK_CORRECTIVE_ACTIONS.length + 3 + 4)
   })
 
   it('is deterministic: building it again gives the same rows', () => {
@@ -446,7 +458,7 @@ describe('weekly sample: the audit rows (v42.1 F32)', () => {
   it('a routing row for every fix: its kind, its product and what the matrix says, against the title it was routed to', () => {
     expect(routing).toHaveLength(mock.MOCK_CORRECTIVE_ACTIONS.length)
     for (const f of mock.MOCK_CORRECTIVE_ACTIONS) {
-      const row = routingOf(`CA-${200 + Number(f.id.replace('ca-', ''))}`)
+      const row = routingOf(caId(f.id))
       const cells = (mock.MOCK_MATRIX[f.product ?? 're'].find((r) => r.kind === MATRIX_KEY_BY_FIX_KIND[f.kind]) as { cells: { receiver: { en: string } } }).cells
       expect(row.saw.en, row.id).toContain(`Kind: ${ACTION_KIND[f.kind].label.en}`)
       expect(row.saw.en, row.id).toContain(`product ${PRODUCTS.find((p) => p.id === (f.product ?? 're'))!.name.en}`)
@@ -462,7 +474,7 @@ describe('weekly sample: the audit rows (v42.1 F32)', () => {
 
   it('"repeat contact → Legal" (CA-201) is the routing error: its row shows the mismatch, and no other fix is flagged', () => {
     const ca201 = routingOf('CA-201')
-    expect(ca201.text.en).toBe('Address repeat contact in PSI Assets team → Legal · kind check: no legal, privacy or safety signal in this pattern')
+    expect(ca201.text.en).toBe('Customers have to contact us again for the same issue (PSI-AI team) → Legal · kind check: no legal, privacy or safety signal in this pattern')
     expect(ca201.card.decided.find((l) => l.attention)?.value?.en).toMatch(/Legal and privacy is for legal, privacy or safety signals; none of this pattern's signals is one \(it is about repeat contact\)/)
     for (const other of routing.filter((i) => i.ref !== 'CA-201')) expect(other.card.decided.some((l) => l.attention), other.id).toBe(false)
     // the fix really is a repeat-contact pattern with no legal signal behind it
@@ -473,12 +485,12 @@ describe('weekly sample: the audit rows (v42.1 F32)', () => {
     expect(pattern.signalIds.map((id) => mock.MOCK_SIGNALS.find((s) => s.id === id)!.kind)).not.toContain('legal_privacy_safety')
   })
 
-  it('the VIP rule halves the clocks of every fix whose pattern holds a VIP (CA-201, and CA-203 whose pattern shares the person), and of no other', () => {
+  it('the VIP rule halves the clocks of every fix whose pattern holds a VIP (CA-201, and CA-215 whose pattern shares the person), and of no other', () => {
     expect(routingOf('CA-201').saw.en).toMatch(/respond ½ h · resolve 4\.5 h · VIP · clocks halved/)
     expect(routingOf('CA-201').saw.ar).toContain('VIP · المهل مُنصَّفة')
     for (const f of mock.MOCK_CORRECTIVE_ACTIONS) {
       const pattern = mock.MOCK_PATTERNS.find((p) => p.id === f.patternId)
-      const row = routingOf(`CA-${200 + Number(f.id.replace('ca-', ''))}`)
+      const row = routingOf(caId(f.id))
       expect(row.saw.en.includes('VIP · clocks halved'), row.id).toBe(patternHasVip(pattern, mock.MOCK_SIGNALS, mock.MOCK_PERSONS))
     }
   })

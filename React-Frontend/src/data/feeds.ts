@@ -36,7 +36,10 @@ export const FEED_STATUS: Record<FeedStatus, { label: Bi; tone: Tone }> = {
 
 /** "{n} feed late or missing": the prototype says it with a singular only; this says it for any n. */
 export function lateFeedsLabel(n: number): Bi {
-  return n === 1 ? b('1 feed late or missing', 'تغذية واحدة متأخرة أو مفقودة') : b(`${n} feeds late or missing`, `${n} تغذيات متأخرة أو مفقودة`)
+  if (n === 1) return b('1 feed late or missing', 'تغذية واحدة متأخرة أو مفقودة')
+  // Arabic has a dual: two feeds is one word, not "2 تغذيات"
+  if (n === 2) return b('2 feeds late or missing', 'تغذيتان متأخرتان أو مفقودتان')
+  return b(`${n} feeds late or missing`, `${n} تغذيات متأخرة أو مفقودة`)
 }
 
 interface FeedSeed {

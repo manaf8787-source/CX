@@ -34,8 +34,8 @@ const REGISTER_PAGES = ['/settings/feeds', '/settings/crm-mapping', '/settings/e
 const WATCH_PAGE = '/settings/ai-team'
 
 /**
- * v42.1 (F33): the campaign audit is open to the Internal Audit and Marketing Lead and the CX manager (who mark the checks and decide, see
- * `canEditCampaignAudit`), the CX team (which creates the AI interview campaigns it gates, and reads), the Marketing manager and Executive (read).
+ * v42.1 (F33): the campaign audit ("Marketing campaigns") is open to the Internal Audit and Marketing Lead, who marks the checks and decides
+ * (`canEditCampaignAudit`), and to the Marketing manager and Executive, who read. 22 Nov (owner): not to CX (`NOT_FOR_CX` below).
  */
 const CAMPAIGN_AUDIT_PAGE = '/settings/campaign-audit'
 

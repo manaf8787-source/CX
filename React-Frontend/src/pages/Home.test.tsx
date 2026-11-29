@@ -21,51 +21,34 @@ function renderHome({ role, lang }: { role: RoleId; lang?: 'en' | 'ar' }) {
   return renderWithProviders(ui, { role, lang })
 }
 
-const loaded = async (name = 'Daily brief lines') => {
-  // The step counts and the brief arrive together once the registers have loaded.
+// 26 Nov (owner): the brief is "your day in N numbers", one tile each, in a list named "Daily brief"
+const loaded = async (name = 'Daily brief') => {
+  // The brief arrives once the registers have loaded.
   await screen.findByRole('list', { name }, { timeout: 8000 })
   await waitFor(() => expect(screen.queryAllByRole('status')).toHaveLength(0), { timeout: 8000 })
 }
 
 describe('Home (v40 F01)', () => {
-  it('shows the header, the six steps with live counts, and each section in the v40 order', async () => {
+  // 25 Nov (owner): the six steps moved to "The AI team" page; Home opens with the search, then the day in numbers
+  it('shows the search, the Daily brief, the three things, the products and the work today, in that order', async () => {
     renderHome({ role: 'cxmgr' })
-    expect(screen.getByRole('heading', { level: 1, name: 'What customers tell us, and what we fix' })).toBeInTheDocument()
-    expect(screen.getByText('One line, six steps. Everything in the portal is one of them.')).toBeInTheDocument()
-    expect(screen.getByText('Prototype, sample data')).toBeInTheDocument()
     await loaded()
-
-    const nav = screen.getByRole('navigation', { name: 'The six steps, with live counts' })
-    const links = within(nav).getAllByRole('link')
-    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/customers', '/actions/signals', '/actions/signals#patterns', '/actions/corrective', '/close-the-loop', '/overview'])
-    expect(within(nav).getByText('1 Listen')).toBeInTheDocument()
-    expect(within(nav).getByText('6 Report')).toBeInTheDocument()
-    // A live count under each step the role can open.
-    expect(within(nav).getByText(/\d+ people? on record/)).toBeInTheDocument()
-    expect(within(nav).getByText(/\d+ signals? in 30 days/)).toBeInTheDocument()
-    expect(within(nav).getByText(/\d+ patterns? over the line/)).toBeInTheDocument()
-    expect(within(nav).getByText(/\d+ fix(es)? waiting for a yes/)).toBeInTheDocument()
-    expect(within(nav).getByText(/\d+ unhappy customers? to call/)).toBeInTheDocument()
-    expect(within(nav).getByText('2 products, one line each')).toBeInTheDocument()
-
-    const order = ['Daily brief', 'New here? Three things to know', 'How customers feel, per product', 'Your work today', 'Find a person, or ask']
+    expect(screen.queryByRole('navigation', { name: 'The six steps, with live counts' })).not.toBeInTheDocument()
+    const order = ['Find a person, or ask', 'Daily brief · 07:00', 'New here? Three things to know', 'How customers feel, per product', 'Your work today']
     const html = document.body.textContent ?? ''
     const positions = order.map((s) => html.indexOf(s))
     expect(positions.every((p) => p >= 0), JSON.stringify(positions)).toBe(true)
     expect([...positions].sort((a, b) => a - b)).toEqual(positions)
   })
 
-  it('shows the Daily brief by Agent 9 with its lines linked for the CX manager', async () => {
+  it('shows the CX manager its day in nine numbers, each opening its page', async () => {
     renderHome({ role: 'cxmgr' })
-    await loaded()
-    expect(screen.getByText('Daily brief')).toBeInTheDocument()
-    expect(screen.getByText(/Written at 07:00 by Agent 9/)).toBeInTheDocument()
-    expect(screen.getByText('Agent 9 · Reporting')).toBeInTheDocument()
-    expect(screen.getByText('[Proposed]')).toBeInTheDocument()
-    const lines = within(screen.getByRole('list', { name: 'Daily brief lines' }))
-    expect(lines.getByRole('link', { name: /PSI Real Estate NPS is/ })).toHaveAttribute('href', '/overview')
-    expect(lines.getByRole('link', { name: /signals in the last 30 days/ })).toHaveAttribute('href', '/actions/signals')
-    expect(lines.getByRole('link', { name: /still to call/ })).toHaveAttribute('href', '/close-the-loop')
+    const list = within(await screen.findByRole('list', { name: 'Daily brief' }, { timeout: 8000 }))
+    expect(screen.getByRole('heading', { level: 2, name: 'Your day in nine numbers' })).toBeInTheDocument()
+    const hrefs = list.getAllByRole('listitem').map((li) => li.querySelector('a')?.getAttribute('href'))
+    expect(hrefs).toEqual(['/overview', '/overview', '/detractors', '/actions/signals', '/actions/corrective', '/actions/shopper-cases', '/close-the-loop', '/runaway', '/settings/public-mentions'])
+    expect(list.getByRole('link', { name: /^NPS · PSI Real Estate/ })).toBeInTheDocument()
+    expect(list.getByRole('link', { name: /^Customers to call/ })).toHaveAttribute('href', '/close-the-loop')
   })
 
   it('shows one indicator card per live product with NPS, CSAT and CES, the plain sentences and a "?" on each', async () => {
@@ -123,8 +106,14 @@ describe('Home (v40 F01)', () => {
     const rows = within(screen.getByRole('list', { name: 'First rows of my inbox' })).getAllByRole('listitem')
     expect(rows.length).toBeGreaterThan(0)
     expect(rows.length).toBeLessThanOrEqual(4)
-    // The box says where the first row sits on the six steps and what happens next.
-    expect(screen.getByRole('region', { name: 'Next step' })).toBeInTheDocument()
+    // The CX manager's first row is a public comment, not one of the six steps: no next-step box (see the team lead below)
+    expect(screen.queryByRole('region', { name: 'Next step' })).not.toBeInTheDocument()
+  })
+
+  it('"Your work today" says where the first row sits on the six steps when it is one (a team lead’s fix)', async () => {
+    renderHome({ role: 'teamlead' })
+    await loaded()
+    expect(await screen.findByRole('region', { name: 'Next step' }, { timeout: 8000 })).toBeInTheDocument()
   })
 
   it('has the one search, with the example requests for a role that has the assistant', async () => {
@@ -134,24 +123,18 @@ describe('Home (v40 F01)', () => {
     expect(screen.getByRole('button', { name: 'Go' })).toBeInTheDocument()
   })
 
-  it('a team lead sees its own product only, plain text for pages it cannot open, and no counts for them', async () => {
+  it('a team lead sees its own product only, and plain text for a number whose page it cannot open', async () => {
     renderHome({ role: 'teamlead' })
     await loaded()
-    const nav = screen.getByRole('navigation', { name: 'The six steps, with live counts' })
-    // Sales team lead opens Customers and Actions, not Close the loop or the Overview.
-    expect(within(nav).getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual(['/customers', '/actions/signals', '/actions/signals#patterns', '/actions/corrective'])
-    expect(within(nav).queryByText(/unhappy customers? to call/)).not.toBeInTheDocument()
-    expect(within(nav).queryByText(/products?, one line each/)).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Your day in four numbers' })).toBeInTheDocument()
     const cards = document.querySelectorAll('[data-product]')
     expect([...cards].map((c) => c.getAttribute('data-product'))).toEqual(['re'])
     expect(screen.queryByRole('link', { name: 'All numbers' })).not.toBeInTheDocument()
-    // The brief gives it no link to the Overview.
-    const lines = within(screen.getByRole('list', { name: 'Daily brief lines' }))
-    expect(lines.queryAllByRole('link').every((l) => l.getAttribute('href') !== '/overview')).toBe(true)
-    expect(lines.getByText(/PSI Real Estate NPS is/)).toBeInTheDocument()
-    expect(lines.queryByText(/After-Sales NPS/)).not.toBeInTheDocument()
-    // No loop line for a role outside CX.
-    expect(lines.queryByText(/still to call/)).not.toBeInTheDocument()
+    const tiles = within(screen.getByRole('list', { name: 'Daily brief' })).getAllByRole('listitem')
+    expect(tiles.map((t) => t.textContent!.split(/\d/)[0])).toEqual(['NPS · PSI Real Estate+', 'Signals, ', 'Waiting for your yes', 'Shopper cases'])
+    // the NPS tile is not a link: the Overview is not open to this role; no call list outside CX
+    expect(within(tiles[0]).queryByRole('link')).not.toBeInTheDocument()
+    expect(screen.queryByText(/^Customers to call/)).not.toBeInTheDocument()
   })
 
   it('a role without the assistant gets the plain person search', async () => {
@@ -160,27 +143,25 @@ describe('Home (v40 F01)', () => {
     expect(screen.getByPlaceholderText('A name, a mobile or an ID')).toBeInTheDocument()
   })
 
-  it('Marketing sees the people and public lines, with links only to pages it can open', async () => {
+  it('Marketing sees the drifting and public numbers, with links only to pages it can open', async () => {
     renderHome({ role: 'marketing' })
     await loaded()
-    const lines = within(screen.getByRole('list', { name: 'Daily brief lines' }))
-    expect(lines.getByRole('link', { name: /of \d+ people on record/ })).toHaveAttribute('href', '/runaway')
-    expect(lines.getByRole('link', { name: /public mentions/ })).toHaveAttribute('href', '/settings/public-mentions')
-    expect(lines.queryByText(/signals in the last/)).not.toBeInTheDocument()
-    expect(lines.queryAllByRole('link').some((l) => l.getAttribute('href') === '/overview')).toBe(false)
+    const list = within(screen.getByRole('list', { name: 'Daily brief' }))
+    expect(list.getByRole('link', { name: /^Drifting away/ })).toHaveAttribute('href', '/runaway')
+    expect(list.getByRole('link', { name: /^Public comments/ })).toHaveAttribute('href', '/settings/public-mentions')
+    expect(list.queryByText(/^Signals, 30 days/)).not.toBeInTheDocument()
+    expect(list.queryAllByRole('link').some((l) => l.getAttribute('href') === '/overview')).toBe(false)
   })
 
   it('speaks Arabic with the Arabic strings of the prototype', async () => {
     renderHome({ role: 'cxmgr', lang: 'ar' })
     expect(document.documentElement.dir).toBe('rtl')
-    expect(screen.getByRole('heading', { level: 1, name: 'ما يقوله الزبائن، وما نصلحه' })).toBeInTheDocument()
-    expect(screen.getByText('خط واحد، ست خطوات. كل شيء في البورتال واحد منها.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'جديد هنا؟ ثلاثة أشياء تعرفها' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 2, name: 'كيف يشعر الزبائن، لكل منتج' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 2, name: 'ابحث عن شخص، أو اسأل' })).toBeInTheDocument()
-    await loaded('أسطر الموجز اليومي')
-    expect(screen.getByText('الموجز اليومي')).toBeInTheDocument()
-    expect(screen.getByText('الوكيل 9 · التقارير')).toBeInTheDocument()
+    await loaded('الموجز اليومي')
+    expect(screen.getByRole('heading', { level: 2, name: 'يومك في تسعة أرقام' })).toBeInTheDocument()
+    expect(screen.getByText('الموجز اليومي · 07:00')).toBeInTheDocument()
     expect(screen.getByText('شغلك اليوم')).toBeInTheDocument()
     expect(screen.getAllByText('يوصون بنا').length).toBeGreaterThan(0)
   })

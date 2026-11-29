@@ -43,10 +43,11 @@ describe('daily brief lines per role (F09)', () => {
     }
   })
 
-  it('gives L&D the training-gap line and the HR specialist the conduct line, nobody else', () => {
+  // 24 Nov (owner, via Alaa): the HR director's brief is HR's own work, conduct included
+  it('gives L&D the training-gap line and the HR specialist and HR director the conduct line, nobody else', () => {
     for (const role of Object.keys(BRIEF_LINES_BY_ROLE) as RoleId[]) {
       expect(kinds(role).includes('ld'), role).toBe(role === 'ld')
-      expect(kinds(role).includes('conduct'), role).toBe(role === 'hrspec')
+      expect(kinds(role).includes('conduct'), role).toBe(role === 'hrspec' || role === 'hrmgr')
     }
   })
 
@@ -63,8 +64,11 @@ describe('daily brief lines per role (F09)', () => {
   it('links a line only when the role can open its page, for every role and every line', () => {
     for (const role of Object.keys(BRIEF_LINES_BY_ROLE) as RoleId[]) {
       for (const line of brief(role)) {
-        expect(line.to === undefined || canAccessPath(role, line.to), `${role}: ${line.id} -> ${line.to}`).toBe(true)
-        expect(line.to !== undefined, `${role}: ${line.id} should link iff the role can open ${BRIEF_TARGET[line.kind]}`).toBe(canAccessPath(role, BRIEF_TARGET[line.kind]))
+        // (a link may carry a tab, e.g. ?tab=recruitment: the page is what is checked)
+        expect(line.to === undefined || canAccessPath(role, line.to.split('?')[0]), `${role}: ${line.id} -> ${line.to}`).toBe(true)
+        // the HR director reads conduct cases on the HR page (24 Nov), everyone else on the fixes page
+        const target = line.kind === 'conduct' && role === 'hrmgr' ? '/settings/hr-team' : BRIEF_TARGET[line.kind].split('?')[0]
+        expect(line.to !== undefined, `${role}: ${line.id} should link iff the role can open ${target}`).toBe(canAccessPath(role, target))
       }
     }
   })

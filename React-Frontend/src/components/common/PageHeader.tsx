@@ -9,7 +9,7 @@ interface PageHeaderProps {
   description?: ReactNode
   eyebrow?: ReactNode
   actions?: ReactNode
-  /** NFR-3 sample-data badge; on by default because every page shows it. */
+  /** NFR-3 sample-data badge; off by default since 24 Nov (the sample tags were taken off the pages). */
   sample?: boolean
   className?: string
   /** Glossary term for a "?" beside the page title (KB §14). */

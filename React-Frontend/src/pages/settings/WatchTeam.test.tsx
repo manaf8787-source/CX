@@ -231,10 +231,11 @@ describe('Watch the AI team work: names (v42 F31)', () => {
 })
 
 describe('Watch the AI team work: this week, by the same team (v42 F31)', () => {
-  it('shows the eight counters from the sample data under a `sample` tag, and the fixed "what you will not see here" card', async () => {
+  // 24 Nov: the `sample` badge on the heading was removed with the other sample tags; the counters stay
+  it('shows the eight counters from the sample data, and the fixed "what you will not see here" card', async () => {
     await page()
     const heading = screen.getByRole('heading', { name: /This week, by the same team/ })
-    expect(within(heading).getByText('sample')).toBeInTheDocument()
+    expect(within(heading).queryByText('sample')).not.toBeInTheDocument()
     expect(screen.getByText(/What the ten agents did on the sample data/)).toBeInTheDocument()
 
     const value = (label: string) => screen.getByText(label).closest('.well')!.textContent!.replace(label, '').trim()
@@ -282,7 +283,6 @@ describe('Watch the AI team work: Arabic and access (v42 F31)', () => {
     expect(within(items()[1]).getByText('الوكيل 1 · الاستقبال والمطابقة')).toBeInTheDocument()
     expect(within(items()[1]).getByText('السوبرفايزر')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: /هذا الأسبوع، من الفريق نفسه/ })).toBeInTheDocument()
-    expect(screen.getByText('عينة')).toBeInTheDocument()
     expect(screen.getByText('ما لن تراه هنا')).toBeInTheDocument()
     expect(screen.getByText('أحداث قُرئت')).toBeInTheDocument()
   })
@@ -293,7 +293,7 @@ describe('Watch the AI team work: Arabic and access (v42 F31)', () => {
       <AccessGuard>
         <WatchTeam />
       </AccessGuard>,
-      { role, route: '/settings/watch-ai-team', routes: [{ path: home, element: <p>role home</p> }] },
+      { role, route: '/settings/ai-team?tab=watch', routes: [{ path: home, element: <p>role home</p> }] },
     )
     expect(await screen.findByText('role home', {}, T)).toBeInTheDocument()
     expect(screen.getByTestId('location')).toHaveTextContent(home)
@@ -305,9 +305,9 @@ describe('Watch the AI team work: Arabic and access (v42 F31)', () => {
       <AccessGuard>
         <WatchTeam />
       </AccessGuard>,
-      { role, route: '/settings/watch-ai-team' },
+      { role, route: '/settings/ai-team?tab=watch' },
     )
     expect(await screen.findByRole('button', { name: 'Play (6 seconds)' }, T)).toBeInTheDocument()
-    expect(screen.getByTestId('location')).toHaveTextContent('/settings/watch-ai-team')
+    expect(screen.getByTestId('location')).toHaveTextContent('/settings/ai-team')
   })
 })

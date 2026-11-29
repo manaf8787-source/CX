@@ -65,27 +65,22 @@ describe('campaign audit counts (v42.1 F33)', () => {
   })
 })
 
-describe('the inbox of the Internal Audit and Marketing Lead (v42.1 F33)', () => {
-  it('"Clear or send back": urgent, two working days, with the Marketing manager, opens the page', () => {
-    const [item] = campaignAuditInboxItems('auditmkt', { waiting: 2, finished: 0 })
-    expect(item).toMatchObject({ kind: 'caud', priority: 2, daysLeft: 2, unit: 'wd', target: '/settings/campaign-audit', who: { en: 'Marketing manager', ar: 'مدير التسويق' } })
-    expect(item.text.en).toBe('Clear or send back: 2 campaigns waiting before they run')
-    expect(item.text.ar).toBe('إجازة أو إعادة: حملتان تنتظران قبل التشغيل')
+// 23 Nov (owner): no clearance before a run, so the audit lead has one row: the marketing campaigns whose audit window is open or past
+// its date and that have no verdict yet (data/marketingCampaigns.ts; the sample's clock is 23 Nov: mk-1 and mk-2 overdue, mk-3 open).
+describe('the inbox of the Internal Audit and Marketing Lead (23 Nov: after the run only)', () => {
+  it('"Audit after the run": the campaigns ready, urgent when one is past its date, opens the audit tab', () => {
+    const [item, ...rest] = campaignAuditInboxItems('auditmkt')
+    expect(rest).toEqual([])
+    expect(item).toMatchObject({ id: 'campaign-audit:ready', kind: 'caud2', priority: 2, daysLeft: 0, unit: 'wd', who: null, target: '/settings/campaign-audit?tab=audit' })
+    expect(item.text.en).toBe('Audit after the run: 3 campaigns are ready, one or more past the date')
+    expect(item.text.ar).toBe('التدقيق بعد التشغيل: 3 حملات جاهزة، وبعضها تجاوز الموعد')
   })
 
-  it('"Audit after the run": normal, five working days, nobody, opens the page', () => {
-    const [item] = campaignAuditInboxItems('auditmkt', { waiting: 0, finished: 2 })
-    expect(item).toMatchObject({ kind: 'caud2', priority: 0, daysLeft: 5, unit: 'wd', target: '/settings/campaign-audit', who: null })
-    expect(item.text.en).toBe('Audit after the run: 2 finished campaigns')
+  it('is for the audit lead only', () => {
+    for (const r of ROLE_DEFS.filter((d) => d.id !== 'auditmkt')) expect(campaignAuditInboxItems(r.id), r.id).toEqual([])
   })
 
-  it('lists a row only when it has something to count, and only for the audit lead', () => {
-    expect(campaignAuditInboxItems('auditmkt', { waiting: 0, finished: 0 })).toEqual([])
-    expect(campaignAuditInboxItems('auditmkt', undefined)).toEqual([])
-    for (const r of ROLE_DEFS.filter((d) => d.id !== 'auditmkt')) expect(campaignAuditInboxItems(r.id, { waiting: 2, finished: 2 }), r.id).toEqual([])
-  })
-
-  it('the rows reach the inbox in the order urgent, weekly sample, after the run, and count in "Your work today"', () => {
+  it('reaches the inbox before the weekly sample and counts in "Your work today"', () => {
     const items = buildInbox({
       role: 'auditmkt',
       today: new Date('2026-11-19T09:00:00'),
@@ -97,14 +92,14 @@ describe('the inbox of the Internal Audit and Marketing Lead (v42.1 F33)', () =>
       persons: [],
       campaignAudit: { waiting: 2, finished: 2 },
     })
-    expect(items.map((i) => i.kind)).toEqual(['caud', 'sample', 'caud2'])
-    expect(items.map((i) => i.priority)).toEqual([2, 1, 0])
-    expect(workTodayStats(items)).toEqual({ total: 3, urgent: 2 })
+    expect(items.map((i) => i.kind)).toEqual(['caud2', 'sample'])
+    expect(items.map((i) => i.priority)).toEqual([2, 1])
+    expect(workTodayStats(items)).toEqual({ total: 2, urgent: 2 })
     // every target opens a page the role may open
     for (const i of items) expect(canAccessPath('auditmkt', i.target.split('?')[0]), i.id).toBe(true)
   })
 
-  it('no other role gets the rows, even when the input carries them', () => {
+  it('no other role gets the row, even when the input carries the audit counts', () => {
     for (const r of ROLE_DEFS) {
       if (r.id === 'auditmkt') continue
       const items = buildInbox({ role: r.id, today: new Date('2026-11-19T09:00:00'), fixes: [], patterns: [], loopItems: [], investigations: [], campaigns: [], persons: [], campaignAudit: { waiting: 2, finished: 2 } })
@@ -112,9 +107,9 @@ describe('the inbox of the Internal Audit and Marketing Lead (v42.1 F33)', () =>
     }
   })
 
-  it('without the audit input (loading) the inbox keeps its old rows', () => {
+  it('the row does not wait for the audit counts (it reads the marketing campaigns directly)', () => {
     const items = buildInbox({ role: 'auditmkt', today: new Date('2026-11-19T09:00:00'), fixes: [], patterns: [], loopItems: [], investigations: [], campaigns: [], persons: [] })
-    expect(items.map((i) => i.kind)).toEqual(['sample'])
+    expect(items.map((i) => i.kind)).toEqual(['caud2', 'sample'])
   })
 })
 

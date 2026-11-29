@@ -125,7 +125,7 @@ export const CAMPAIGN_AUDIT_COPY = {
   // --- [Proposed]: not in the prototype -------------------------------------------------------------------------
   viewOnly: b(
     'View only: the Internal Audit and Marketing Lead clears or sends back campaigns.',
-    'للعرض فقط: يجيز الحملات أو يعيدها مسؤول التدقيق الداخلي والتسويق ومدير تجربة العملاء.',
+    'للعرض فقط: يجيز الحملات أو يعيدها مسؤول التدقيق الداخلي والتسويق.',
   ),
   campaignsLabel: b('Campaigns', 'الحملات'),
   checksLabel: b('The five checks', 'الفحوصات الخمسة'),

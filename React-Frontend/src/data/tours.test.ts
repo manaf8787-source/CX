@@ -46,11 +46,16 @@ describe('tour data', () => {
     ])
   })
 
-  it('has no tour for the mystery shopper and one for every other role', () => {
-    expect(tours.shopper).toBeUndefined()
-    expect(tourStepsFor('shopper')).toEqual([])
-    expect(hasTour('shopper')).toBe(false)
-    for (const r of ROLE_DEFS.filter((d) => d.id !== 'shopper')) expect(hasTour(r.id), r.id).toBe(true)
+  // the two admin roles (19 Nov) see the Users page only, and a custom role (its screens set by the admin) has no fixed path:
+  // neither was given a tour, like the mystery shopper
+  it('has no tour for the mystery shopper, the admin roles or a custom role, and one for every other role', () => {
+    const none = ['shopper', 'admin', 'useradmin', 'custom'] as RoleId[]
+    for (const r of none) {
+      expect(tours[r], r).toBeUndefined()
+      expect(tourStepsFor(r)).toEqual([])
+      expect(hasTour(r)).toBe(false)
+    }
+    for (const r of ROLE_DEFS.filter((d) => !none.includes(d.id))) expect(hasTour(r.id), r.id).toBe(true)
   })
 
   it('gives each role its number of steps once the pages it cannot open are dropped', () => {

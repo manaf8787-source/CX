@@ -41,7 +41,7 @@ describe('customer names and the export (decided 18 Nov)', () => {
   })
 
   it('has the v40 list copy and the six types and five sources in both languages', () => {
-    expect(CUSTOMERS_LIST_COPY.title.en).toBe('Everyone on record')
+    expect(CUSTOMERS_LIST_COPY.title.en).toBe('Customers and what they told us')
     expect(CUSTOMERS_LIST_COPY.count(12).en).toBe('12 people')
     expect(Object.values(SEGMENT_LABEL).map((s) => s.en)).toEqual(['Lead', 'Buyer', 'Tenant', 'Owner', 'Investor', 'Member'])
     expect(Object.values(SOURCE_LABEL).map((s) => s.en)).toEqual(['PSI Real Estate app', 'PSI Website', 'WhatsApp', 'PSI Club', 'CRM'])

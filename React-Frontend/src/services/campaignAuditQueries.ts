@@ -60,7 +60,7 @@ function useSyncCampaign() {
   }
 }
 
-/** ✓ or ✗ on one check (`value: null` clears the mark). The Internal Audit and Marketing Lead and the CX manager only. A changed check withdraws the verdict. */
+/** ✓ or ✗ on one check (`value: null` clears the mark). The Internal Audit and Marketing Lead only (22 Nov). A changed check withdraws the verdict. */
 export function useSetCampaignCheck() {
   const { role } = useRole()
   const sync = useSyncCampaign()

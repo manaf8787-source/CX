@@ -16,11 +16,13 @@ const card = async (inv: string) =>
   })
 
 describe('Investigations (v40 F26)', () => {
-  it('names each investigation by its id and offers "Record the result" only on a running one', async () => {
+  // (in the sample INV-3 is the returned one; INV-2 is requested and can be recorded too)
+  it('names each investigation by its id and offers "Record the result" until the result is back', async () => {
     renderWithProviders(<Investigations />, { route: '/actions/investigations' })
     const running = await card('INV-1')
     expect(within(running).getByRole('button', { name: 'Record the result' })).toBeInTheDocument()
-    const returned = await card('INV-2')
+    expect(within(await card('INV-2')).getByRole('button', { name: 'Record the result' })).toBeInTheDocument()
+    const returned = await card('INV-3')
     expect(within(returned).queryByRole('button', { name: 'Record the result' })).not.toBeInTheDocument()
     expect(within(returned).getByTestId('inv-result')).toHaveTextContent('Evidence returned: root cause confirmed')
     // returned: the pattern it is now evidence on

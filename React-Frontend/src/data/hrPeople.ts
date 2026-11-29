@@ -336,7 +336,23 @@ function build() {
       }
     }
   }
-  // Sales agents: one employee per CRM sales agent, linked by the CRM user id
+  // Sales agents: one employee per CRM sales agent, linked by the CRM user id. The CRM keeps the name in English; the Arabic is written
+  // here so the HR pages read in Arabic (bilingual is a hard requirement; found 29 Nov by the i18n test).
+  const AR_NAME: Record<string, string> = {
+    'ag-layla': 'ليلى حداد',
+    'ag-omar': 'عمر صالح',
+    'ag-rania': 'رانيا خوري',
+    'ag-tariq': 'طارق منصور',
+    'ag-hadi': 'هادي ناصر',
+    'ag-reem': 'ريم عودة',
+    'ag-sara': 'سارة إدريس',
+    'ag-yousef': 'يوسف كرم',
+    'ag-ahmad': 'أحمد زعبي',
+    'ag-salma': 'سلمى نصر',
+    'ag-wael': 'وائل غانم',
+    'ag-lara': 'لارا حداد',
+    'ag-nizar': 'نزار طه',
+  }
   for (const ag of AGENTS.filter((x) => x.kind === 'sales' && x.crm && x.envId)) {
     n++
     const [first, ...rest] = ag.name.split(' ')
@@ -349,7 +365,7 @@ function build() {
       joinedOn: `20${intBetween(rng, 19, 25)}-${String(intBetween(rng, 1, 12)).padStart(2, '0')}-01`,
       active: true,
       crmUserId: ag.id,
-      name: { en: ag.name, ar: ag.name },
+      name: { en: ag.name, ar: AR_NAME[ag.id] ?? ag.name },
       email: `${first}.${rest.join('')}`.toLowerCase() + '@psinv.sample',
     } as HrEmployee)
   }

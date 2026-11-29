@@ -57,7 +57,7 @@ export function renderWithProviders(ui: ReactNode, { role = 'cxmgr', lang = 'en'
   return { client, ...utils }
 }
 
-/** Renders a hook inside the same provider stack as `renderWithProviders` (query client, i18n, role, environment switch, router). */
+/** Renders a hook inside the same provider stack as `renderWithProviders` (query client, i18n, role, environment switch, router, sign-in). */
 export function renderHookWithProviders<T>(hook: () => T, { role = 'cxmgr', lang = 'en', route = '/' }: Pick<Options, 'role' | 'lang' | 'route'> = {}) {
   localStorage.setItem('psicx.role', role)
   localStorage.setItem('psicx.lang', lang)
@@ -69,7 +69,10 @@ export function renderHookWithProviders<T>(hook: () => T, { role = 'cxmgr', lang
           <UiProviders>
             <RoleProvider>
               <EnvScopeProvider>
-                <MemoryRouter initialEntries={[route]}>{children}</MemoryRouter>
+                <MemoryRouter initialEntries={[route]}>
+                  {/* the inbox reads who is signed in (useAuth), as in renderWithProviders */}
+                  <AuthProvider>{children}</AuthProvider>
+                </MemoryRouter>
               </EnvScopeProvider>
             </RoleProvider>
           </UiProviders>

@@ -2415,6 +2415,16 @@ function buildRulesConfig(): RuleConfigItem[] {
       unit: bi('days', 'يوم'),
       source: 'KB §12 D5',
     },
+    // 26 Nov (owner): the gift alert window is a rule; six months by default. It was read by the code but missing here, so the
+    // Rules page could not change it (found 29 Nov by the rules test).
+    {
+      id: RULE_IDS.giftAlertMonths,
+      area: bi('Gifts', 'الهدايا'),
+      label: bi('Tell CX when the customer had a gift in the last', 'تنبيه CX إذا حصل العميل على هدية خلال آخر'),
+      value: 6,
+      unit: bi('months', 'أشهر'),
+      source: 'Owner 26 Nov',
+    },
   ]
 }
 
@@ -2509,12 +2519,17 @@ const ENV_TOP_UP: { envId: EnvId; agentRef: string; category: string; signals: n
 function topUpEnvironments() {
   const DAY = 86_400_000
   let n = 0
+  // 29 Nov: the added signals continue the sample's own numbering (sig-0059, ...). They were sig-ai-1, sig-auh-1, ..., and a display id
+  // reads only the number, so SG-1 to SG-6 each named two signals (found by the trace tests).
+  let nextSignal = Math.max(0, ...MOCK_SIGNALS.filter((s) => /^sig-\d+$/.test(s.id)).map((s) => Number(s.id.slice(4))))
+  // the same for the public mentions: PUB-3nn after the last one (they were PUB-AUH-1, PUB-AI-1)
+  let nextPublic = Math.max(350, ...MOCK_SIGNALS.filter((s) => /^PUB-\d+$/.test(s.id)).map((s) => Number(s.id.slice(4))))
   for (const top of ENV_TOP_UP) {
     const env = environmentById(top.envId)
     const people = MOCK_PERSONS.filter((p) => p.envId === top.envId)
 
     for (let i = 0; i < top.signals; i++) {
-      const id = `sig-${top.envId}-${i + 1}`
+      const id = `sig-${String(++nextSignal).padStart(4, '0')}`
 
       MOCK_SIGNALS.push({
         id,
@@ -2532,7 +2547,7 @@ function topUpEnvironments() {
     for (let i = 0; i < top.mentions; i++) {
       const at = Date.now() - (1 + i * 2) * DAY
       MOCK_SIGNALS.push({
-        id: `PUB-${top.envId.toUpperCase()}-${i + 1}`,
+        id: `PUB-${++nextPublic}`,
         kind: 'public_mention',
         product: 're',
         ...envFields(env),
