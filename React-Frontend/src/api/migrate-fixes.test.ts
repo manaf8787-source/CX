@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { api, ApiError } from './client'
 import { signInWith, signOutOfApi } from './auth'
-import { SETTING_OF, type CollectionDoc } from './collections'
+import { SETTING_OF, toSetting, type CollectionDoc } from './collections'
 
 const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env
 const run = env?.PSICX_MIGRATE === '1' ? describe : describe.skip
@@ -30,13 +30,34 @@ run('move corrective actions and investigations into the fix engine', () => {
     console.log(before === 0 ? `moved ${fixes.length} fixes and ${investigations.length} investigations into the engine` : `the engine already held ${before} fixes: nothing moved`)
 
     // 29 Nov: the rules, the escalation matrix and the CRM mapping become versioned settings (version 1 = what the screens kept)
-    for (const [name, key] of Object.entries(SETTING_OF)) {
-      const has = await api.get(`/settings/${key}`).then(
-        () => true,
-        () => false,
+    // (29 Nov evening: also the call survey rule, agent settings, reply library, BrightCall mapping and campaign links; the HR stage map
+    // is the HR director's, moved below)
+    const moveSettings = async (only: (key: string) => boolean) => {
+      for (const [name, key] of Object.entries(SETTING_OF)) {
+        if (!only(key)) continue
+        const has = await api.get(`/settings/${key}`).then(
+          () => true,
+          () => false,
+        )
+        const kept = await api.get<CollectionDoc>(`/collections/${name}`).catch(() => undefined)
+        if (!has && kept?.value)
+          await api
+            .put(`/settings/${key}`, { value: toSetting(key, kept.value), expectedVersion: 0, note: 'Moved from the screens (29 Nov)' })
+            .then(
+              () => console.log(`moved ${name} to the setting ${key}`),
+              (e: ApiError) => console.log(`${name} not moved: ${e.message}`),
+            )
+      }
+    }
+    await moveSettings((k) => k !== 'hr_stage_map')
+    // 29 Nov: the gift register kept as the collection store-gifts moves to /gifts, once (ids kept)
+    const giftsKept = await api.get<CollectionDoc>('/collections/store-gifts').catch(() => undefined)
+    if (giftsKept?.value) {
+      const { giftImportBody } = await import('./giftImport')
+      await api.post('/gifts/import', giftImportBody(giftsKept.value as Parameters<typeof giftImportBody>[0])).then(
+        () => console.log('moved the gift register to /gifts'),
+        (e: ApiError) => console.log(`gift register not moved: ${e.message}`),
       )
-      const kept = await api.get<CollectionDoc>(`/collections/${name}`).catch(() => undefined)
-      if (!has && kept) await api.put(`/settings/${key}`, { value: kept.value, expectedVersion: 0, note: 'Moved from the screens (29 Nov)' })
     }
     // 29 Nov: the mystery shopper cases (decisions, HR referrals and L&D plans kept) move to /ms/cases, once
     const cases = await read('shopper-cases')
@@ -66,6 +87,10 @@ run('move corrective actions and investigations into the fix engine', () => {
       if (x.status === 'published') await api.post(`/ms/scenarios/${encodeURIComponent(x.id)}/publish`).catch((e: ApiError) => notes.push(`${x.id} stays a draft: ${e.message}`))
     }
     console.log(`moved ${movedCl} checklists and ${movedSc} scenarios to /ms${notes.length ? `; ${notes.join('; ')}` : ''}`)
+    await signOutOfApi()
+
+    await signInWith('hr.director@psi.sample')
+    await moveSettings((k) => k === 'hr_stage_map')
     await signOutOfApi()
 
     // 29 Nov: custom roles saved by the Users screen move to /custom-roles, keeping their ids (people given them keep pointing at them).

@@ -41,6 +41,8 @@ export const boot = {
   msScenarios: [] as unknown[],
   /** 29 Nov: the survey contact policy (GET /surveys/contact-policy; data/contactPolicy.ts). */
   contactPolicy: null as unknown,
+  /** 29 Nov: the gift register (GET /gifts/state; data/gifts.ts). */
+  gifts: null as unknown,
   /** 29 Nov: the custom roles from /custom-roles (all of them for the Users page readers, else only the person's own). */
   customRoles: [] as { id: string; name: string; screens: Record<string, 'view' | 'edit'> }[],
   /** The audit log, for the Super admin only (newest first, the last 500). */
@@ -57,7 +59,34 @@ export const SETTING_OF: Record<string, string> = {
   mapping: 'crm_mapping',
   // the survey question editor (data/surveyEditor.ts) keeps its whole list here
   'store-surveysets': 'survey_sets',
+  // 29 Nov: the shared stores that are settings on the backend (history, validation, who may edit; the engines read them)
+  'store-callsurveyrule': 'call_survey_rule',
+  'store-agentsettings': 'agent_settings',
+  'store-replylibrary': 'reply_library',
+  'store-brightcallmapping': 'brightcall_mapping',
+  'store-campaignlinks': 'campaign_links',
+  'store-hrstagemap': 'hr_stage_map',
 }
+
+/**
+ * 29 Nov: a setting kept in another shape on the backend. The HR stage map is a list of rows on the screen ({ odooStage, model, event })
+ * and an object (stage name to event) on the backend.
+ */
+const ADAPT: Record<string, { toSetting: (v: unknown) => unknown; fromSetting: (v: unknown) => unknown }> = {
+  hr_stage_map: {
+    toSetting: (v) => (Array.isArray(v) ? Object.fromEntries(v.map((r: { odooStage: string; event: string }) => [r.odooStage, r.event])) : v),
+    fromSetting: (v) =>
+      v && typeof v === 'object' && !Array.isArray(v)
+        ? Object.entries(v as Record<string, string>).map(([odooStage, event]) => ({
+            odooStage,
+            model: /submit|approved|done|cancelled/i.test(odooStage) ? 'approval.request' : 'hr.applicant',
+            event,
+          }))
+        : v,
+  },
+}
+const fromSetting = (key: string, v: unknown) => (ADAPT[key] ? ADAPT[key].fromSetting(v) : v)
+export const toSetting = (key: string, v: unknown) => (ADAPT[key] ? ADAPT[key].toSetting(v) : v)
 
 /**
  * A value that is still being written and that the backend would refuse (a set or a question just added, wording not yet typed):
@@ -106,7 +135,7 @@ export async function hydrateFromApi(): Promise<void> {
     Object.entries(SETTING_OF).map(async ([name, key]) => {
       const v = await api.get<SettingVersionDoc>(`/settings/${key}`).catch(() => undefined)
       settingVersion.set(name, v?.version ?? 0)
-      if (v) boot.docs.set(name, { name, value: v.value, version: v.version, savedAt: v.at, savedBy: v.byUserId })
+      if (v) boot.docs.set(name, { name, value: fromSetting(key, v.value), version: v.version, savedAt: v.at, savedBy: v.byUserId })
     }),
   )
   boot.directory = directory.some((u) => u.id === me.id) ? directory : [...directory, me]
@@ -126,6 +155,7 @@ export async function hydrateFromApi(): Promise<void> {
   boot.msChecklists = msChecklists
   boot.msScenarios = msScenarios
   boot.contactPolicy = await api.get<unknown>('/surveys/contact-policy').catch(() => null)
+  boot.gifts = await api.get<unknown>('/gifts/state').catch(() => null)
   if (me.roleId === 'admin') boot.audit = (await api.get<{ items: AuditEntry[] }>('/audit?take=500').catch(() => ({ items: [] }))).items
 }
 
@@ -183,9 +213,9 @@ export function saveCollection(name: string, value: unknown): Promise<void> {
 async function saveSetting(name: string, key: string, json: string) {
   if (DRAFT[key]?.(JSON.parse(json))) return
   try {
-    const saved = await api.put<SettingVersionDoc>(`/settings/${key}`, { value: JSON.parse(json), expectedVersion: settingVersion.get(name) ?? 0, note: null })
+    const saved = await api.put<SettingVersionDoc>(`/settings/${key}`, { value: toSetting(key, JSON.parse(json)), expectedVersion: settingVersion.get(name) ?? 0, note: null })
     settingVersion.set(name, saved.version)
-    boot.docs.set(name, { name, value: saved.value, version: saved.version, savedAt: saved.at, savedBy: saved.byUserId })
+    boot.docs.set(name, { name, value: fromSetting(key, saved.value), version: saved.version, savedAt: saved.at, savedBy: saved.byUserId })
   } catch (e) {
     const status = e instanceof ApiError ? e.status : 0
     if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(SYNC_ERROR_EVENT, { detail: { name, status, message: (e as Error).message } }))

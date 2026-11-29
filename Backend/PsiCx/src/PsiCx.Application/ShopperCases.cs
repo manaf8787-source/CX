@@ -15,7 +15,7 @@ public interface IShopperCaseStore
 }
 
 /// <summary>What the CX manager set on the Mystery shopper workflow page (collection store-shopperworkflow), read by the server.</summary>
-public sealed record ShopperWorkflow(bool CxReviewRequired, IReadOnlyDictionary<EnvId, RoleId> OwnerByEnv, bool CommentOnApprove)
+public sealed record ShopperWorkflow(bool CxReviewRequired, IReadOnlyDictionary<EnvId, RoleId> OwnerByEnv, bool CommentOnApprove, int EscalateAfterDays = 3, int RemindBeforeDays = 1)
 {
     public static readonly ShopperWorkflow Default = new(true, new Dictionary<EnvId, RoleId>(), true);
     public RoleId OwnerOf(ShopperCase c) => OwnerByEnv.TryGetValue(c.EnvId, out var r) ? r : RoleId.Envmgmt;
@@ -51,7 +51,8 @@ public sealed class ShopperCaseService(IShopperCaseStore store, ICollectionStore
                 if (Enum.TryParse<EnvId>(p.Name, true, out var env) && p.Value.ValueKind == JsonValueKind.String
                     && Enum.TryParse<RoleId>(p.Value.GetString(), true, out var role) && role is RoleId.Envmgmt or RoleId.Teamlead or RoleId.Aslead)
                     owners[env] = role;
-        return new ShopperWorkflow(review, owners, comment);
+        static int Int(JsonElement o, string n, int d) => o.TryGetProperty(n, out var v) && v.TryGetInt32(out var x) && x is >= 0 and <= 60 ? x : d;
+        return new ShopperWorkflow(review, owners, comment, Int(c, "escalateAfterDays", 3), Int(c, "remindBeforeDays", 1));
     }
 
     /// <summary>
@@ -279,5 +280,91 @@ public sealed class ShopperCaseService(IShopperCaseStore store, ICollectionStore
         var n = await store.ImportAsync(cases.Select(c => c with { Rev = 0 }).ToList(), ct);
         await audit.RecordAsync(actor, AuditKind.Action, new Bi($"Moved {n} mystery shopper cases to the server", $"نُقلت {n} من حالات التسوق السري إلى الخادم"), CasesPath, ct);
         return ServiceResult<int>.Ok(n);
+    }
+}
+
+/// <summary>
+/// 29 Nov: mystery shopper cases in My inbox, on the server (port of src/data/shopperInbox.ts): the CX manager checks the evidence, chases
+/// approved actions not done N days after their date, and closes; the owner decides and marks done; L&amp;D plans and marks its trainings;
+/// the HR officer works the HR referrals.
+/// </summary>
+public sealed class ShopperCaseInboxSource(IShopperCaseStore store, ShopperCaseService service) : IInboxSource
+{
+    private static readonly IReadOnlyDictionary<string, Bi> Category = new Dictionary<string, Bi>
+    {
+        ["greeting"] = new("Greeting", "الاستقبال والترحيب"), ["needs_discovery"] = new("Needs discovery", "اكتشاف الاحتياجات"),
+        ["pricing_disclosure"] = new("Pricing disclosure", "الإفصاح عن الأسعار"), ["handover_process"] = new("Handover process", "عملية التسليم"),
+        ["follow_up_commitment"] = new("Follow-up commitment", "الالتزام بالمتابعة"),
+    };
+    private static Bi Cat(string c) => Category.TryGetValue(c, out var b) ? b : new Bi(c.Replace('_', ' '), c.Replace('_', ' '));
+    private static int? DaysTo(DateTimeOffset? at, DateTimeOffset now) => at is null ? null : (int)Math.Ceiling((at.Value - now).TotalDays);
+    private static DateTimeOffset? Day(string? d) => DateOnly.TryParse(d, out var x) ? new DateTimeOffset(x.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero) : null;
+    private static string Owner(RoleId r) => r switch { RoleId.Teamlead => "team leader", RoleId.Aslead => "After-Sales lead", _ => "environment manager" };
+
+    public async Task<IReadOnlyList<InboxItem>> ItemsAsync(Actor actor, DateTimeOffset now, CancellationToken ct = default)
+    {
+        var wf = await service.WorkflowAsync(ct);
+        var listed = await service.ListAsync(actor, ct);
+        if (!listed.IsOk) return [];
+        var o = new List<InboxItem>();
+        foreach (var c in listed.Value!)
+        {
+            if (c.Status == ShopperCaseStatus.Closed) continue;
+            var cat = Cat(c.Category);
+            var where = c.Environment;
+            var prio = c.Severity == Severity.Critical ? 2 : 1;
+            var crit = c.Severity == Severity.Critical;
+            var approved = c.ProposedActions.Where(p => p.Decision is ShopperDecision.Confirmed or ShopperDecision.Modified && p.DoneAt is null).ToList();
+            var toDo = approved.Where(p => p.DeliveredBy != ShopperDelivery.Ld && p.Hr is null).ToList();
+            var ownerName = Owner(wf.OwnerOf(c));
+            switch (actor.Role)
+            {
+                case RoleId.Cxmgr:
+                    if (wf.AwaitingCxReview(c) && c.CxReview?.Returned != true)
+                        o.Add(new InboxItem($"shopper:review:{c.Id}", InboxKind.Approve, new Bi($"Mystery shopper: check the evidence · {cat.En} · {where} ({c.VisitScorePct}%)", $"التسوق السري: تحقق من الأدلة · {cat.Ar} · {where} ({c.VisitScorePct}%)"),
+                            DaysTo(c.RespondDueAt, now), DayUnit.D, new Bi("CX manager, then the owner", "مدير CX ثم المالك"), prio, $"/settings/mystery-shopper?tab=cases&case={c.Id}", crit));
+                    else if (wf.ReadyToClose(c))
+                        o.Add(new InboxItem($"shopper:close:{c.Id}", InboxKind.Verify, new Bi($"Mystery shopper: every action is done, close the case · {cat.En} · {where}", $"التسوق السري: كل الإجراءات نُفذت، أغلق الحالة · {cat.Ar} · {where}"),
+                            DaysTo(c.ResolveDueAt, now), DayUnit.D, new Bi($"{where} {ownerName}", $"{where}"), 1, $"/settings/mystery-shopper?tab=cases&case={c.Id}"));
+                    else
+                    {
+                        var late = approved.Where(p => Day(p.Ld?.Date ?? p.PlannedFor) is { } d && now - d > TimeSpan.FromDays(wf.EscalateAfterDays)).ToList();
+                        if (late.Count > 0)
+                            o.Add(new InboxItem($"shopper:late:{c.Id}", InboxKind.Verify, new Bi($"Mystery shopper: {late.Count} approved action(s) not marked done {wf.EscalateAfterDays}+ days after the date · {cat.En} · {where}",
+                                $"التسوق السري: {late.Count} من الإجراءات المعتمدة لم تُعلَّم كمنجزة بعد {wf.EscalateAfterDays} أيام من موعدها · {cat.Ar} · {where}"),
+                                DaysTo(Day(late[0].PlannedFor), now), DayUnit.D, new Bi($"{where} {ownerName}", where), 2, $"/settings/mystery-shopper?tab=cases&case={c.Id}"));
+                    }
+                    break;
+                case RoleId.Ld:
+                    foreach (var p in c.ProposedActions.Where(p => p.DeliveredBy == ShopperDelivery.Ld && p.Ld is { Status: not ShopperLdStatus.Done }))
+                    {
+                        var planned = p.Ld!.Status == ShopperLdStatus.Scheduled;
+                        o.Add(new InboxItem($"shopper:ld:{c.Id}:{p.N}", planned ? InboxKind.Do : InboxKind.Approve,
+                            planned ? new Bi($"Mystery shopper training: mark done when it happens · {cat.En} · {where}", $"تدريب التسوق السري: علّم كمنجز عند التنفيذ · {cat.Ar} · {where}")
+                                    : new Bi($"Mystery shopper training to plan · {cat.En} · {where}", $"تدريب من التسوق السري للتخطيط · {cat.Ar} · {where}"),
+                            DaysTo(Day(planned ? p.Ld.Date : p.PlannedFor), now), DayUnit.D, new Bi($"Approved by the CX manager and the {where} {ownerName}", $"اعتمده مدير CX والمالك في {where}"), prio, $"/actions/shopper-cases?case={c.Id}"));
+                    }
+                    break;
+                case RoleId.Hrofficer:
+                    foreach (var p in c.ProposedActions.Where(p => p.Hr is { Status: ShopperHrStatus.Referred }))
+                        o.Add(new InboxItem($"shopper:hr:{c.Id}:{p.N}", InboxKind.Do, new Bi($"HR referral from a mystery shopper visit: review, act, and mark done · {cat.En} · {where}", $"إحالة للموارد البشرية من زيارة تسوق سري: راجع ونفّذ وعلّم كمنجز · {cat.Ar} · {where}"),
+                            DaysTo(c.ResolveDueAt, now), DayUnit.D, new Bi($"Referred by the {where} {ownerName}", $"أحالها المالك في {where}"), prio, $"/actions/shopper-cases?case={c.Id}", crit));
+                    break;
+                default:
+                    if (actor.Role != wf.OwnerOf(c) || (actor.Role == RoleId.Envmgmt && actor.Env is { } e && e != c.EnvId) || !wf.WithOwner(c)) break;
+                    var pending = c.ProposedActions.Count(p => p.Decision == ShopperDecision.Pending);
+                    if (pending > 0)
+                        o.Add(new InboxItem($"shopper:decide:{c.Id}", InboxKind.Approve, new Bi($"Mystery shopper: decide {pending} proposed action(s) · {cat.En} ({c.VisitScorePct}%)", $"التسوق السري: قرّر {pending} من الإجراءات المقترحة · {cat.Ar} ({c.VisitScorePct}%)"),
+                            DaysTo(c.ResolveDueAt, now), DayUnit.D, wf.CxReviewRequired ? new Bi("Checked by the CX manager", "تحقق منها مدير CX") : null, prio, $"/actions/shopper-cases?case={c.Id}", crit));
+                    else if (toDo.Count > 0)
+                    {
+                        var left = DaysTo(toDo.Select(p => Day(p.PlannedFor)).Where(d => d is not null).OrderBy(d => d).FirstOrDefault(), now);
+                        o.Add(new InboxItem($"shopper:done:{c.Id}", InboxKind.Do, new Bi($"Mystery shopper: mark done when it happens ({toDo.Count}) · {cat.En}", $"التسوق السري: علّم كمنجز عند التنفيذ ({toDo.Count}) · {cat.Ar}"),
+                            left, DayUnit.D, new Bi("You", "أنت"), left is { } l && l <= wf.RemindBeforeDays ? 2 : 1, $"/actions/shopper-cases?case={c.Id}"));
+                    }
+                    break;
+            }
+        }
+        return o;
     }
 }

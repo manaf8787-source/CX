@@ -57,6 +57,12 @@ run('seed the database with the sample data', () => {
     await api.post('/fixes/import', { fixes: sample.MOCK_CORRECTIVE_ACTIONS, investigations: sample.MOCK_INVESTIGATIONS }).catch((e: ApiError) => {
       if (e.status !== 409) throw e
     })
+    // 29 Nov: the gift register, onto /gifts once
+    const { GIFT_SAMPLE } = await import('../data/gifts')
+    const { giftImportBody } = await import('./giftImport')
+    await api.post('/gifts/import', giftImportBody(GIFT_SAMPLE)).catch((e: ApiError) => {
+      if (e.status !== 409) throw e
+    })
     // 29 Nov: the mystery shopper cases, onto /ms/cases once
     await api.post('/ms/cases/import', { cases: sample.MOCK_SHOPPER_CASES }).catch((e: ApiError) => {
       if (e.status !== 409) throw e

@@ -46,6 +46,11 @@ builder.Services.AddSingleton<IHrSurveySender, NoHrSurveySender>();
 builder.Services.AddSingleton(new HrSurveyOptions(builder.Configuration["Integrations:HrSurveys:Secret"] ?? "dev-only-hr-survey-secret", builder.Configuration["Integrations:HrSurveys:LinkBase"] ?? "https://cx.psi.example/s/"));
 builder.Services.AddSingleton<HrSurveyService>();
 builder.Services.AddHostedService<PsiCx.Api.Controllers.HrSurveyWorker>();
+// 29 Nov: in-app notifications (new inbox rows, late rows, escalations, the 07:00 daily brief) and mystery shopper cases in My inbox
+builder.Services.AddSingleton<IInboxSource, ShopperCaseInboxSource>();
+builder.Services.AddSingleton<INotificationSender, NoNotificationSender>();
+builder.Services.AddSingleton<NotificationService>();
+builder.Services.AddHostedService<PsiCx.Api.Controllers.NotificationWorker>();
 builder.Services.AddHostedService<PsiCx.Api.Controllers.PropxDispatchWorker>();
 builder.Services.AddSingleton<IVipPatterns, NoVipPatterns>();
 builder.Services.AddSingleton<SettingsFixClockInputs>();

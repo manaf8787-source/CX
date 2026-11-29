@@ -235,6 +235,23 @@ public sealed class InMemoryGiftStore : IGiftStore
             return Task.FromResult(true);
         }
     }
+    public Task UpdateItemAsync(GiftItem item, CancellationToken ct = default)
+    { lock (_gate) { var i = _items.FindIndex(x => x.Id == item.Id); if (i >= 0) _items[i] = item; } return Task.CompletedTask; }
+    public Task<bool> AddExactAsync(Gift gift, CancellationToken ct = default)
+    { lock (_gate) { if (_gifts.Any(g => g.Id == gift.Id)) return Task.FromResult(false); _gifts.Add(gift); return Task.FromResult(true); } }
+    public Task ImportAsync(IReadOnlyList<GiftItem> items, IReadOnlyList<StockMove> moves, IReadOnlyList<Gift> gifts, CancellationToken ct = default)
+    {
+        lock (_gate)
+        {
+            _items.AddRange(items.Where(x => _items.All(y => y.Id != x.Id)));
+            _moves.AddRange(moves.Where(x => _moves.All(y => y.Id != x.Id)));
+            _gifts.AddRange(gifts.Where(x => _gifts.All(y => y.Id != x.Id)));
+            _item = Math.Max(_item, (int)items.Select(x => IdNumbers.Tail(x.Id)).DefaultIfEmpty(0).Max());
+            _move = Math.Max(_move, (int)moves.Select(x => IdNumbers.Tail(x.Id)).DefaultIfEmpty(0).Max());
+            _gift = Math.Max(_gift, (int)gifts.Select(x => IdNumbers.Tail(x.Id)).DefaultIfEmpty(0).Max());
+        }
+        return Task.CompletedTask;
+    }
 }
 
 public sealed class InMemoryCallSurveyStore : ICallSurveyStore

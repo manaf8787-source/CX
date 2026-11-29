@@ -14,6 +14,12 @@ public interface IGiftStore
     Task<Gift> AddAsync(Func<string, Gift> build, CancellationToken ct = default);
     /// <summary>Replaces the gift only when its status is still the expected one (two people act on the same request).</summary>
     Task<bool> TryReplaceAsync(Gift next, GiftStatus expected, CancellationToken ct = default);
+    /// <summary>29 Nov: an item's name, nature, value, warning level or archive flag.</summary>
+    Task UpdateItemAsync(GiftItem item, CancellationToken ct = default);
+    /// <summary>29 Nov: adds a gift under the id the screen already shows; false if the id is taken.</summary>
+    Task<bool> AddExactAsync(Gift gift, CancellationToken ct = default);
+    /// <summary>29 Nov: one-time move of what the screens kept (ids kept); existing ids are left alone.</summary>
+    Task ImportAsync(IReadOnlyList<GiftItem> items, IReadOnlyList<StockMove> moves, IReadOnlyList<Gift> gifts, CancellationToken ct = default);
 }
 
 /// <summary>The email to the Administration team. The real one is built with the platform's mail service; until then nothing is sent.</summary>
@@ -27,11 +33,17 @@ public sealed class NoGiftMailer : IGiftMailer
     public Task SendAsync(Gift gift, GiftItem item, string to, CancellationToken ct = default) => Task.CompletedTask;
 }
 
+/// <summary>29 Nov: ItemId may be empty while the request waits (the CX manager picks the gift when approving); Id keeps the screen's id.</summary>
 public sealed record NewGiftRequest(
     string? PersonId, string FullName, string ItemId, int Qty, GiftReason Reason, string? Justification, string? RelatedRef,
-    Bi? CaseTitle, IReadOnlyList<Bi>? CaseFacts, Bi? TeamNote, string? Where);
+    Bi? CaseTitle, IReadOnlyList<Bi>? CaseFacts, Bi? TeamNote, string? Where, string? Id = null);
 
-public sealed record SendDetails(string Phone, string? Email, ContactMethod ContactMethod, string Address, DateOnly DeliverOn, string DeliverWindow, string? Note);
+/// <summary>29 Nov: the sender may still change the gift, the quantity and the name the customer is known by.</summary>
+public sealed record SendDetails(string Phone, string? Email, ContactMethod ContactMethod, string Address, DateOnly DeliverOn, string DeliverWindow, string? Note,
+    string? ItemId = null, int? Qty = null, string? FullName = null);
+
+/// <summary>29 Nov: everything the Gifts page reads in one call (team members: their own requests and every gift that went out, for the "recent gift" alert) [Proposed].</summary>
+public sealed record GiftState(IReadOnlyList<GiftItem> Items, IReadOnlyList<StockMove> Moves, IReadOnlyList<Gift> Gifts, string AdminEmail);
 
 /// <summary>One earlier gift to the same customer: when, what, why, and its id (the history page opens on it).</summary>
 public sealed record GiftHistoryLine(string Id, DateTimeOffset At, GiftReason Reason, Bi ItemName, int Qty, GiftStatus Status, string? Why, string? RelatedRef, string RequestedBy);
@@ -45,9 +57,46 @@ public sealed record GiftStock(GiftItem Item, int Available, bool Low);
 /// Gifts (owner, 23 Nov): CX sends a gift to a customer; the request is emailed to the Administration team, with a stock per item. Only CX
 /// opens it. A team member asks, the CX manager approves or rejects, the member then fills the delivery details and sends.
 /// </summary>
-public sealed class GiftService(IGiftStore store, IGiftMailer mailer, IClock clock, IRulesSource? rules = null)
+public sealed class GiftService(IGiftStore store, IGiftMailer mailer, IClock clock, IRulesSource? rules = null, ISettingsStore? settings = null)
 {
     public const string AdminEmail = "administration@psi.sample";
+
+    /// <summary>Where the requests are emailed: the setting gift_settings.adminEmail (CX manager), else the default.</summary>
+    public async Task<string> AdminEmailAsync(CancellationToken ct = default)
+    {
+        var v = settings is null ? null : await settings.CurrentAsync(SettingKeys.GiftSettings, ct);
+        return v?.Value is { ValueKind: System.Text.Json.JsonValueKind.Object } o && o.TryGetProperty("adminEmail", out var e) && e.ValueKind == System.Text.Json.JsonValueKind.String && e.GetString()!.Contains('@')
+            ? e.GetString()!.Trim() : AdminEmail;
+    }
+
+    public async Task<ServiceResult<GiftState>> StateAsync(Actor? actor, CancellationToken ct = default)
+    {
+        if (actor is null || !IsCx(actor)) return Deny<GiftState>(actor, CxOnly);
+        var gifts = (await store.GiftsAsync(ct)).Where(g => actor.Role == RoleId.Cxmgr || g.RequestedById == actor.UserId || g.Status is GiftStatus.Sent or GiftStatus.Delivered)
+            .OrderByDescending(g => g.RequestedAt).ToList();
+        return ServiceResult<GiftState>.Ok(new GiftState(await store.ItemsAsync(ct), await store.MovesAsync(ct), gifts, await AdminEmailAsync(ct)));
+    }
+
+    public async Task<ServiceResult<GiftItem>> UpdateItemAsync(Actor? actor, string id, Bi name, GiftKind kind, Bi nature, decimal? unitValue, int lowAt, bool archived, CancellationToken ct = default)
+    {
+        if (actor is null || actor.Role != RoleId.Cxmgr) return Deny<GiftItem>(actor, "The CX manager changes gift items.");
+        var item = (await store.ItemsAsync(ct)).FirstOrDefault(i => i.Id == id);
+        if (item is null) return ServiceResult<GiftItem>.Fail(Failure.NotFound, "Gift item not found.");
+        if (string.IsNullOrWhiteSpace(name.En) || string.IsNullOrWhiteSpace(name.Ar)) return ServiceResult<GiftItem>.Fail(Failure.Invalid, "A gift item has a name in English and Arabic.");
+        if (lowAt < 0 || unitValue < 0) return ServiceResult<GiftItem>.Fail(Failure.Invalid, "Numbers cannot be negative.");
+        var next = item with { Name = name, Kind = kind, Nature = nature, UnitValue = unitValue, LowAt = lowAt, Archived = archived };
+        await store.UpdateItemAsync(next, ct);
+        return ServiceResult<GiftItem>.Ok(next);
+    }
+
+    /// <summary>One time: the items, stock moves and gifts the Gifts page kept as a collection. CX manager, empty register only [Proposed].</summary>
+    public async Task<ServiceResult<int>> ImportAsync(Actor? actor, IReadOnlyList<GiftItem> items, IReadOnlyList<StockMove> moves, IReadOnlyList<Gift> gifts, CancellationToken ct = default)
+    {
+        if (actor is null || actor.Role != RoleId.Cxmgr) return Deny<int>(actor, "The CX manager moves the gift register.");
+        if ((await store.ItemsAsync(ct)).Count > 0 || (await store.GiftsAsync(ct)).Count > 0) return ServiceResult<int>.Fail(Failure.Conflict, "The gift register is already on the server.");
+        await store.ImportAsync(items, moves, gifts, ct);
+        return ServiceResult<int>.Ok(items.Count + moves.Count + gifts.Count);
+    }
 
     private static ServiceResult<T> Deny<T>(Actor? a, string msg)
         => a is null ? ServiceResult<T>.Fail(Failure.Unauthenticated, "Sign in first.") : ServiceResult<T>.Fail(Failure.Forbidden, msg);
@@ -112,28 +161,35 @@ public sealed class GiftService(IGiftStore store, IGiftMailer mailer, IClock clo
         if (actor is null || !IsCx(actor)) return Deny<Gift>(actor, CxOnly);
         if (string.IsNullOrWhiteSpace(r.FullName)) return ServiceResult<Gift>.Fail(Failure.Invalid, "A gift goes to a named customer.");
         if (r.Qty < 1) return ServiceResult<Gift>.Fail(Failure.Invalid, "At least one gift.");
-        var item = (await store.ItemsAsync(ct)).FirstOrDefault(i => i.Id == r.ItemId && !i.Archived);
-        if (item is null) return ServiceResult<Gift>.Fail(Failure.NotFound, "Gift item not found.");
+        if (!string.IsNullOrEmpty(r.ItemId) && (await store.ItemsAsync(ct)).All(i => i.Id != r.ItemId || i.Archived)) return ServiceResult<Gift>.Fail(Failure.NotFound, "Gift item not found.");
+        if (r.Id is not null && !System.Text.RegularExpressions.Regex.IsMatch(r.Id, "^[A-Za-z0-9-]{3,60}$")) return ServiceResult<Gift>.Fail(Failure.Invalid, "A gift id is letters, digits and dashes.");
         var manager = actor.Role == RoleId.Cxmgr;
         if (!manager && string.IsNullOrWhiteSpace(r.Justification)) return ServiceResult<Gift>.Fail(Failure.Invalid, "Say why this customer is eligible for a gift.");
         var now = clock.UtcNow;
-        var gift = await store.AddAsync(id => new Gift(
-            id, r.PersonId, r.FullName.Trim(), "", null, ContactMethod.Call, "", null, "", r.ItemId, r.Qty, r.Reason, null, r.RelatedRef ?? id,
-            actor.Email, actor.UserId, now, AdminEmail, manager ? GiftStatus.Approved : GiftStatus.Pending,
+        var to = await AdminEmailAsync(ct);
+        Gift Build(string id) => new(
+            id, r.PersonId, r.FullName.Trim(), "", null, ContactMethod.Call, "", null, "", r.ItemId ?? "", r.Qty, r.Reason, null, r.RelatedRef ?? id,
+            actor.Email, actor.UserId, now, to, manager ? GiftStatus.Approved : GiftStatus.Pending,
             Justification: r.Justification?.Trim(), ApprovedBy: manager ? actor.Email : null, DecidedAt: manager ? now : null,
-            CaseTitle: r.CaseTitle, CaseFacts: r.CaseFacts, TeamNote: r.TeamNote, Where: r.Where), ct);
-        return ServiceResult<Gift>.Ok(gift);
+            CaseTitle: r.CaseTitle, CaseFacts: r.CaseFacts, TeamNote: r.TeamNote, Where: r.Where);
+        if (r.Id is not null)
+        {
+            var exact = Build(r.Id);
+            return await store.AddExactAsync(exact, ct) ? ServiceResult<Gift>.Ok(exact) : ServiceResult<Gift>.Fail(Failure.Conflict, "A gift with this id exists.");
+        }
+        return ServiceResult<Gift>.Ok(await store.AddAsync(Build, ct));
     }
 
     /// <summary>The CX manager approves or rejects a request that is waiting.</summary>
-    public async Task<ServiceResult<Gift>> DecideAsync(Actor? actor, string id, bool approve, string? note, CancellationToken ct = default)
+    public async Task<ServiceResult<Gift>> DecideAsync(Actor? actor, string id, bool approve, string? note, CancellationToken ct = default, string? itemId = null)
     {
         if (actor is null || actor.Role != RoleId.Cxmgr) return Deny<Gift>(actor, "The CX manager approves or rejects gifts.");
         var g = await store.GetAsync(id, ct);
         if (g is null) return ServiceResult<Gift>.Fail(Failure.NotFound, "Gift request not found.");
         if (g.Status != GiftStatus.Pending) return ServiceResult<Gift>.Fail(Failure.Conflict, "This request was already decided.");
         if (!approve && string.IsNullOrWhiteSpace(note)) return ServiceResult<Gift>.Fail(Failure.Invalid, "Say why it is not approved.");
-        var next = g with { Status = approve ? GiftStatus.Approved : GiftStatus.Rejected, ApprovedBy = actor.Email, DecidedAt = clock.UtcNow, DecisionNote = note?.Trim() };
+        if (!string.IsNullOrEmpty(itemId) && (await store.ItemsAsync(ct)).All(i => i.Id != itemId || i.Archived)) return ServiceResult<Gift>.Fail(Failure.NotFound, "Gift item not found.");
+        var next = g with { Status = approve ? GiftStatus.Approved : GiftStatus.Rejected, ApprovedBy = actor.Email, DecidedAt = clock.UtcNow, DecisionNote = note?.Trim(), ItemId = string.IsNullOrEmpty(itemId) ? g.ItemId : itemId };
         return await Replace(next, GiftStatus.Pending, ct);
     }
 
@@ -148,10 +204,18 @@ public sealed class GiftService(IGiftStore store, IGiftMailer mailer, IClock clo
         if (string.IsNullOrWhiteSpace(d.Phone) || string.IsNullOrWhiteSpace(d.Address) || string.IsNullOrWhiteSpace(d.DeliverWindow))
             return ServiceResult<Gift>.Fail(Failure.Invalid, "Administration needs the phone, the address and the delivery window.");
         if (d.DeliverOn < DateOnly.FromDateTime(UaeTime.ToWall(clock.UtcNow))) return ServiceResult<Gift>.Fail(Failure.Invalid, "The delivery day cannot be in the past.");
-        var item = (await store.ItemsAsync(ct)).First(i => i.Id == g.ItemId);
-        var left = Available(g.ItemId, await store.MovesAsync(ct), await store.GiftsAsync(ct));
-        if (left < g.Qty) return ServiceResult<Gift>.Fail(Failure.Invalid, $"Only {left} in stock.");
-        var next = g with { Phone = d.Phone.Trim(), Email = d.Email, ContactMethod = d.ContactMethod, Address = d.Address.Trim(), DeliverOn = d.DeliverOn, DeliverWindow = d.DeliverWindow, Note = d.Note, Status = GiftStatus.Sent };
+        var itemId = string.IsNullOrEmpty(d.ItemId) ? g.ItemId : d.ItemId;
+        var qty = d.Qty ?? g.Qty;
+        if (qty < 1) return ServiceResult<Gift>.Fail(Failure.Invalid, "At least one gift.");
+        var item = (await store.ItemsAsync(ct)).FirstOrDefault(i => i.Id == itemId && !i.Archived);
+        if (item is null) return ServiceResult<Gift>.Fail(Failure.Invalid, "Choose the gift before sending.");
+        var left = Available(itemId, await store.MovesAsync(ct), await store.GiftsAsync(ct));
+        if (left < qty) return ServiceResult<Gift>.Fail(Failure.Invalid, $"Only {left} in stock.");
+        var next = g with
+        {
+            Phone = d.Phone.Trim(), Email = d.Email, ContactMethod = d.ContactMethod, Address = d.Address.Trim(), DeliverOn = d.DeliverOn, DeliverWindow = d.DeliverWindow, Note = d.Note,
+            Status = GiftStatus.Sent, ItemId = itemId, Qty = qty, FullName = string.IsNullOrWhiteSpace(d.FullName) ? g.FullName : d.FullName.Trim(), EmailedTo = await AdminEmailAsync(ct),
+        };
         var saved = await Replace(next, GiftStatus.Approved, ct);
         if (saved.IsOk) await mailer.SendAsync(saved.Value!, item, g.EmailedTo, ct);
         return saved;

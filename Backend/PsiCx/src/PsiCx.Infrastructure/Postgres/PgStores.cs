@@ -169,6 +169,14 @@ public sealed class PgGiftStore(IDocs d) : IGiftStore
     { var x = build($"gf-{await d.NextAsync("gf", ct)}"); await d.InsertAsync("psi_gifts", x.Id, x, "", ct); return x; }
     public Task<bool> TryReplaceAsync(Gift next, GiftStatus expected, CancellationToken ct = default)
         => d.ReplaceIfAsync("psi_gifts", next.Id, next, "status", PgText.Enum(expected), ct);
+    public Task UpdateItemAsync(GiftItem item, CancellationToken ct = default) => d.UpsertAsync("psi_gift_items", [(item.Id, "", item)], ct);
+    public Task<bool> AddExactAsync(Gift gift, CancellationToken ct = default) => d.InsertAsync("psi_gifts", gift.Id, gift, "", ct);
+    public async Task ImportAsync(IReadOnlyList<GiftItem> items, IReadOnlyList<StockMove> moves, IReadOnlyList<Gift> gifts, CancellationToken ct = default)
+    {
+        if (items.Count > 0) { await d.InsertManyIfNewAsync("psi_gift_items", items.Select(x => (x.Id, "", x)).ToList(), ct); await d.BumpAsync("gi", items.Max(x => IdNumbers.Tail(x.Id)), ct); }
+        if (moves.Count > 0) { await d.InsertManyIfNewAsync("psi_stock_moves", moves.Select(x => (x.Id, "", x)).ToList(), ct); await d.BumpAsync("sm", moves.Max(x => IdNumbers.Tail(x.Id)), ct); }
+        if (gifts.Count > 0) { await d.InsertManyIfNewAsync("psi_gifts", gifts.Select(x => (x.Id, "", x)).ToList(), ct); await d.BumpAsync("gf", gifts.Max(x => IdNumbers.Tail(x.Id)), ct); }
+    }
 }
 
 public sealed class PgAiCallStore(IDocs d) : IAiCallStore
@@ -364,4 +372,14 @@ public sealed class PgHrSurveyStore(IDocs d) : IHrSurveyStore
         items.Count == 0 ? Task.CompletedTask : d.UpsertAsync(R, items.Select(r => (r.Id, r.SurveyId, r)).ToList(), ct);
     public Task<bool> TryAddResponseAsync(HrSurveyResponse r, CancellationToken ct = default) => d.InsertAsync(A, r.Id, r, r.SurveyId, ct);
     public Task<IReadOnlyList<HrSurveyResponse>> ResponsesAsync(string surveyId, CancellationToken ct = default) => d.ListAsync<HrSurveyResponse>(A, surveyId, ct);
+}
+
+/// <summary>29 Nov: in-app notifications (group = the person; the id is a hash of person and key, so each is made once).</summary>
+public sealed class PgNotificationStore(IDocs d) : INotificationStore
+{
+    private const string T = "psi_notifications";
+    public Task<bool> TryAddAsync(Notification n, CancellationToken ct = default) => d.InsertAsync(T, n.Id, n, n.UserId, ct);
+    public Task<IReadOnlyList<Notification>> MineAsync(string userId, CancellationToken ct = default) => d.ListAsync<Notification>(T, userId, ct);
+    public Task SaveAsync(IReadOnlyList<Notification> items, CancellationToken ct = default) =>
+        items.Count == 0 ? Task.CompletedTask : d.UpsertAsync(T, items.Select(n => (n.Id, n.UserId, n)).ToList(), ct);
 }

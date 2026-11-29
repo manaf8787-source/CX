@@ -10,6 +10,7 @@ import { LangSwitch } from '../common/LangSwitch'
 import { ThemeSwitch } from '../common/ThemeSwitch'
 import { AsOfBar } from './AsOfBar'
 import { UserMenu } from './UserMenu'
+import { NotificationBell } from './NotificationBell'
 
 /** The search field (a real input, so a typed query is submitted): the skill's inset well field with a light key-hint tag at its end. */
 function HeaderSearch() {
@@ -98,6 +99,7 @@ export function TopBar({ showMenuButton, onOpenMenu, assistantAvailable, onAskAs
         <div className="order-4 flex shrink-0 items-center gap-2 @min-[640px]/bar:order-none">
           <LangSwitch />
           <ThemeSwitch />
+          <NotificationBell />
           {assistantAvailable && (
             <Button
               className="animate-[cx-ai-ring_2s_ease-out_infinite] motion-reduce:animate-none @max-[1119px]/bar:size-9 @max-[1119px]/bar:p-0"

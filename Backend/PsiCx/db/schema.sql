@@ -57,6 +57,10 @@ CREATE TABLE IF NOT EXISTS psi_hr_survey_responses (id text PRIMARY KEY, grp tex
 CREATE INDEX IF NOT EXISTS ix_psi_hr_survey_responses_grp ON psi_hr_survey_responses (grp);
 CREATE INDEX IF NOT EXISTS ix_psi_hr_survey_responses_seq ON psi_hr_survey_responses (seq);
 COMMENT ON TABLE psi_hr_survey_responses IS 'Employee survey answers, one per employee; group = the survey';
+CREATE TABLE IF NOT EXISTS psi_notifications (id text PRIMARY KEY, grp text NOT NULL DEFAULT '', seq bigserial, data jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS ix_psi_notifications_grp ON psi_notifications (grp);
+CREATE INDEX IF NOT EXISTS ix_psi_notifications_seq ON psi_notifications (seq);
+COMMENT ON TABLE psi_notifications IS 'In-app notifications; group = the person';
 CREATE TABLE IF NOT EXISTS psi_survey_responses (id text PRIMARY KEY, grp text NOT NULL DEFAULT '', seq bigserial, data jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS ix_psi_survey_responses_grp ON psi_survey_responses (grp);
 CREATE INDEX IF NOT EXISTS ix_psi_survey_responses_seq ON psi_survey_responses (seq);

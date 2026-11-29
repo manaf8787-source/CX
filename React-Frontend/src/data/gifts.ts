@@ -1,3 +1,6 @@
+import { apiEnabled } from '../api/config'
+import { boot, SYNC_ERROR_EVENT } from '../api/collections'
+import { api } from '../api/client'
 import { useSyncExternalStore } from 'react'
 import type { Bi } from '../types'
 import { sharedStorage } from '../api/sharedStorage'
@@ -437,15 +440,61 @@ const PROPOSALS: Gift[] = [
   ),
 ]
 
-const DEFAULT_STATE: GiftState = {
+export const GIFT_SAMPLE: GiftState = {
   items: DEFAULT_ITEMS,
   moves: DEFAULT_MOVES,
   gifts: [...PROPOSALS, ...DEFAULT_GIFTS],
   adminEmail: 'administration@psi.sample',
 }
+const DEFAULT_STATE = GIFT_SAMPLE
 const KEY = 'psicx.gifts'
 
+// ---- 29 Nov: with the backend on, the register is the server's (/gifts): it checks who may ask, approve, send and run the stock -----
+
+/** The server writes an empty field as null and a missing delivery day as null; the screen expects '' or absent. */
+function fromServer(raw: unknown): GiftState {
+  const v = (raw ?? {}) as Partial<GiftState>
+  const clean = <T,>(o: T): T => Object.fromEntries(Object.entries(o as object).filter(([, x]) => x !== null)) as T
+  return {
+    items: (v.items ?? []).map(clean),
+    moves: (v.moves ?? []).map(clean),
+    gifts: (v.gifts ?? []).map((g) => ({ ...clean(g), deliverOn: g.deliverOn ?? '' })),
+    adminEmail: v.adminEmail ?? 'administration@psi.sample',
+  }
+}
+let queue: Promise<void> = Promise.resolve()
+/** Resolves once every change sent so far has been answered and the register reloaded. */
+export function giftsSettled(): Promise<void> {
+  return queue
+}
+function send(call: () => Promise<unknown>) {
+  queue = queue.then(() =>
+    call()
+      .catch((e: Error) => {
+        window.dispatchEvent(new CustomEvent(SYNC_ERROR_EVENT, { detail: { name: 'gifts', message: e.message } }))
+      })
+      .then(async () => {
+        const fresh = await api.get<GiftState>('/gifts/state').catch(() => undefined)
+        if (fresh) write(fromServer(fresh))
+      }),
+  )
+}
+const gid = (id: string) => encodeURIComponent(id)
+const sendBody = (d: Partial<Gift>) => ({
+  phone: d.phone ?? '',
+  email: d.email || null,
+  contactMethod: d.contactMethod ?? 'call',
+  address: d.address ?? '',
+  deliverOn: d.deliverOn,
+  deliverWindow: d.deliverWindow ?? '',
+  note: d.note || null,
+  itemId: d.itemId || null,
+  qty: d.qty ?? null,
+  fullName: d.fullName || null,
+})
+
 function read(): GiftState {
+  if (apiEnabled) return fromServer(boot.gifts)
   try {
     const raw = sharedStorage.getItem(KEY)
     if (raw) {
@@ -465,6 +514,10 @@ let state = read()
 const listeners = new Set<() => void>()
 function write(next: GiftState) {
   state = next
+  if (apiEnabled) {
+    listeners.forEach((l) => l())
+    return
+  }
   try {
     sharedStorage.setItem(KEY, JSON.stringify(next))
   } catch {
@@ -477,6 +530,10 @@ const subscribe = (l: () => void) => {
   return () => listeners.delete(l)
 }
 
+/** The register as it is now (outside React). */
+export function getGiftState(): GiftState {
+  return state
+}
 export function useGifts(): GiftState {
   return useSyncExternalStore(
     subscribe,
@@ -538,6 +595,15 @@ export function requestGift(input: Omit<Gift, 'id' | 'requestedAt' | 'emailedTo'
   if (available(state, input.itemId) < input.qty) throw new Error('Not enough in stock')
   const gift: Gift = { ...input, id: newId('gf'), requestedAt: new Date().toISOString(), emailedTo: state.adminEmail, status: 'sent' }
   write({ ...state, gifts: [gift, ...state.gifts] })
+  // on the server the CX manager's request is approved at once and sent; a team member's waits for the CX manager (with the note as the reason)
+  if (apiEnabled)
+    send(async () => {
+      const made = await api.post<Gift>('/gifts', {
+        id: gift.id, personId: gift.personId ?? null, fullName: gift.fullName, itemId: gift.itemId, qty: gift.qty, reason: gift.reason,
+        justification: gift.justification || gift.note || null, relatedRef: gift.relatedRef ?? null, caseTitle: null, caseFacts: null, teamNote: null, where: gift.where ?? null,
+      })
+      if (made.status === 'approved') await api.post(`/gifts/${gid(gift.id)}/send`, sendBody(gift))
+    })
   return gift
 }
 /** "Eligible for a gift": asks the CX manager. When the CX manager asks, it is approved at once. */
@@ -577,9 +643,17 @@ export function proposeGift(input: {
     decidedAt: input.byManager ? now : undefined,
   }
   write({ ...state, gifts: [gift, ...state.gifts] })
+  if (apiEnabled)
+    send(() =>
+      api.post('/gifts', {
+        id: gift.id, personId: gift.personId ?? null, fullName: gift.fullName || '—', itemId: gift.itemId, qty: gift.qty, reason: gift.reason,
+        justification: gift.justification, relatedRef: gift.relatedRef ?? null, caseTitle: null, caseFacts: null, teamNote: null, where: null,
+      }),
+    )
   return gift
 }
 export function decideGift(id: string, approve: boolean, by: string, note?: string, itemId?: string) {
+  if (apiEnabled) send(() => api.post(`/gifts/${gid(id)}/decision`, { approve, note: note ?? null, itemId: itemId || null }))
   write({
     ...state,
     gifts: state.gifts.map((x) =>
@@ -606,15 +680,18 @@ export function sendApproved(
   if (available(state, details.itemId) < details.qty) throw new Error('Not enough in stock')
   const sent: Gift = { ...g0, ...details, status: 'sent', emailedTo: state.adminEmail }
   write({ ...state, gifts: state.gifts.map((x) => (x.id === id ? sent : x)) })
+  if (apiEnabled) send(() => api.post(`/gifts/${gid(id)}/send`, sendBody(details)))
   return sent
 }
 export const giftFor = (s: GiftState, ref: string) => s.gifts.find((x) => x.relatedRef === ref && x.status !== 'cancelled')
 
 export function markDelivered(id: string) {
+  if (apiEnabled) send(() => api.post(`/gifts/${gid(id)}/delivered`, {}))
   write({ ...state, gifts: state.gifts.map((x) => (x.id === id ? { ...x, status: 'delivered', deliveredAt: new Date().toISOString() } : x)) })
 }
 /** Cancelling puts the quantity back in the stock. */
 export function cancelGift(id: string) {
+  if (apiEnabled) send(() => api.post(`/gifts/${gid(id)}/cancel`, {}))
   write({ ...state, gifts: state.gifts.map((x) => (x.id === id ? { ...x, status: 'cancelled', cancelledAt: new Date().toISOString() } : x)) })
 }
 export function saveItem(item: Omit<GiftItem, 'id'> & { id?: string }, openingStock = 0, by = 'CX manager') {
@@ -626,11 +703,21 @@ export function saveItem(item: Omit<GiftItem, 'id'> & { id?: string }, openingSt
       ? [...state.moves, { id: newId('sm'), itemId: id, qty: openingStock, at: new Date().toISOString(), by, note: 'Opening stock' }]
       : state.moves
   write({ ...state, items, moves })
+  if (apiEnabled) {
+    const body = { name: item.name, kind: item.kind, nature: item.nature, unitValue: item.unitValue ?? null, lowAt: item.lowAt }
+    send(() => (exists ? api.put(`/gifts/items/${gid(id)}`, { ...body, archived: !!item.archived }) : api.post('/gifts/items', { ...body, openingStock })))
+  }
 }
 export function addStock(itemId: string, qty: number, by: string, note?: string) {
+  if (apiEnabled) send(() => api.post(`/gifts/items/${gid(itemId)}/stock`, { qty, note: note ?? null }))
   write({ ...state, moves: [...state.moves, { id: newId('sm'), itemId, qty, at: new Date().toISOString(), by, note }] })
 }
 export function setAdminEmail(adminEmail: string) {
+  if (apiEnabled)
+    send(async () => {
+      const cur = await api.get<{ version: number }>('/settings/gift_settings').catch(() => ({ version: 0 }))
+      await api.put('/settings/gift_settings', { value: { adminEmail }, expectedVersion: cur.version, note: 'Gifts page' })
+    })
   write({ ...state, adminEmail })
 }
 

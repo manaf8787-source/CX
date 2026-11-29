@@ -8,7 +8,7 @@ import { boot, collectionOfStore, saveCollection } from './collections'
  */
 export const SHARED_KEYS = new Set([
   // 'psicx.customRoles': 29 Nov, on the server's /custom-roles (data/customRoles.ts)
-  'psicx.gifts',
+  // 'psicx.gifts': 29 Nov, on the server's /gifts (data/gifts.ts)
   'psicx.maintEvaluations',
   'psicx.marketingAudit',
   'psicx.surveySets',

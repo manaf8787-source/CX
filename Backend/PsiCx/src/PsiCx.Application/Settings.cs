@@ -31,8 +31,10 @@ public static class SettingKeys
     public const string ContactPolicy = "contact_policy";
     /// <summary>29 Nov: employee survey settings ({ hrMaxPerMonth }), the HR director and the two admins.</summary>
     public const string HrSurveySettings = "hr_survey_settings";
+    /// <summary>29 Nov: gift settings ({ adminEmail }), the CX manager.</summary>
+    public const string GiftSettings = "gift_settings";
 
-    public static readonly IReadOnlyList<string> All = [Rules, CrmMapping, EscalationMatrix, AgentSettings, ReplyLibrary, SurveySets, CallSurveyRule, BrightcallMapping, CampaignLinks, MarketingAiCampaigns, HrPersonaThresholds, HrStageMap, ContactPolicy, HrSurveySettings];
+    public static readonly IReadOnlyList<string> All = [Rules, CrmMapping, EscalationMatrix, AgentSettings, ReplyLibrary, SurveySets, CallSurveyRule, BrightcallMapping, CampaignLinks, MarketingAiCampaigns, HrPersonaThresholds, HrStageMap, ContactPolicy, HrSurveySettings, GiftSettings];
 
     public static bool IsKnown(string key) => All.Contains(key);
 
@@ -43,7 +45,7 @@ public static class SettingKeys
         EscalationMatrix => Permissions.CanEditEscalationMatrix(role),
         AgentSettings => Permissions.CanEditAgentSettings(role),
         ReplyLibrary => Permissions.CanEditReplyLibrary(role),
-        Rules or SurveySets or CallSurveyRule or BrightcallMapping or CampaignLinks or MarketingAiCampaigns => role == RoleId.Cxmgr,
+        Rules or SurveySets or CallSurveyRule or BrightcallMapping or CampaignLinks or MarketingAiCampaigns or GiftSettings => role == RoleId.Cxmgr,
         HrPersonaThresholds or HrStageMap or HrSurveySettings => role is RoleId.Hrmgr or RoleId.Admin or RoleId.Useradmin,
         ContactPolicy => role is RoleId.Admin or RoleId.Useradmin,
         _ => false,

@@ -27,6 +27,7 @@ public static class PgSchema
         ("psi_hr_surveys", "Employee surveys built by the HR director"),
         ("psi_hr_survey_recipients", "Employee survey recipients; group = the survey"),
         ("psi_hr_survey_responses", "Employee survey answers, one per employee; group = the survey"),
+        ("psi_notifications", "In-app notifications; group = the person"),
         ("psi_survey_responses", "Survey answers (NPS, CSAT, CES)"),
         ("psi_call_surveys", "Call survey queue; group = the call id (unique)"),
         ("psi_ai_daily_rows", "AI call centre daily rows; group = the day"),

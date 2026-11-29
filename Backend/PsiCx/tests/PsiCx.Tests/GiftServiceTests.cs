@@ -34,6 +34,31 @@ public class GiftServiceTests
     private static SendDetails Details(DateOnly on) => new("+971 50 000 0000", null, ContactMethod.Call, "Reem Island", on, "10:00–13:00", null);
 
     [Fact]
+    public async Task The_screen_flow_on_the_server_pending_without_a_gift_picked_at_approval_changed_at_sending()
+    {
+        var (s, clock, mail, item) = await Make();
+        var asked = (await s.RequestAsync(Team, Ask("") with { Id = "gf-screen1" })).Value!;
+        Assert.Equal(("gf-screen1", GiftStatus.Pending, ""), (asked.Id, asked.Status, asked.ItemId));
+        Assert.Equal(Failure.Conflict, (await s.RequestAsync(Team, Ask("") with { Id = "gf-screen1" })).Error);
+        var ok = (await s.DecideAsync(Mgr, asked.Id, true, "Yes", default, item)).Value!;
+        Assert.Equal(item, ok.ItemId);
+        var sent = (await s.SendAsync(Team, asked.Id, Details(new DateOnly(2026, 11, 28)) with { Qty = 2, FullName = "Mariam A." })).Value!;
+        Assert.Equal((2, "Mariam A.", GiftStatus.Sent), (sent.Qty, sent.FullName, sent.Status));
+        Assert.Equal(1, mail.Sent);
+        // a team member reads their own requests and every gift that went out (for the recent-gift alert); not others' pending ones
+        await s.RequestAsync(Team2, Ask("") with { FullName = "Other" });
+        var st = (await s.StateAsync(Team)).Value!;
+        Assert.Contains(st.Gifts, g => g.Id == "gf-screen1");
+        Assert.DoesNotContain(st.Gifts, g => g.FullName == "Other");
+        Assert.Equal(GiftService.AdminEmail, st.AdminEmail);
+        Assert.Equal(2, (await s.StateAsync(Mgr)).Value!.Gifts.Count);
+        var archived = (await s.UpdateItemAsync(Mgr, item, Flowers, GiftKind.Physical, Flowers, 300, 1, true)).Value!;
+        Assert.True(archived.Archived);
+        Assert.Equal(Failure.Forbidden, (await s.UpdateItemAsync(Team, item, Flowers, GiftKind.Physical, Flowers, 300, 1, false)).Error);
+        Assert.Equal(Failure.Conflict, (await s.ImportAsync(Mgr, [], [], [])).Error);   // not empty
+    }
+
+    [Fact]
     public async Task Only_CX_opens_gifts_and_only_the_manager_runs_items_and_stock()
     {
         var (s, _, _, item) = await Make();
