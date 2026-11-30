@@ -121,7 +121,8 @@ export interface Candidate {
 const JOBS: Omit<JobOpening, 'openedAt'>[] = [
   { id: 'job-1', title: { en: 'Property consultant', ar: 'مستشار عقاري' }, department: { en: 'Sales', ar: 'المبيعات' }, envId: 'dub', target: 6 },
   { id: 'job-2', title: { en: 'Property consultant', ar: 'مستشار عقاري' }, department: { en: 'Sales', ar: 'المبيعات' }, envId: 'auh', target: 4 },
-  { id: 'job-3', title: { en: 'Call center agent', ar: 'موظف مركز اتصال' }, department: { en: 'Call center', ar: 'مركز الاتصال' }, envId: 'dub', target: 5 },
+  // 30 Nov: PSI has no call-center agents (the IVR and the AI line take the calls); this opening is a sales support role instead
+  { id: 'job-3', title: { en: 'Sales support officer', ar: 'موظف دعم المبيعات' }, department: { en: 'Sales support', ar: 'دعم المبيعات' }, envId: 'dub', target: 5 },
   {
     id: 'job-4',
     title: { en: 'After-Sales coordinator', ar: 'منسق ما بعد البيع' },
