@@ -1,0 +1,76 @@
+{
+ "key": "30982bd33b9a",
+ "spoken": "One record per person. Every channel. Fixes that are checked. The Customer Experience Portal.",
+ "words": [
+  {
+   "text": "One",
+   "start": 0.1,
+   "end": 0.368
+  },
+  {
+   "text": "record",
+   "start": 0.379,
+   "end": 0.636
+  },
+  {
+   "text": "per",
+   "start": 0.647,
+   "end": 0.758
+  },
+  {
+   "text": "person",
+   "start": 0.77,
+   "end": 1.127
+  },
+  {
+   "text": "Every",
+   "start": 1.445,
+   "end": 1.724
+  },
+  {
+   "text": "channel",
+   "start": 1.735,
+   "end": 2.148
+  },
+  {
+   "text": "Fixes",
+   "start": 2.472,
+   "end": 2.874
+  },
+  {
+   "text": "that",
+   "start": 2.885,
+   "end": 2.985
+  },
+  {
+   "text": "are",
+   "start": 2.996,
+   "end": 3.041
+  },
+  {
+   "text": "checked",
+   "start": 3.052,
+   "end": 3.421
+  },
+  {
+   "text": "The",
+   "start": 3.744,
+   "end": 3.912
+  },
+  {
+   "text": "Customer",
+   "start": 3.923,
+   "end": 4.325
+  },
+  {
+   "text": "Experience",
+   "start": 4.336,
+   "end": 4.894
+  },
+  {
+   "text": "Portal",
+   "start": 4.905,
+   "end": 5.251
+  }
+ ]
+}

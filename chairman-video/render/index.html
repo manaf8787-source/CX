@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Customer Experience Portal — Chairman update frames</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=block">
+<style>
+  :root {
+    --ink: #0A0A0A; --paper: #FFFFFF; --muted: #9AA3A0;
+    --green: #1F9D55; --green-hi: #2BC06A; --orange: #F08A1C; --blue: #1E6FE0; --purple: #7B5CE0;
+    --font: 'Plus Jakarta Sans', 'Segoe UI', sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--ink); font-family: var(--font); }
+  #stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; }
+  .layer { position: absolute; inset: 0; }
+  /* black with a soft green glow, as in the logo sheet */
+  #bg { background:
+      radial-gradient(900px 640px at 86% 8%, rgba(31,157,85,.30), transparent 62%),
+      radial-gradient(800px 600px at 8% 100%, rgba(31,157,85,.14), transparent 60%),
+      linear-gradient(170deg, #111413 0%, #050606 100%); }
+  #screen { background: #F4F5F4; overflow: hidden; }
+  #shots img { position: absolute; left: 0; top: 0; transform-origin: 0 0; display: none; }
+  #fx { pointer-events: none; }
+  .chip { position: absolute; left: 44px; bottom: 40px; display: flex; align-items: center; gap: 14px; padding: 12px 24px 12px 16px;
+          background: rgba(10,10,10,.82); backdrop-filter: blur(14px); color: #fff; border-radius: 999px; font-size: 26px; font-weight: 500;
+          box-shadow: 0 16px 40px rgba(0,0,0,.22), inset 0 0 0 1px rgba(255,255,255,.08); }
+  .chip img { height: 30px; }
+  .demo { position: absolute; right: 40px; bottom: 44px; padding: 8px 18px; border-radius: 999px; font-size: 18px; font-weight: 500;
+          background: rgba(255,255,255,.86); backdrop-filter: blur(10px); color: #4A5250; box-shadow: 0 6px 20px rgba(0,0,0,.08), inset 0 0 0 1px rgba(0,0,0,.06); }
+  #card { color: #fff; }
+  .center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 30px; text-align: center; }
+  .title { font-size: 92px; font-weight: 600; letter-spacing: -.025em; line-height: 1.05; }
+  .pills { display: flex; gap: 22px; margin-top: 18px; }
+  .pill { padding: 16px 30px; border-radius: 999px; font-size: 32px; font-weight: 500; color: #E8ECEA;
+          background: rgba(255,255,255,.07); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12), 0 18px 40px rgba(0,0,0,.35); backdrop-filter: blur(16px); }
+  .pill b { color: var(--green-hi); font-weight: 600; }
+  .stack { display: flex; flex-direction: column; gap: 30px; align-items: center; }
+  .line { font-size: 74px; font-weight: 600; letter-spacing: -.02em; }
+  .line.g { color: var(--green-hi); }
+  /* the role panel over the access screen: one glass box */
+  #roles { position: absolute; right: 70px; top: 50%; width: 760px; padding: 34px 38px; border-radius: 34px; display: none;
+           background: rgba(255,255,255,.80); backdrop-filter: blur(22px) saturate(1.2);
+           box-shadow: 0 40px 90px rgba(0,0,0,.22), inset 0 0 0 1px rgba(255,255,255,.7); color: var(--ink); }
+  #roles h3 { font-size: 26px; font-weight: 600; color: #5B6461; margin-bottom: 18px; letter-spacing: .01em; }
+  .role { display: flex; align-items: center; gap: 26px; padding: 14px 0; }
+  .role + .role { border-top: 1px solid rgba(0,0,0,.07); }
+  .role .m { width: 112px; height: 68px; display: grid; place-items: center; background: #0A0A0A; border-radius: 18px; flex: none; }
+  .role .m img { height: 44px; }
+  .role b { display: block; font-size: 30px; font-weight: 600; }
+  .role span { font-size: 22px; color: #5B6461; }
+  #dip { background: #070808; }
+  #dbg { position: absolute; left: 10px; top: 8px; font: 600 28px var(--font); color: #fff; background: rgba(200,0,60,.85); padding: 4px 12px; border-radius: 8px; display: none; z-index: 9; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bg" class="layer"></div>
+  <div id="screen" class="layer"><div id="shots"></div></div>
+  <svg id="fx" class="layer" width="1920" height="1080" viewBox="0 0 1920 1080"></svg>
+  <div id="hud" class="layer">
+    <div id="roles">
+      <h3>Each role has its own colour</h3>
+      <div class="role" data-i="0"><div class="m"><img data-src="mark-blue.png"></div><div><b>Chairman</b><span>Admin</span></div></div>
+      <div class="role" data-i="1"><div class="m"><img data-src="mark-orange.png"></div><div><b>Environment CEOs and Sales</b><span>Sales Support, Branch Managers</span></div></div>
+      <div class="role" data-i="2"><div class="m"><img data-src="mark-green.png"></div><div><b>Customer Experience Team</b><span>Runs the portal day to day</span></div></div>
+      <div class="role" data-i="3"><div class="m"><img data-src="mark-purple.png"></div><div><b>HR</b><span>Team performance and internal surveys</span></div></div>
+    </div>
+    <div class="chip" id="chip"><img data-src="mark-green.png"><span id="chipText"></span></div>
+    <div class="demo" id="demo">Demo data · every name and number is invented</div>
+  </div>
+  <div id="card" class="layer"></div>
+  <div id="dip" class="layer"></div>
+  <div id="dbg"></div>
+</div>
+<script>
+const W = 1920, H = 1080
+let TL = null, imgs = {}, ASSET = ''
+const $ = (id) => document.getElementById(id)
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
+const lerp = (a, b, k) => a + (b - a) * k
+const easeIO = (k) => (k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2)
+const easeOut = (k) => 1 - Math.pow(1 - k, 3)
+const easeBack = (k) => { const c = 1.4; return 1 + (c + 1) * Math.pow(k - 1, 3) + c * Math.pow(k - 1, 2) }
+const prog = (t, t0, d) => clamp((t - t0) / d, 0, 1)
+
+window.init = async (timeline, shotBase, assetBase, debug) => {
+  TL = timeline; ASSET = assetBase
+  $('dbg').style.display = debug ? 'block' : 'none'
+  const loads = []
+  document.querySelectorAll('img[data-src]').forEach((im) => loads.push(new Promise((res) => { im.onload = res; im.onerror = res; im.src = ASSET + im.dataset.src })))
+  const holder = $('shots')
+  for (const [name, m] of Object.entries(TL.manifest)) {
+    loads.push(new Promise((res, rej) => {
+      const im = new Image(); im.onload = () => im.decode().then(res, res); im.onerror = rej
+      im.src = shotBase + m.file; im.style.width = m.w + 'px'; im.style.height = m.h + 'px'
+      holder.appendChild(im); imgs[name] = im
+    }))
+  }
+  buildCards(loads)
+  await Promise.all(loads)
+  for (const w of ['400', '500', '600']) await document.fonts.load(`${w} 60px "Plus Jakarta Sans"`)
+  await document.fonts.ready
+  return true
+}
+
+// ---------------------------------------------------------------- camera
+function fullRect(m) { const w = Math.min(m.w, 1920); return { x: (m.w - w) / 2, y: 0, w, h: w * H / W } }
+function camFor(shot, key) {
+  const m = TL.manifest[shot]
+  if (!key || key === 'full') return fit(fullRect(m), m, 0)
+  const list = (Array.isArray(key) ? key : [key]).map((k) => m.boxes[k]).filter(Boolean)
+  if (!list.length) { console.warn('missing box', shot, key); return fit(fullRect(m), m, 0) }
+  const b = list.reduce((u, r) => { const x = Math.min(u.x, r.x), y = Math.min(u.y, r.y); return { x, y, w: Math.max(u.x + u.w, r.x + r.w) - x, h: Math.max(u.y + u.h, r.y + r.h) - y } })
+  return fit(b, m, Math.max(80, .2 * Math.max(b.w, b.h)))
+}
+function fit(b, m, pad) {
+  const s = clamp(Math.min(W / (b.w + 2 * pad), (H - 160) / (b.h + 2 * pad)), 1.0, 1.9)
+  let cx = b.x + b.w / 2, cy = b.y + b.h / 2 + 28 / s
+  const hw = W / 2 / s, hh = H / 2 / s
+  cx = m.w <= 2 * hw ? m.w / 2 : clamp(cx, hw, m.w - hw)
+  cy = m.h <= 2 * hh ? m.h / 2 : clamp(cy, hh, m.h - hh)
+  return { cx, cy, s }
+}
+const toScreen = (c, b) => ({ x: (b.x - c.cx) * c.s + W / 2, y: (b.y - c.cy) * c.s + H / 2, w: b.w * c.s, h: b.h * c.s })
+function camValue(cam, t) {
+  if (!cam.from) return cam.to
+  const k = easeIO(prog(t, cam.t0, cam.d))
+  return { cx: lerp(cam.from.cx, cam.to.cx, k), cy: lerp(cam.from.cy, cam.to.cy, k), s: Math.exp(lerp(Math.log(cam.from.s), Math.log(cam.to.s), k)) }
+}
+
+function screenState(sc, t) {
+  const CAM_D = 1.15   // slow, smooth camera
+  let shot = sc.shot
+  let cam = { from: null, to: camFor(shot, 'full'), t0: sc.start, d: 0.01 }
+  let rings = [], ringT = 0, ringShot = shot, click = null, overlay = null
+  for (const b of sc.beats || []) {
+    const sw = b.click ? b.t + 0.55 : b.t
+    if (b.click && t >= b.t - 0.7) click = { shot, key: b.click, t: b.t }
+    if (b.ring && t >= b.t) { rings = b.ring; ringT = b.t; ringShot = b.click ? shot : (b.shot || shot) }
+    if (b.overlay && t >= b.t) overlay = { kind: b.overlay, t: b.t }
+    const preShot = shot
+    const camT = b.click ? b.t - 0.6 : b.t
+    if (b.cam && t >= camT) cam = { from: camValue(cam, camT), to: camFor(b.click ? preShot : (b.shot || shot), b.cam), t0: camT, d: b.click ? 0.7 : CAM_D }
+    if (b.shot && t >= sw) { shot = b.shot; if (b.click) { ringShot = shot } }
+    if (b.camAfter && t >= sw + 0.1) cam = { from: camValue(cam, sw + 0.1), to: camFor(shot, b.camAfter), t0: sw + 0.1, d: CAM_D }
+  }
+  const c = camValue(cam, t)
+  const drift = 1 + 0.015 * prog(t, sc.start, sc.end - sc.start)
+  return { shot, cam: { ...c, s: c.s * drift }, rings, ringT, ringShot, click, overlay }
+}
+
+const CURSOR = '<path d="M0 0 L0 34 L9 26 L15 40 L21 37 L15 24 L27 24 Z" fill="#0A0A0A" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/>'
+function drawScreen(sc, t) {
+  const st = screenState(sc, t)
+  for (const [n, im] of Object.entries(imgs)) {
+    if (n === st.shot) {
+      im.style.display = 'block'
+      im.style.transform = `translate(${W / 2 - st.cam.cx * st.cam.s}px, ${H / 2 - st.cam.cy * st.cam.s}px) scale(${st.cam.s})`
+    } else im.style.display = 'none'
+  }
+  let svg = ''
+  const rm = TL.manifest[st.ringShot]
+  const boxes = st.ringShot === st.shot ? st.rings.map((k) => (rm.boxes[k] ? toScreen(st.cam, rm.boxes[k]) : null)).filter(Boolean) : []
+  if (boxes.length) {
+    const k = prog(t, st.ringT, 0.45), a = easeOut(k), grow = 1 + (1 - easeBack(k)) * 0.2
+    const P = 12
+    const rects = boxes.map((b) => { const cx = b.x + b.w / 2, cy = b.y + b.h / 2, w = (b.w + 2 * P) * grow, h = (b.h + 2 * P) * grow; return { x: cx - w / 2, y: cy - h / 2, w, h } })
+    const holes = rects.map((r) => `<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="18" fill="#000"/>`).join('')
+    svg += `<defs><mask id="spot"><rect width="${W}" height="${H}" fill="#fff"/>${holes}</mask>
+      <filter id="glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="8"/></filter></defs>
+      <rect width="${W}" height="${H}" fill="rgba(10,10,10,${0.26 * a})" mask="url(#spot)"/>`
+    for (const r of rects) {
+      svg += `<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="18" fill="none" stroke="#2BC06A" stroke-width="12" opacity="${0.45 * a}" filter="url(#glow)"/>
+              <rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="18" fill="none" stroke="#1F9D55" stroke-width="5" opacity="${a}"/>
+              <rect x="${r.x - 3}" y="${r.y - 3}" width="${r.w + 6}" height="${r.h + 6}" rx="20" fill="none" stroke="#fff" stroke-width="2" opacity="${0.9 * a}"/>`
+    }
+  }
+  if (st.click && t < st.click.t + 1.1) {
+    const b0 = TL.manifest[st.click.shot].boxes[st.click.key]
+    if (b0) {
+      const b = toScreen(st.cam, b0), tx = b.x + b.w * 0.55, ty = b.y + b.h * 0.6
+      const k = easeIO(prog(t, st.click.t - 0.7, 0.6))
+      const x = lerp(tx + 160, tx, k), y = lerp(ty + 120, ty, k)
+      const fade = 1 - prog(t, st.click.t + 0.8, 0.3), press = t >= st.click.t && t < st.click.t + 0.15 ? 0.88 : 1
+      const rk = prog(t, st.click.t, 0.5)
+      if (rk > 0 && rk < 1) svg += `<circle cx="${tx}" cy="${ty}" r="${12 + 46 * easeOut(rk)}" fill="none" stroke="#1F9D55" stroke-width="${5 * (1 - rk) + 1}" opacity="${1 - rk}"/>`
+      svg += `<g transform="translate(${x},${y}) scale(${1.25 * press})" opacity="${fade}">${CURSOR}</g>`
+    }
+  }
+  $('fx').innerHTML = svg
+  // role panel
+  const R = $('roles')
+  if (st.overlay && st.overlay.kind === 'roles') {
+    R.style.display = 'block'
+    const a = easeOut(prog(t, st.overlay.t, 0.6))
+    R.style.opacity = a; R.style.transform = `translateY(calc(-50% + ${(1 - a) * 40}px))`
+    R.querySelectorAll('.role').forEach((n) => { const k = easeOut(prog(t, st.overlay.t + 0.25 + 0.22 * +n.dataset.i, 0.5)); n.style.opacity = k; n.style.transform = `translateX(${(1 - k) * 30}px)` })
+  } else R.style.display = 'none'
+  $('chipText').textContent = sc.label || ''
+  const hudA = easeOut(prog(t, sc.start + 0.25, 0.5))
+  $('chip').style.opacity = hudA; $('chip').style.transform = `translateY(${(1 - hudA) * 20}px)`
+}
+
+// ---------------------------------------------------------------- cards
+function buildCards(loads) {
+  const root = $('card')
+  for (const sc of TL.scenes.filter((s) => s.type === 'card')) {
+    const el = document.createElement('div'); el.className = 'center'; el.id = 'card-' + sc.id; el.style.display = 'none'
+    const L = sc.lines
+    if (sc.layout === 'brand') {
+      el.innerHTML = `<img data-i="0" data-src="mark-green.png" style="height:300px">
+        <div class="title" data-i="0b">${L[0].text}</div>
+        <div class="pills">${L.slice(1).map((l, i) => `<div class="pill" data-i="${i + 1}">${i === 0 ? '<b>✓</b> ' : ''}${l.text}</div>`).join('')}</div>`
+    } else if (sc.layout === 'close') {
+      el.innerHTML = `<div class="stack">${L.slice(0, 3).map((l, i) => `<div class="line ${i === 2 ? 'g' : ''}" data-i="${i}">${l.text}</div>`).join('')}</div>
+        <div data-i="3" style="display:flex;align-items:center;gap:34px;margin-top:40px"><img data-src="mark-green.png" style="height:150px"><div class="title" style="font-size:70px">${L[3].text}</div></div>`
+    }
+    root.appendChild(el)
+    el.querySelectorAll('img[data-src]').forEach((im) => loads.push(new Promise((res) => { im.onload = res; im.onerror = res; im.src = ASSET + im.dataset.src })))
+  }
+}
+function reveal(node, t, t0, dy = 34) { const k = easeOut(prog(t, t0, 0.6)); node.style.opacity = k; node.style.transform = `translateY(${(1 - k) * dy}px)` }
+function drawCard(sc, t) {
+  for (const el of $('card').children) el.style.display = el.id === 'card-' + sc.id ? 'flex' : 'none'
+  const el = $('card-' + sc.id), L = sc.lines
+  el.querySelectorAll('[data-i]').forEach((n) => {
+    const key = n.dataset.i
+    if (key === '0b') return reveal(n, t, L[0].t + 0.2)
+    const i = +key
+    if (sc.layout === 'brand' && i === 0) {
+      const k = prog(t, Math.max(sc.start, L[0].t - 0.5), 0.9), e = easeBack(k)
+      n.style.opacity = clamp(k * 1.6, 0, 1); n.style.transform = `scale(${0.82 + 0.18 * e})`; return
+    }
+    reveal(n, t, L[i].t)
+  })
+  el.style.transform = `scale(${1 + 0.02 * prog(t, sc.start, sc.end - sc.start)})`
+}
+
+// ---------------------------------------------------------------- frame
+window.render = (t) => {
+  const S = TL.scenes
+  let i = S.findIndex((s) => t >= s.start && t < s.end); if (i < 0) i = t < 0 ? 0 : S.length - 1
+  const sc = S[i], isScreen = sc.type === 'screen'
+  $('screen').style.display = isScreen ? 'block' : 'none'
+  $('fx').style.display = isScreen ? 'block' : 'none'
+  $('hud').style.display = isScreen ? 'block' : 'none'
+  $('card').style.display = isScreen ? 'none' : 'block'
+  if (isScreen) drawScreen(sc, t); else drawCard(sc, t)
+  const D = TL.dip
+  let dip = 0
+  if (i > 0) dip = Math.max(dip, 1 - (t - sc.start) / D)
+  if (i < S.length - 1) dip = Math.max(dip, 1 - (sc.end - t) / D)
+  if (i === 0) dip = Math.max(dip, 1 - t / 0.7)
+  if (i === S.length - 1) dip = Math.max(dip, 1 - (sc.end - t) / 0.9)
+  $('dip').style.opacity = clamp(dip, 0, 1)
+  $('dbg').textContent = `${sc.id}  ${t.toFixed(2)}s`
+  return true
+}
+</script>
+</body>
+</html>

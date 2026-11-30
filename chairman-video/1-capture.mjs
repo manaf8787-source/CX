@@ -98,11 +98,11 @@ async function boxOf(sel) {
   if (sel.startsWith('card:')) {
     const b = await page.evaluate((t) => {
       const els = [...document.querySelectorAll('main h1, main h2, main h3, main h4, main p, main div, main span')]
-        .filter((e) => e.children.length === 0 && e.textContent.includes(t))
+        .filter((e) => e.textContent.includes(t) && ![...e.children].some((c) => c.textContent.includes(t)))
       for (const e of els) {
         for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) {
           const r = a.getBoundingClientRect()
-          if (/surface-|rounded-(2xl|3xl|xl)/.test(String(a.className)) && r.height > 60) return { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height }
+          if (/(^|\s)(well|surface-[\w-]+|rounded-(2xl|3xl|xl))(\s|$)/.test(String(a.className)) && r.height > 60) return { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height }
         }
       }
       return null
@@ -154,13 +154,12 @@ await shot('contact', {
 await go('/admin/integrations')
 await shot('integrations', {
   title: 'h1',
-  grid: 'div.grid:has(:text("PSI CRM · Abu Dhabi"))',
-  crmAuh: 'div:has(> div :text-is("PSI CRM · Abu Dhabi")) >> nth=-1',
-  crms: [':text-is("PSI CRM · Abu Dhabi")', ':text-is("PSI CRM · Dubai")', ':text-is("PSI CRM · PSI Assets")'],
-  whatsapp: ':text("WhatsApp Business")',
-  app: ':text("PSI Real Estate app and PSI Website")',
-  facebook: ':text-is("Facebook Pages")',
-  instagram: ':text-is("Instagram")',
+  crms: [card('PSI CRM · Abu Dhabi'), card('PSI CRM · Dubai'), card('PSI CRM · PSI Assets')],
+  grid: [card('PSI CRM · Abu Dhabi'), card('Instagram')],
+  whatsapp: card('WhatsApp Business'),
+  app: card('PSI Real Estate app and PSI Website'),
+  facebook: card('Facebook Pages'),
+  instagram: card('Instagram'),
 })
 
 // --- Customer Experience manager ---------------------------------------------------------------
@@ -169,7 +168,7 @@ await go('/customers')
 await shot('customers', {
   title: 'h1',
   table: 'table',
-  typeCol: 'th:has-text("Type")',
+  typeCol: ['th:has-text("Type")', 'tbody tr >> nth=-1 >> td >> nth=1'],
   sourceCol: 'th:has-text("Source")',
   firstRow: 'tbody tr >> nth=0',
   rows: ['tbody tr >> nth=0', 'tbody tr >> nth=7'],
@@ -185,14 +184,14 @@ await shot('person', {
 await go('/settings/public-mentions')
 await shot('mentions', {
   title: 'h2:has-text("Public mentions"), h1',
-  kpis: 'div.grid:has(:text("Mentions"))',
+  kpis: [card('Mentions'), card('Replied')],
   platforms: ':text("All platforms")',
   facebook: 'button:has-text("Facebook"), :text-matches("^Facebook \\\\d+")',
   instagram: 'button:has-text("Instagram"), :text-matches("^Instagram \\\\d+")',
-  late: ':text("Over 48 h, no reply")',
+  late: card('Over 48 h, no reply'),
 })
 await go('/actions/corrective')
-await shot('fixes', { title: 'h1', steps: 'nav[aria-label*="step" i], ol', cards: ':text("CA-212")', effective: ':text-is("Effective")' })
+await shot('fixes', { title: 'h1', cards: card('CA-212'), effective: card('Effective') })
 await page.locator(':text("CA-212")').first().click(); await page.waitForTimeout(1500)
 await shot('fix_detail', {
   dialog: '[role=dialog]',
@@ -206,7 +205,7 @@ await page.keyboard.press('Escape'); await page.waitForTimeout(600)
 await go('/settings/ai-team')
 await shot('aiteam', { title: 'h2:has-text("The AI team")', path: ':text("The path every event walks")', verify: ':text-is("Verification")', agents: ':text("Ten single-task agents")' })
 await go('/personas')
-await shot('personas', { title: 'h1', how: ':text("How personas are built")', ranked: ':text("Ranked next campaigns")', table: 'table' })
+await shot('personas', { title: 'h1', how: card('How personas are built'), ranked: card('Ranked next campaigns') })
 await go('/actions/investigations')
 await shot('investigations', {
   title: 'h1',
@@ -228,9 +227,9 @@ await signIn('auditmkt')
 await go('/settings/campaign-audit')
 await shot('campaigns', {
   title: 'h2:has-text("Marketing campaigns")',
-  kpis: 'div.grid:has(:text("Leads they brought"))',
-  leads: ':text("Leads they brought")',
-  nobody: ':text("Nobody contacted yet")',
+  kpis: [card('Campaigns'), card('Nobody contacted yet')],
+  leads: card('Leads they brought'),
+  nobody: card('Nobody contacted yet'),
   tabs: '[role=tablist]',
   auditTab: '[role=tab]:has-text("Audit after the run")',
 })
@@ -239,16 +238,16 @@ await shot('campaigns_audit', { tabs: '[role=tablist]', main: '[role=tabpanel][d
 
 // --- Environment CEO (Dubai) ------------------------------------------------------------------------
 await signIn('envmgmt')
-await shot('ceo', { env: 'header :text("Dubai"), :text-is("Dubai") >> nth=0', brief: ':text("Your day in")', tiles: 'div.grid:has(:text("NPS"))' })
+await shot('ceo', { env: ':text-is("Dubai") >> nth=0', brief: card('Your day in') })
 
 // --- HR director --------------------------------------------------------------------------------------
 await signIn('hrmgr')
 await go('/settings/hr-team')
-await shot('hr', { title: 'h1', brief: 'div.grid:has(:text("HR callbacks waiting"))', tabs: '[role=tablist]' })
+await shot('hr', { title: 'h1', brief: card('Your day in four numbers'), tabs: '[role=tablist]' })
 await tab('Employee personas')
 await shot('hr_personas', { tab: '[role=tab]:has-text("Employee personas")', panel: '[role=tabpanel][data-state=active]', star: ':text("Star performer")', support: ':text("Needs support")' })
 await tab('Employee surveys')
-await shot('hr_surveys', { tab: '[role=tab]:has-text("Employee surveys")', panel: '[role=tabpanel][data-state=active]', list: ':text-is("Employee surveys")', kpis: 'div.grid:has(:text("Live surveys"))', newBtn: 'button:has-text("New survey")' })
+await shot('hr_surveys', { tab: '[role=tab]:has-text("Employee surveys")', panel: '[role=tabpanel][data-state=active]', list: card('Internal surveys from HR'), kpis: [card('Live surveys'), card('Response rate')], newBtn: 'button:has-text("New survey")' })
 
 fs.writeFileSync(path.join(OUT, 'manifest.json'), JSON.stringify(manifest, null, 1))
 console.log('manifest written:', Object.keys(manifest).length, 'shots')

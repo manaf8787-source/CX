@@ -1,0 +1,124 @@
+{
+  "voice": "en-US-AndrewNeural",
+  "rate": "+12%",
+  "phonetic": {
+    "CRM": "C R M",
+    "CEO": "C E O",
+    "HR": "H R",
+    "PSI": "P S I"
+  },
+  "scenes": [
+    {
+      "id": "open", "type": "card", "layout": "brand",
+      "say": "A quick update on the Customer Experience Portal. It is built, and it runs today on sample data, while the backend connects it to our live systems.",
+      "lines": [
+        { "on": "Customer Experience Portal", "text": "Customer Experience Portal" },
+        { "on": "built", "text": "Built" },
+        { "on": "sample data", "text": "Running on sample data" },
+        { "on": "backend", "text": "Connecting to our live systems" }
+      ]
+    },
+    {
+      "id": "contact", "type": "screen", "shot": "contact", "label": "Survey contact policy",
+      "say": "First, we respect our customers' time. A contact policy caps how often anyone is surveyed, across all our products. For example, no more than four invitations in thirty days, with at least a week between them. And a survey matrix sets the limit for each product and each survey, so no customer is disturbed by too many surveys.",
+      "beats": [
+        { "on": "respect", "cam": "full" },
+        { "on": "contact policy", "cam": "global", "ring": ["global"] },
+        { "on": "four invitations", "ring": ["invitesRow"] },
+        { "on": "a week", "ring": ["gap"] },
+        { "on": "survey matrix", "cam": "perProduct", "ring": ["perProduct"] }
+      ]
+    },
+    {
+      "id": "connect", "type": "screen", "shot": "integrations", "label": "Connected to CRM and products",
+      "say": "The portal connects to our three CRM environments and to our products: the PSI Real Estate app, the website, WhatsApp, and maintenance requests. So every owner, every tenant and every maintenance request lands on one customer record.",
+      "beats": [
+        { "on": "connects", "cam": "full" },
+        { "on": "three CRM", "cam": "grid", "ring": ["crms"] },
+        { "on": "Real Estate app", "ring": ["app", "whatsapp"] },
+        { "on": "every owner", "shot": "customers", "cam": "table", "ring": ["typeCol"] },
+        { "on": "one customer record", "ring": ["firstRow"] }
+      ]
+    },
+    {
+      "id": "social", "type": "screen", "shot": "mentions", "label": "Social media feedback",
+      "say": "We have not forgotten social media. Comments on Facebook and Instagram come in as feedback, each with a reply clock.",
+      "beats": [
+        { "on": "social media", "cam": "full" },
+        { "on": "Facebook", "cam": "platforms", "ring": ["facebook", "instagram"] },
+        { "on": "reply clock", "cam": "kpis", "ring": ["late"] }
+      ]
+    },
+    {
+      "id": "verify", "type": "screen", "shot": "fixes", "label": "Corrective actions, checked by AI",
+      "say": "When the same problem repeats, the portal suggests one corrective action, and a manager approves it. Then the Verification agent keeps checking over time: sixty days later, did the complaints really drop? Only then is the fix marked effective.",
+      "beats": [
+        { "on": "same problem", "cam": "full", "ring": ["cards"] },
+        { "on": "suggests", "shot": "fix_detail", "cam": "dialog", "ring": ["problem"] },
+        { "on": "manager approves", "ring": ["owner"] },
+        { "on": "Verification agent", "shot": "aiteam", "cam": "path", "ring": ["verify"] },
+        { "on": "sixty days", "shot": "fix_detail", "cam": "dialog", "ring": ["worked"] },
+        { "on": "marked effective", "shot": "fixes", "cam": "full", "ring": ["effective"] }
+      ]
+    },
+    {
+      "id": "people", "type": "screen", "shot": "person", "label": "Enriched records and personas",
+      "say": "It enriches every customer record, joining every call, message and survey into one timeline. And it builds personas, for our customers and for our own employees.",
+      "beats": [
+        { "on": "enriches", "cam": "profile", "ring": ["profile"] },
+        { "on": "one timeline", "ring": ["stitched"] },
+        { "on": "builds personas", "shot": "personas", "cam": "full", "ring": ["how"] },
+        { "on": "own employees", "shot": "hr_personas", "cam": "panel", "ring": ["star", "support"] }
+      ]
+    },
+    {
+      "id": "campaigns", "type": "screen", "shot": "campaigns", "label": "Marketing campaign audit",
+      "say": "Every marketing campaign is audited here too: the leads it brought, who was never contacted, and what must change, with corrective actions of its own.",
+      "beats": [
+        { "on": "marketing campaign", "cam": "full" },
+        { "on": "leads it brought", "cam": "kpis", "ring": ["leads"] },
+        { "on": "never contacted", "ring": ["nobody"] },
+        { "on": "what must change", "shot": "campaigns_audit", "cam": "full", "ring": ["tabs"] }
+      ]
+    },
+    {
+      "id": "investigate", "type": "screen", "shot": "investigations", "label": "Mystery shopper and investigations",
+      "say": "When the picture is not clear, we investigate. The portal can request a mystery shopper visit or a targeted survey, to understand what is really happening before we act.",
+      "beats": [
+        { "on": "not clear", "cam": "full", "ring": ["thin"] },
+        { "on": "mystery shopper visit", "cam": "row1", "ring": ["select1"], "click": "select1", "shot": "investigations_ms" },
+        { "on": "targeted survey", "ring": ["request1"] },
+        { "on": "really happening", "shot": "shopper", "cam": "full", "ring": ["table"] }
+      ]
+    },
+    {
+      "id": "access", "type": "screen", "shot": "ceo", "label": "Access by environment",
+      "say": "Access follows our structure. Each environment CEO sees only their own environment.",
+      "beats": [
+        { "on": "Access", "cam": "full" },
+        { "on": "environment CEO", "cam": ["env", "brief"], "ring": ["env"] },
+        { "on": "own environment", "overlay": "roles" }
+      ]
+    },
+    {
+      "id": "hr", "type": "screen", "shot": "hr", "label": "HR, inside the portal",
+      "say": "HR is part of it. The HR director sees the team's performance, and can send internal surveys to our employees. Because satisfied customers start with satisfied employees.",
+      "beats": [
+        { "on": "part of it", "cam": "full" },
+        { "on": "performance", "cam": "brief", "ring": ["brief"] },
+        { "on": "internal surveys", "shot": "hr_surveys", "cam": "panel", "ring": ["list"] },
+        { "on": "satisfied customers", "ring": ["kpis"] }
+      ]
+    },
+    {
+      "id": "close", "type": "card", "layout": "close",
+      "say": "One record per person. Every channel. Fixes that are checked. The Customer Experience Portal.",
+      "lines": [
+        { "on": "One record", "text": "One record per person" },
+        { "on": "Every channel", "text": "Every channel" },
+        { "on": "Fixes", "text": "Fixes that are checked" },
+        { "on": "Customer Experience Portal", "text": "Customer Experience Portal" }
+      ]
+    }
+  ]
+}

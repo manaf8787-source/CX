@@ -28,9 +28,12 @@ const INITIAL = { A: 'Applequirk', B: 'Bramblewick', D: 'Dunderfold', H: 'Hazelw
 
 export function seed(js) {
   let out = js
-  for (const [real, fake] of Object.entries(USERS)) out = out.split(real).join(fake)
-  out = out.replace(/'([A-Z][a-z]+) ([A-Z])\.'/g, (m, first, i) => (INITIAL[i] ? `'${first} ${INITIAL[i]}'` : m))
-  out = out.replace(/Al Mansoori/g, 'Druvanne')
+  for (const [real, fake] of Object.entries(USERS)) {
+    out = out.split(real).join(fake)
+    out = out.split(real.replaceAll("'", '"')).join(fake.replaceAll("'", '"'))
+  }
+  out = out.replace(/(['"`])([A-Z][a-z]+) ([A-Z])\.\1/g, (m, q, first, i) => (INITIAL[i] ? `${q}${first} ${INITIAL[i]}${q}` : m))
+  out = out.replace(/\bAl Mansoori\b/g, 'Druvanne')
   for (const [real, fake] of Object.entries(SURNAMES)) out = out.replace(new RegExp(`\\b${real}\\b`, 'g'), fake)
   // UAE mobile numbers → obviously fake
   out = out.replace(/\+971[ -]?5\d[ -]?\d{3}[ -]?\d{4}/g, '+000 00 000 0000')

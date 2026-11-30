@@ -1,0 +1,201 @@
+{
+ "key": "d579a395cb03",
+ "spoken": "When the same problem repeats, the portal suggests one corrective action, and a manager approves it. Then the Verification agent keeps checking over time: sixty days later, did the complaints really drop? Only then is the fix marked effective.",
+ "words": [
+  {
+   "text": "When",
+   "start": 0.1,
+   "end": 0.256
+  },
+  {
+   "text": "the",
+   "start": 0.267,
+   "end": 0.334
+  },
+  {
+   "text": "same",
+   "start": 0.346,
+   "end": 0.58
+  },
+  {
+   "text": "problem",
+   "start": 0.591,
+   "end": 0.926
+  },
+  {
+   "text": "repeats",
+   "start": 0.937,
+   "end": 1.417
+  },
+  {
+   "text": "the",
+   "start": 1.607,
+   "end": 1.685
+  },
+  {
+   "text": "portal",
+   "start": 1.696,
+   "end": 1.986
+  },
+  {
+   "text": "suggests",
+   "start": 1.997,
+   "end": 2.399
+  },
+  {
+   "text": "one",
+   "start": 2.41,
+   "end": 2.611
+  },
+  {
+   "text": "corrective",
+   "start": 2.622,
+   "end": 3.024
+  },
+  {
+   "text": "action",
+   "start": 3.035,
+   "end": 3.426
+  },
+  {
+   "text": "and",
+   "start": 3.761,
+   "end": 3.839
+  },
+  {
+   "text": "a",
+   "start": 3.85,
+   "end": 3.872
+  },
+  {
+   "text": "manager",
+   "start": 3.884,
+   "end": 4.296
+  },
+  {
+   "text": "approves",
+   "start": 4.308,
+   "end": 4.676
+  },
+  {
+   "text": "it",
+   "start": 4.687,
+   "end": 4.81
+  },
+  {
+   "text": "Then",
+   "start": 5.128,
+   "end": 5.34
+  },
+  {
+   "text": "the",
+   "start": 5.351,
+   "end": 5.407
+  },
+  {
+   "text": "Verification",
+   "start": 5.418,
+   "end": 6.121
+  },
+  {
+   "text": "agent",
+   "start": 6.133,
+   "end": 6.434
+  },
+  {
+   "text": "keeps",
+   "start": 6.445,
+   "end": 6.668
+  },
+  {
+   "text": "checking",
+   "start": 6.679,
+   "end": 6.981
+  },
+  {
+   "text": "over",
+   "start": 6.992,
+   "end": 7.159
+  },
+  {
+   "text": "time",
+   "start": 7.171,
+   "end": 7.539
+  },
+  {
+   "text": "sixty",
+   "start": 7.851,
+   "end": 8.186
+  },
+  {
+   "text": "days",
+   "start": 8.197,
+   "end": 8.454
+  },
+  {
+   "text": "later",
+   "start": 8.465,
+   "end": 8.733
+  },
+  {
+   "text": "did",
+   "start": 9.034,
+   "end": 9.135
+  },
+  {
+   "text": "the",
+   "start": 9.146,
+   "end": 9.202
+  },
+  {
+   "text": "complaints",
+   "start": 9.213,
+   "end": 9.659
+  },
+  {
+   "text": "really",
+   "start": 9.671,
+   "end": 9.916
+  },
+  {
+   "text": "drop",
+   "start": 9.927,
+   "end": 10.273
+  },
+  {
+   "text": "Only",
+   "start": 10.597,
+   "end": 10.909
+  },
+  {
+   "text": "then",
+   "start": 10.921,
+   "end": 11.043
+  },
+  {
+   "text": "is",
+   "start": 11.054,
+   "end": 11.133
+  },
+  {
+   "text": "the",
+   "start": 11.144,
+   "end": 11.222
+  },
+  {
+   "text": "fix",
+   "start": 11.233,
+   "end": 11.523
+  },
+  {
+   "text": "marked",
+   "start": 11.534,
+   "end": 11.769
+  },
+  {
+   "text": "effective",
+   "start": 11.78,
+   "end": 12.237
+  }
+ ]
+}

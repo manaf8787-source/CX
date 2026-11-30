@@ -1,0 +1,106 @@
+{
+ "key": "53b61b9b929d",
+ "spoken": "We have not forgotten social media. Comments on Facebook and Instagram come in as feedback, each with a reply clock.",
+ "words": [
+  {
+   "text": "We",
+   "start": 0.1,
+   "end": 0.267
+  },
+  {
+   "text": "have",
+   "start": 0.279,
+   "end": 0.424
+  },
+  {
+   "text": "not",
+   "start": 0.435,
+   "end": 0.658
+  },
+  {
+   "text": "forgotten",
+   "start": 0.669,
+   "end": 1.104
+  },
+  {
+   "text": "social",
+   "start": 1.116,
+   "end": 1.45
+  },
+  {
+   "text": "media",
+   "start": 1.462,
+   "end": 1.841
+  },
+  {
+   "text": "Comments",
+   "start": 2.159,
+   "end": 2.595
+  },
+  {
+   "text": "on",
+   "start": 2.606,
+   "end": 2.729
+  },
+  {
+   "text": "Facebook",
+   "start": 2.74,
+   "end": 3.197
+  },
+  {
+   "text": "and",
+   "start": 3.208,
+   "end": 3.309
+  },
+  {
+   "text": "Instagram",
+   "start": 3.32,
+   "end": 3.833
+  },
+  {
+   "text": "come",
+   "start": 3.845,
+   "end": 4.012
+  },
+  {
+   "text": "in",
+   "start": 4.023,
+   "end": 4.124
+  },
+  {
+   "text": "as",
+   "start": 4.135,
+   "end": 4.235
+  },
+  {
+   "text": "feedback",
+   "start": 4.246,
+   "end": 4.749
+  },
+  {
+   "text": "each",
+   "start": 5.028,
+   "end": 5.139
+  },
+  {
+   "text": "with",
+   "start": 5.15,
+   "end": 5.262
+  },
+  {
+   "text": "a",
+   "start": 5.273,
+   "end": 5.307
+  },
+  {
+   "text": "reply",
+   "start": 5.318,
+   "end": 5.675
+  },
+  {
+   "text": "clock",
+   "start": 5.686,
+   "end": 6.054
+  }
+ ]
+}

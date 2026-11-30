@@ -1,0 +1,1086 @@
+{
+ "fps": 30,
+ "width": 1920,
+ "height": 1080,
+ "dip": 0.36,
+ "duration": 122.024,
+ "scenes": [
+  {
+   "id": "open",
+   "type": "card",
+   "layout": "brand",
+   "start": 0.0,
+   "voiceStart": 1.0,
+   "end": 9.438,
+   "lines": [
+    {
+     "on": "Customer Experience Portal",
+     "text": "Customer Experience Portal",
+     "t": 2.015
+    },
+    {
+     "on": "built",
+     "text": "Built",
+     "t": 3.862
+    },
+    {
+     "on": "sample data",
+     "text": "Running on sample data",
+     "t": 5.235
+    },
+    {
+     "on": "backend",
+     "text": "Connecting to our live systems",
+     "t": 6.329
+    }
+   ]
+  },
+  {
+   "id": "contact",
+   "type": "screen",
+   "label": "Survey contact policy",
+   "shot": "contact",
+   "start": 9.438,
+   "voiceStart": 9.988,
+   "end": 29.298,
+   "beats": [
+    {
+     "on": "respect",
+     "cam": "full",
+     "t": 10.88
+    },
+    {
+     "on": "contact policy",
+     "cam": "global",
+     "ring": [
+      "global"
+     ],
+     "t": 12.605
+    },
+    {
+     "on": "four invitations",
+     "ring": [
+      "invitesRow"
+     ],
+     "t": 18.208
+    },
+    {
+     "on": "a week",
+     "ring": [
+      "gap"
+     ],
+     "t": 20.585
+    },
+    {
+     "on": "survey matrix",
+     "cam": "perProduct",
+     "ring": [
+      "perProduct"
+     ],
+     "t": 21.98
+    }
+   ]
+  },
+  {
+   "id": "connect",
+   "type": "screen",
+   "label": "Connected to CRM and products",
+   "shot": "integrations",
+   "start": 29.298,
+   "voiceStart": 29.848,
+   "end": 43.854,
+   "beats": [
+    {
+     "on": "connects",
+     "cam": "full",
+     "t": 30.383
+    },
+    {
+     "on": "three CRM",
+     "cam": "grid",
+     "ring": [
+      "crms"
+     ],
+     "t": 30.986
+    },
+    {
+     "on": "Real Estate app",
+     "ring": [
+      "app",
+      "whatsapp"
+     ],
+     "t": 34.211
+    },
+    {
+     "on": "every owner",
+     "shot": "customers",
+     "cam": "table",
+     "ring": [
+      "typeCol"
+     ],
+     "t": 38.581
+    },
+    {
+     "on": "one customer record",
+     "ring": [
+      "firstRow"
+     ],
+     "t": 41.673
+    }
+   ]
+  },
+  {
+   "id": "social",
+   "type": "screen",
+   "label": "Social media feedback",
+   "shot": "mentions",
+   "start": 43.854,
+   "voiceStart": 44.404,
+   "end": 51.738,
+   "beats": [
+    {
+     "on": "social media",
+     "cam": "full",
+     "t": 45.52
+    },
+    {
+     "on": "Facebook",
+     "cam": "platforms",
+     "ring": [
+      "facebook",
+      "instagram"
+     ],
+     "t": 47.144
+    },
+    {
+     "on": "reply clock",
+     "cam": "kpis",
+     "ring": [
+      "late"
+     ],
+     "t": 49.722
+    }
+   ]
+  },
+  {
+   "id": "verify",
+   "type": "screen",
+   "label": "Corrective actions, checked by AI",
+   "shot": "fixes",
+   "start": 51.738,
+   "voiceStart": 52.288,
+   "end": 65.814,
+   "beats": [
+    {
+     "on": "same problem",
+     "cam": "full",
+     "ring": [
+      "cards"
+     ],
+     "t": 52.634
+    },
+    {
+     "on": "suggests",
+     "shot": "fix_detail",
+     "cam": "dialog",
+     "ring": [
+      "problem"
+     ],
+     "t": 54.285
+    },
+    {
+     "on": "manager approves",
+     "ring": [
+      "owner"
+     ],
+     "t": 56.172
+    },
+    {
+     "on": "Verification agent",
+     "shot": "aiteam",
+     "cam": "path",
+     "ring": [
+      "verify"
+     ],
+     "t": 57.706
+    },
+    {
+     "on": "sixty days",
+     "shot": "fix_detail",
+     "cam": "dialog",
+     "ring": [
+      "worked"
+     ],
+     "t": 60.139
+    },
+    {
+     "on": "marked effective",
+     "shot": "fixes",
+     "cam": "full",
+     "ring": [
+      "effective"
+     ],
+     "t": 63.822
+    }
+   ]
+  },
+  {
+   "id": "people",
+   "type": "screen",
+   "label": "Enriched records and personas",
+   "shot": "person",
+   "start": 65.814,
+   "voiceStart": 66.364,
+   "end": 75.882,
+   "beats": [
+    {
+     "on": "enriches",
+     "cam": "profile",
+     "ring": [
+      "profile"
+     ],
+     "t": 66.643
+    },
+    {
+     "on": "one timeline",
+     "ring": [
+      "stitched"
+     ],
+     "t": 70.326
+    },
+    {
+     "on": "builds personas",
+     "shot": "personas",
+     "cam": "full",
+     "ring": [
+      "how"
+     ],
+     "t": 71.604
+    },
+    {
+     "on": "own employees",
+     "shot": "hr_personas",
+     "cam": "panel",
+     "ring": [
+      "star",
+      "support"
+     ],
+     "t": 73.892
+    }
+   ]
+  },
+  {
+   "id": "campaigns",
+   "type": "screen",
+   "label": "Marketing campaign audit",
+   "shot": "campaigns",
+   "start": 75.882,
+   "voiceStart": 76.432,
+   "end": 84.942,
+   "beats": [
+    {
+     "on": "marketing campaign",
+     "cam": "full",
+     "t": 76.811
+    },
+    {
+     "on": "leads it brought",
+     "cam": "kpis",
+     "ring": [
+      "leads"
+     ],
+     "t": 78.976
+    },
+    {
+     "on": "never contacted",
+     "ring": [
+      "nobody"
+     ],
+     "t": 80.126
+    },
+    {
+     "on": "what must change",
+     "shot": "campaigns_audit",
+     "cam": "full",
+     "ring": [
+      "tabs"
+     ],
+     "t": 81.331
+    }
+   ]
+  },
+  {
+   "id": "investigate",
+   "type": "screen",
+   "label": "Mystery shopper and investigations",
+   "shot": "investigations",
+   "start": 84.942,
+   "voiceStart": 85.492,
+   "end": 95.346,
+   "beats": [
+    {
+     "on": "not clear",
+     "cam": "full",
+     "ring": [
+      "thin"
+     ],
+     "t": 86.306
+    },
+    {
+     "on": "mystery shopper visit",
+     "cam": "row1",
+     "ring": [
+      "select1"
+     ],
+     "click": "select1",
+     "shot": "investigations_ms",
+     "t": 89.225
+    },
+    {
+     "on": "targeted survey",
+     "ring": [
+      "request1"
+     ],
+     "t": 90.52
+    },
+    {
+     "on": "really happening",
+     "shot": "shopper",
+     "cam": "full",
+     "ring": [
+      "table"
+     ],
+     "t": 92.517
+    }
+   ]
+  },
+  {
+   "id": "access",
+   "type": "screen",
+   "label": "Access by environment",
+   "shot": "ceo",
+   "start": 95.346,
+   "voiceStart": 95.896,
+   "end": 101.838,
+   "beats": [
+    {
+     "on": "Access",
+     "cam": "full",
+     "t": 95.996
+    },
+    {
+     "on": "environment CEO",
+     "cam": [
+      "env",
+      "brief"
+     ],
+     "ring": [
+      "env"
+     ],
+     "t": 98.055
+    },
+    {
+     "on": "own environment",
+     "overlay": "roles",
+     "t": 99.897
+    }
+   ]
+  },
+  {
+   "id": "hr",
+   "type": "screen",
+   "label": "HR, inside the portal",
+   "shot": "hr",
+   "start": 101.838,
+   "voiceStart": 102.388,
+   "end": 113.082,
+   "beats": [
+    {
+     "on": "part of it",
+     "cam": "full",
+     "t": 103.024
+    },
+    {
+     "on": "performance",
+     "cam": "brief",
+     "ring": [
+      "brief"
+     ],
+     "t": 105.329
+    },
+    {
+     "on": "internal surveys",
+     "shot": "hr_surveys",
+     "cam": "panel",
+     "ring": [
+      "list"
+     ],
+     "t": 106.668
+    },
+    {
+     "on": "satisfied customers",
+     "ring": [
+      "kpis"
+     ],
+     "t": 109.034
+    }
+   ]
+  },
+  {
+   "id": "close",
+   "type": "card",
+   "layout": "close",
+   "start": 113.082,
+   "voiceStart": 113.632,
+   "end": 122.024,
+   "lines": [
+    {
+     "on": "One record",
+     "text": "One record per person",
+     "t": 113.732
+    },
+    {
+     "on": "Every channel",
+     "text": "Every channel",
+     "t": 115.077
+    },
+    {
+     "on": "Fixes",
+     "text": "Fixes that are checked",
+     "t": 116.104
+    },
+    {
+     "on": "Customer Experience Portal",
+     "text": "Customer Experience Portal",
+     "t": 117.555
+    }
+   ]
+  }
+ ],
+ "manifest": {
+  "contact": {
+   "file": "contact.png",
+   "w": 1920,
+   "h": 2423,
+   "boxes": {
+    "title": {
+     "x": 302,
+     "y": 76,
+     "w": 685.140625,
+     "h": 28.796875
+    },
+    "global": {
+     "x": 302,
+     "y": 187.328125,
+     "w": 1536,
+     "h": 278.1875
+    },
+    "invitesRow": {
+     "x": 330,
+     "y": 273.515625,
+     "w": 1442.5625,
+     "h": 36
+    },
+    "gap": {
+     "x": 330,
+     "y": 337.515625,
+     "w": 1442.5625,
+     "h": 36
+    },
+    "perProduct": {
+     "x": 302,
+     "y": 485.515625,
+     "w": 1536,
+     "h": 613.03125
+    },
+    "products": {
+     "x": 320,
+     "y": 650.546875,
+     "w": 1447.890625,
+     "h": 1704.3125
+    }
+   }
+  },
+  "integrations": {
+   "file": "integrations.png",
+   "w": 1920,
+   "h": 1507,
+   "boxes": {
+    "title": {
+     "x": 302,
+     "y": 76,
+     "w": 685.140625,
+     "h": 28.796875
+    },
+    "crms": {
+     "x": 302,
+     "y": 341.90625,
+     "w": 1536,
+     "h": 177.4375
+    },
+    "grid": {
+     "x": 302,
+     "y": 341.90625,
+     "w": 1536,
+     "h": 556.3125
+    },
+    "whatsapp": {
+     "x": 818,
+     "y": 531.34375,
+     "w": 504,
+     "h": 177.4375
+    },
+    "app": {
+     "x": 302,
+     "y": 720.78125,
+     "w": 504,
+     "h": 177.4375
+    },
+    "facebook": {
+     "x": 818,
+     "y": 720.78125,
+     "w": 504,
+     "h": 177.4375
+    },
+    "instagram": {
+     "x": 1334,
+     "y": 720.78125,
+     "w": 504,
+     "h": 177.4375
+    }
+   }
+  },
+  "customers": {
+   "file": "customers.png",
+   "w": 1920,
+   "h": 1107,
+   "boxes": {
+    "title": {
+     "x": 252,
+     "y": 76,
+     "w": 528.40625,
+     "h": 28.796875
+    },
+    "table": {
+     "x": 276,
+     "y": 368.578125,
+     "w": 1588,
+     "h": 606
+    },
+    "typeCol": {
+     "x": 528.140625,
+     "y": 368.578125,
+     "w": 92.59375,
+     "h": 606
+    },
+    "sourceCol": {
+     "x": 786.1875,
+     "y": 368.578125,
+     "w": 228.03125,
+     "h": 54
+    },
+    "firstRow": {
+     "x": 276,
+     "y": 422.578125,
+     "w": 1588,
+     "h": 46
+    },
+    "rows": {
+     "x": 276,
+     "y": 422.578125,
+     "w": 1588,
+     "h": 368
+    }
+   }
+  },
+  "person": {
+   "file": "person.png",
+   "w": 1920,
+   "h": 2195,
+   "boxes": {
+    "title": {
+     "x": 302,
+     "y": 120,
+     "w": 239.53125,
+     "h": 28.796875
+    },
+    "profile": {
+     "x": 302,
+     "y": 436.484375,
+     "w": 1536,
+     "h": 417.9375
+    },
+    "stitched": {
+     "x": 352,
+     "y": 780.421875,
+     "w": 1436,
+     "h": 24
+    },
+    "counts": {
+     "x": 330,
+     "y": 1029.21875,
+     "w": 1303.453125,
+     "h": 16.890625
+    },
+    "steps": {
+     "x": 338,
+     "y": 320.640625,
+     "w": 1464,
+     "h": 20
+    }
+   }
+  },
+  "mentions": {
+   "file": "mentions.png",
+   "w": 1920,
+   "h": 4894,
+   "boxes": {
+    "title": {
+     "x": 302,
+     "y": 96.390625,
+     "w": 685.140625,
+     "h": 28.796875
+    },
+    "kpis": {
+     "x": 558,
+     "y": 346.59375,
+     "w": 1280,
+     "h": 253.15625
+    },
+    "platforms": {
+     "x": 561,
+     "y": 721.328125,
+     "w": 124.46875,
+     "h": 29
+    },
+    "facebook": {
+     "x": 687.46875,
+     "y": 721.328125,
+     "w": 102.71875,
+     "h": 29
+    },
+    "instagram": {
+     "x": 792.1875,
+     "y": 721.328125,
+     "w": 101.78125,
+     "h": 29
+    },
+    "late": {
+     "x": 1206,
+     "y": 468.015625,
+     "w": 308,
+     "h": 131.734375
+    }
+   }
+  },
+  "fixes": {
+   "file": "fixes.png",
+   "w": 1920,
+   "h": 1588,
+   "boxes": {
+    "title": {
+     "x": 302,
+     "y": 76,
+     "w": 240.5625,
+     "h": 28.796875
+    },
+    "cards": {
+     "x": 330,
+     "y": 698.359375,
+     "w": 482.65625,
+     "h": 239.328125
+    },
+    "effective": {
+     "x": 1463,
+     "y": 344.484375,
+     "w": 375,
+     "h": 144.84375
+    }
+   }
+  },
+  "fix_detail": {
+   "file": "fix_detail.png",
+   "w": 1920,
+   "h": 1588,
+   "boxes": {
+    "dialog": {
+     "x": 512,
+     "y": 54,
+     "w": 896,
+     "h": 972
+    },
+    "stepper": {
+     "x": 1112,
+     "y": 111.578125,
+     "w": 98,
+     "h": 18.84375
+    },
+    "problem": {
+     "x": 562,
+     "y": 357.03125,
+     "w": 796,
+     "h": 18.84375
+    },
+    "worked": {
+     "x": 1108.65625,
+     "y": 592.78125,
+     "w": 249.328125,
+     "h": 18.84375
+    },
+    "owner": {
+     "x": 562,
+     "y": 792.6875,
+     "w": 378.6875,
+     "h": 18.84375
+    },
+    "decide": {
+     "x": 1265.171875,
+     "y": 176.84375,
+     "w": 92.828125,
+     "h": 36
+    }
+   }
+  },
+  "aiteam": {
+   "file": "aiteam.png",
+   "w": 1920,
+   "h": 5371,
+   "boxes": {
+    "title": {
+     "x": 558,
+     "y": 192.875,
+     "w": 647.078125,
+     "h": 24.1875
+    },
+    "path": {
+     "x": 586,
+     "y": 729.546875,
+     "w": 1224,
+     "h": 24.1875
+    },
+    "verify": {
+     "x": 1630,
+     "y": 839.375,
+     "w": 166,
+     "h": 17.875
+    },
+    "agents": {
+     "x": 558,
+     "y": 650.703125,
+     "w": 647.078125,
+     "h": 18.84375
+    }
+   }
+  },
+  "personas": {
+   "file": "personas.png",
+   "w": 1920,
+   "h": 2433,
+   "boxes": {
+    "title": {
+     "x": 302,
+     "y": 76,
+     "w": 612.09375,
+     "h": 28.796875
+    },
+    "how": {
+     "x": 302,
+     "y": 231.640625,
+     "w": 762,
+     "h": 141.375
+    },
+    "ranked": {
+     "x": 302,
+     "y": 397.015625,
+     "w": 1536,
+     "h": 409.9375
+    }
+   }
+  },
+  "investigations": {
+   "file": "investigations.png",
+   "w": 1920,
+   "h": 1634,
+   "boxes": {
+    "title": {
+     "x": 302,
+     "y": 76,
+     "w": 240.5625,
+     "h": 28.796875
+    },
+    "thin": {
+     "x": 322,
+     "y": 446.171875,
+     "w": 1496,
+     "h": 22.09375
+    },
+    "thinCard": {
+     "x": 302,
+     "y": 426.171875,
+     "w": 1536,
+     "h": 278.09375
+    },
+    "row1": {
+     "x": 322,
+     "y": 506.265625,
+     "w": 1496,
+     "h": 36
+    },
+    "request1": {
+     "x": 1718.421875,
+     "y": 506.265625,
+     "w": 99.578125,
+     "h": 36
+    },
+    "select1": {
+     "x": 1502.421875,
+     "y": 504.265625,
+     "w": 208,
+     "h": 40
+    },
+    "inv2": {
+     "x": 374,
+     "y": 867.265625,
+     "w": 1444,
+     "h": 69
+    }
+   }
+  },
+  "investigations_ms": {
+   "file": "investigations_ms.png",
+   "w": 1920,
+   "h": 1634,
+   "boxes": {
+    "select1": {
+     "x": 1502.421875,
+     "y": 504.265625,
+     "w": 208,
+     "h": 40
+    },
+    "request1": {
+     "x": 1718.421875,
+     "y": 506.265625,
+     "w": 99.578125,
+     "h": 36
+    },
+    "row1": {
+     "x": 322,
+     "y": 506.265625,
+     "w": 1496,
+     "h": 36
+    },
+    "thinCard": {
+     "x": 302,
+     "y": 426.171875,
+     "w": 1536,
+     "h": 278.09375
+    }
+   }
+  },
+  "shopper": {
+   "file": "shopper.png",
+   "w": 1920,
+   "h": 1080,
+   "boxes": {
+    "title": {
+     "x": 558,
+     "y": 192.875,
+     "w": 435.546875,
+     "h": 24.1875
+    },
+    "tiles": {
+     "x": 0,
+     "y": 0,
+     "w": 1920,
+     "h": 1080
+    },
+    "table": {
+     "x": 568,
+     "y": 461.90625,
+     "w": 1260,
+     "h": 320
+    },
+    "opened": {
+     "x": 1661.5,
+     "y": 562.90625,
+     "w": 120.078125,
+     "h": 24
+    }
+   }
+  },
+  "campaigns": {
+   "file": "campaigns.png",
+   "w": 1920,
+   "h": 1628,
+   "boxes": {
+    "title": {
+     "x": 558,
+     "y": 192.875,
+     "w": 647.078125,
+     "h": 24.1875
+    },
+    "kpis": {
+     "x": 558,
+     "y": 574.015625,
+     "w": 1280,
+     "h": 128.890625
+    },
+    "leads": {
+     "x": 882,
+     "y": 574.015625,
+     "w": 308,
+     "h": 128.890625
+    },
+    "nobody": {
+     "x": 1530,
+     "y": 574.015625,
+     "w": 308,
+     "h": 128.890625
+    },
+    "tabs": {
+     "x": 558,
+     "y": 295.59375,
+     "w": 609.953125,
+     "h": 35
+    },
+    "auditTab": {
+     "x": 738.5625,
+     "y": 298.59375,
+     "w": 135.1875,
+     "h": 29
+    }
+   }
+  },
+  "campaigns_audit": {
+   "file": "campaigns_audit.png",
+   "w": 1920,
+   "h": 2059,
+   "boxes": {
+    "tabs": {
+     "x": 558,
+     "y": 295.59375,
+     "w": 609.953125,
+     "h": 35
+    },
+    "main": {
+     "x": 558,
+     "y": 346.59375,
+     "w": 1280,
+     "h": 1672.1875
+    }
+   }
+  },
+  "ceo": {
+   "file": "ceo.png",
+   "w": 1920,
+   "h": 1770,
+   "boxes": {
+    "env": {
+     "x": 282,
+     "y": 11.484375,
+     "w": 76.921875,
+     "h": 18.1875
+    },
+    "brief": {
+     "x": 302,
+     "y": 296.1875,
+     "w": 1536,
+     "h": 240.484375
+    }
+   }
+  },
+  "hr": {
+   "file": "hr.png",
+   "w": 1920,
+   "h": 3687,
+   "boxes": {
+    "title": {
+     "x": 302,
+     "y": 76,
+     "w": 238.296875,
+     "h": 28.796875
+    },
+    "brief": {
+     "x": 302,
+     "y": 182.484375,
+     "w": 1536,
+     "h": 240.484375
+    },
+    "tabs": {
+     "x": 302,
+     "y": 438.96875,
+     "w": 1631.578125,
+     "h": 35
+    }
+   }
+  },
+  "hr_personas": {
+   "file": "hr_personas.png",
+   "w": 1920,
+   "h": 1080,
+   "boxes": {
+    "tab": {
+     "x": 1218.3125,
+     "y": 441.96875,
+     "w": 148.109375,
+     "h": 29
+    },
+    "panel": {
+     "x": 302,
+     "y": 541.96875,
+     "w": 1536,
+     "h": 422.578125
+    },
+    "star": {
+     "x": 318,
+     "y": 648.90625,
+     "w": 121.4375,
+     "h": 24
+    },
+    "support": {
+     "x": 705,
+     "y": 648.90625,
+     "w": 111.3125,
+     "h": 24
+    }
+   }
+  },
+  "hr_surveys": {
+   "file": "hr_surveys.png",
+   "w": 1920,
+   "h": 1101,
+   "boxes": {
+    "tab": {
+     "x": 1368.421875,
+     "y": 441.96875,
+     "w": 137.484375,
+     "h": 29
+    },
+    "panel": {
+     "x": 302,
+     "y": 541.96875,
+     "w": 1536,
+     "h": 518.71875
+    },
+    "list": {
+     "x": 302,
+     "y": 687.65625,
+     "w": 1536,
+     "h": 373.03125
+    },
+    "kpis": {
+     "x": 302,
+     "y": 541.96875,
+     "w": 1536,
+     "h": 129.6875
+    },
+    "newBtn": {
+     "x": 1689.375,
+     "y": 715.65625,
+     "w": 120.625,
+     "h": 36
+    }
+   }
+  }
+ }
+}

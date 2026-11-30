@@ -1,0 +1,296 @@
+{
+ "key": "b446a52137aa",
+ "spoken": "First, we respect our customers' time. A contact policy caps how often anyone is surveyed, across all our products. For example, no more than four invitations in thirty days, with at least a week between them. And a survey matrix sets the limit for each product and each survey, so no customer is disturbed by too many surveys.",
+ "words": [
+  {
+   "text": "First",
+   "start": 0.1,
+   "end": 0.569
+  },
+  {
+   "text": "we",
+   "start": 0.792,
+   "end": 0.881
+  },
+  {
+   "text": "respect",
+   "start": 0.892,
+   "end": 1.261
+  },
+  {
+   "text": "our",
+   "start": 1.272,
+   "end": 1.35
+  },
+  {
+   "text": "customers'",
+   "start": 1.361,
+   "end": 1.785
+  },
+  {
+   "text": "time",
+   "start": 1.796,
+   "end": 2.12
+  },
+  {
+   "text": "A",
+   "start": 2.438,
+   "end": 2.606
+  },
+  {
+   "text": "contact",
+   "start": 2.617,
+   "end": 3.03
+  },
+  {
+   "text": "policy",
+   "start": 3.041,
+   "end": 3.421
+  },
+  {
+   "text": "caps",
+   "start": 3.432,
+   "end": 3.744
+  },
+  {
+   "text": "how",
+   "start": 3.755,
+   "end": 3.878
+  },
+  {
+   "text": "often",
+   "start": 3.889,
+   "end": 4.191
+  },
+  {
+   "text": "anyone",
+   "start": 4.202,
+   "end": 4.503
+  },
+  {
+   "text": "is",
+   "start": 4.514,
+   "end": 4.581
+  },
+  {
+   "text": "surveyed",
+   "start": 4.592,
+   "end": 5.061
+  },
+  {
+   "text": "across",
+   "start": 5.362,
+   "end": 5.742
+  },
+  {
+   "text": "all",
+   "start": 5.753,
+   "end": 5.909
+  },
+  {
+   "text": "our",
+   "start": 5.921,
+   "end": 6.01
+  },
+  {
+   "text": "products",
+   "start": 6.021,
+   "end": 6.568
+  },
+  {
+   "text": "For",
+   "start": 6.891,
+   "end": 7.081
+  },
+  {
+   "text": "example",
+   "start": 7.092,
+   "end": 7.505
+  },
+  {
+   "text": "no",
+   "start": 7.784,
+   "end": 7.885
+  },
+  {
+   "text": "more",
+   "start": 7.896,
+   "end": 8.075
+  },
+  {
+   "text": "than",
+   "start": 8.086,
+   "end": 8.208
+  },
+  {
+   "text": "four",
+   "start": 8.22,
+   "end": 8.499
+  },
+  {
+   "text": "invitations",
+   "start": 8.51,
+   "end": 9.101
+  },
+  {
+   "text": "in",
+   "start": 9.113,
+   "end": 9.191
+  },
+  {
+   "text": "thirty",
+   "start": 9.202,
+   "end": 9.492
+  },
+  {
+   "text": "days",
+   "start": 9.503,
+   "end": 9.905
+  },
+  {
+   "text": "with",
+   "start": 10.106,
+   "end": 10.217
+  },
+  {
+   "text": "at",
+   "start": 10.229,
+   "end": 10.351
+  },
+  {
+   "text": "least",
+   "start": 10.363,
+   "end": 10.586
+  },
+  {
+   "text": "a",
+   "start": 10.597,
+   "end": 10.63
+  },
+  {
+   "text": "week",
+   "start": 10.642,
+   "end": 10.842
+  },
+  {
+   "text": "between",
+   "start": 10.854,
+   "end": 11.244
+  },
+  {
+   "text": "them",
+   "start": 11.255,
+   "end": 11.412
+  },
+  {
+   "text": "And",
+   "start": 11.735,
+   "end": 11.914
+  },
+  {
+   "text": "a",
+   "start": 11.925,
+   "end": 11.981
+  },
+  {
+   "text": "survey",
+   "start": 11.992,
+   "end": 12.36
+  },
+  {
+   "text": "matrix",
+   "start": 12.371,
+   "end": 12.851
+  },
+  {
+   "text": "sets",
+   "start": 12.874,
+   "end": 13.075
+  },
+  {
+   "text": "the",
+   "start": 13.086,
+   "end": 13.164
+  },
+  {
+   "text": "limit",
+   "start": 13.175,
+   "end": 13.421
+  },
+  {
+   "text": "for",
+   "start": 13.432,
+   "end": 13.577
+  },
+  {
+   "text": "each",
+   "start": 13.599,
+   "end": 13.778
+  },
+  {
+   "text": "product",
+   "start": 13.789,
+   "end": 14.224
+  },
+  {
+   "text": "and",
+   "start": 14.291,
+   "end": 14.414
+  },
+  {
+   "text": "each",
+   "start": 14.425,
+   "end": 14.592
+  },
+  {
+   "text": "survey",
+   "start": 14.604,
+   "end": 15.017
+  },
+  {
+   "text": "so",
+   "start": 15.385,
+   "end": 15.485
+  },
+  {
+   "text": "no",
+   "start": 15.496,
+   "end": 15.664
+  },
+  {
+   "text": "customer",
+   "start": 15.675,
+   "end": 16.166
+  },
+  {
+   "text": "is",
+   "start": 16.177,
+   "end": 16.278
+  },
+  {
+   "text": "disturbed",
+   "start": 16.289,
+   "end": 16.791
+  },
+  {
+   "text": "by",
+   "start": 16.802,
+   "end": 16.936
+  },
+  {
+   "text": "too",
+   "start": 16.947,
+   "end": 17.193
+  },
+  {
+   "text": "many",
+   "start": 17.204,
+   "end": 17.416
+  },
+  {
+   "text": "surveys",
+   "start": 17.427,
+   "end": 18.019
+  }
+ ]
+}

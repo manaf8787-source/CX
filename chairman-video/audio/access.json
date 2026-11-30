@@ -1,0 +1,76 @@
+{
+ "key": "0f885bb93bb6",
+ "spoken": "Access follows our structure. Each environment C E O sees only their own environment.",
+ "words": [
+  {
+   "text": "Access",
+   "start": 0.1,
+   "end": 0.591
+  },
+  {
+   "text": "follows",
+   "start": 0.602,
+   "end": 0.971
+  },
+  {
+   "text": "our",
+   "start": 0.982,
+   "end": 1.082
+  },
+  {
+   "text": "structure",
+   "start": 1.093,
+   "end": 1.607
+  },
+  {
+   "text": "Each",
+   "start": 1.925,
+   "end": 2.148
+  },
+  {
+   "text": "environment",
+   "start": 2.159,
+   "end": 2.628
+  },
+  {
+   "text": "C",
+   "start": 2.639,
+   "end": 2.896
+  },
+  {
+   "text": "E",
+   "start": 2.929,
+   "end": 3.086
+  },
+  {
+   "text": "O",
+   "start": 3.097,
+   "end": 3.253
+  },
+  {
+   "text": "sees",
+   "start": 3.264,
+   "end": 3.599
+  },
+  {
+   "text": "only",
+   "start": 3.621,
+   "end": 3.811
+  },
+  {
+   "text": "their",
+   "start": 3.822,
+   "end": 3.979
+  },
+  {
+   "text": "own",
+   "start": 4.001,
+   "end": 4.135
+  },
+  {
+   "text": "environment",
+   "start": 4.146,
+   "end": 4.648
+  }
+ ]
+}
