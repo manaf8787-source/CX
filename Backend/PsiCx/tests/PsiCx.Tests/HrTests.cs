@@ -439,6 +439,20 @@ public class HrTests
         Assert.Empty((await r.Sla.SummaryAsync(Hr, null, SlaArea.Exit, null)).Value!.Rows);
     }
 
+    [Fact]
+    public async Task Without_a_saved_stage_map_the_default_map_of_the_HR_page_applies()
+    {
+        var r = Make();
+        // every default stage names a known event (or ignore)
+        Assert.Null(new HrStageMapValidator().Validate(JsonSerializer.SerializeToElement(SettingsHrConfigSource.DefaultStageMap), null));
+        var res = (await r.Sync.IngestAsync(Hr, new HrSyncBatch(
+            Events: [new("app2", SlaArea.Recruitment, EnvId.Dub, null, "applied", At("2026-11-02 09:00"), "hr.applicant")],
+            StageChanges: [new("app2", SlaArea.Recruitment, EnvId.Dub, null, "First Interview", At("2026-11-05 09:00")), new("app2", SlaArea.Recruitment, EnvId.Dub, null, "Second Interview", At("2026-11-06 09:00"))]))).Value!;
+        Assert.Empty(res.UnmappedStages);
+        await r.Sla.CreateAsync(Hr, Input("Time to interview", 5, area: SlaArea.Recruitment, start: "applied", end: "interview"));
+        Assert.Equal(1, (await r.Sla.SummaryAsync(Hr, null, SlaArea.Recruitment, null)).Value!.Rows.Single().Summary.Met);
+    }
+
     // ------- appraisals, lifecycle, sync status
 
     [Fact]

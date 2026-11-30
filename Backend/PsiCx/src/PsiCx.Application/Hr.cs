@@ -55,12 +55,33 @@ public interface IHrConfigSource { Task<HrConfig> CurrentAsync(CancellationToken
 
 public sealed class SettingsHrConfigSource(ISettingsStore settings) : IHrConfigSource
 {
+    /// <summary>
+    /// 30 Nov: the Odoo stage map until HR saves one: the same rows the HR page shows by default (DEFAULT_STAGE_MAP in
+    /// React-Frontend/src/data/hrSla.ts). Before, the server read an empty map, so every Odoo stage change came back "unmapped" while
+    /// the page showed a map.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> DefaultStageMap = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["New"] = "applied",
+        ["Initial Qualification"] = "screening",
+        ["First Interview"] = "interview",
+        ["Second Interview"] = HrStageMapValidator.Ignore,
+        ["Contract Proposal"] = "offer",
+        ["Contract Signed"] = "hired",
+        ["Refused"] = "cancelled",
+        ["To Submit"] = HrStageMapValidator.Ignore,
+        ["Submitted"] = "submitted",
+        ["Approved"] = "approved",
+        ["Done"] = "closed",
+        ["Cancelled"] = "cancelled",
+    };
+
     public async Task<HrConfig> CurrentAsync(CancellationToken ct = default)
     {
         var t = new PersonaThresholds();
         if ((await settings.CurrentAsync(SettingKeys.HrPersonaThresholds, ct))?.Value is { ValueKind: JsonValueKind.Object } v)
             try { t = v.Deserialize<PersonaThresholds>(PsiJson.Create()) ?? t; } catch (JsonException) { }
-        IReadOnlyDictionary<string, string> map = new Dictionary<string, string>();
+        var map = DefaultStageMap;
         if ((await settings.CurrentAsync(SettingKeys.HrStageMap, ct))?.Value is { ValueKind: JsonValueKind.Object } m)
             try { map = m.Deserialize<Dictionary<string, string>>(PsiJson.Create()) ?? []; } catch (JsonException) { }
         return new HrConfig(t, map);

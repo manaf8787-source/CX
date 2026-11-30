@@ -2,6 +2,9 @@
 // (ids, statuses and history kept); the rules, the escalation matrix and the CRM mapping become versioned settings. Skipped unless PSICX_MIGRATE=1. Start the API, then:
 //   PSICX_MIGRATE=1 VITE_API_URL=http://localhost:5209 npx vitest run -c vitest.api.config.ts --mode apitest migrate-fixes
 // The engine refuses a second run (it imports into an empty engine only), so running it twice changes nothing.
+// A setting that was never saved from a screen is not moved: the screens and the server both use their defaults until the first save
+// (30 Nov: the server's default HR stage map is now the same as the HR page's). Add PSICX_GIFT_SAMPLE=1 to load the sample gift register
+// when no register was kept.
 import { describe, expect, it } from 'vitest'
 import { api, ApiError } from './client'
 import { signInWith, signOutOfApi } from './auth'
@@ -84,13 +87,21 @@ run('move corrective actions and investigations into the fix engine', () => {
     }
     // 29 Nov: the gift register kept as the collection store-gifts moves to /gifts, once (ids kept)
     const giftsKept = await api.get<CollectionDoc>('/collections/store-gifts').catch(() => undefined)
+    const { giftImportBody } = await import('./giftImport')
     if (giftsKept?.value) {
-      const { giftImportBody } = await import('./giftImport')
       await api.post('/gifts/import', giftImportBody(giftsKept.value as Parameters<typeof giftImportBody>[0])).then(
         () => console.log('moved the gift register to /gifts'),
         (e: ApiError) => console.log(`gift register not moved: ${e.message}`),
       )
-    }
+    } else if (env?.PSICX_GIFT_SAMPLE === '1') {
+      // 30 Nov: nothing was ever saved from the screens, and in API mode the Gifts page reads the server only, so it is empty. With
+      // PSICX_GIFT_SAMPLE=1 the sample register (items, stock, requests) is loaded instead; the server refuses it once it holds anything.
+      const { GIFT_SAMPLE } = await import('../data/gifts')
+      await api.post('/gifts/import', giftImportBody(GIFT_SAMPLE)).then(
+        () => console.log('loaded the sample gift register into /gifts'),
+        (e: ApiError) => console.log(`sample gift register not loaded: ${e.message}`),
+      )
+    } else console.log('no gift register kept on the screens: /gifts stays as it is (PSICX_GIFT_SAMPLE=1 loads the sample)')
     // 29 Nov: the mystery shopper cases (decisions, HR referrals and L&D plans kept) move to /ms/cases, once
     const cases = await read('shopper-cases')
     const onServerCases = (await api.get<unknown[]>('/ms/cases')).length
