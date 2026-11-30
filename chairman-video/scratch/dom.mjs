@@ -1,0 +1,15 @@
+import { createRequire } from 'node:module'
+const require = createRequire('C:/Users/xele/Desktop/CX/React-Frontend/package.json')
+const { chromium } = require('playwright')
+const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 1920, height: 1080 } })).newPage()
+await p.goto('http://localhost:5181/login')
+await p.evaluate(() => { localStorage.setItem('psicx.session', JSON.stringify({ userId:'u-admin2', email:'admin2@psi.sample', displayName:null, signedInAt:new Date().toISOString() })); localStorage.setItem('psicx.role','useradmin'); localStorage.setItem('psicx.tour', JSON.stringify({done:{useradmin:true}})) })
+await p.goto('http://localhost:5181/home'); await p.waitForTimeout(2000)
+await p.evaluate(() => { history.pushState({}, '', '/admin/contact-rules'); dispatchEvent(new PopStateEvent('popstate')) }); await p.waitForTimeout(2000)
+console.log(await p.evaluate(() => {
+  const e = [...document.querySelectorAll('*')].find(x => x.children.length === 0 && x.textContent.includes('Global cap per person'))
+  if (!e) return 'none; main? ' + !!document.querySelector('main')
+  const out = []; for (let a = e; a && a !== document.body; a = a.parentElement) out.push(a.tagName + ' .' + String(a.className).slice(0, 90) + ' h=' + Math.round(a.getBoundingClientRect().height))
+  return out.join('\n')
+}))
+await b.close()
