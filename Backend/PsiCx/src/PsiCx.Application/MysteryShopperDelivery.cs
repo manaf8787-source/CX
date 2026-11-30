@@ -5,7 +5,15 @@ using PsiCx.Rules;
 
 namespace PsiCx.Application;
 
-public sealed record MsDistribute(string ChecklistId, string? ScenarioId, string ShopperId, DateTimeOffset DueAt, MsDelivery Delivery);
+/// <summary>30 Nov: where the visit happens. The environment is required, the product defaults to the checklist's, the branch is required for an in-person channel.</summary>
+public sealed record MsDistribute(string ChecklistId, string? ScenarioId, string ShopperId, DateTimeOffset DueAt, MsDelivery Delivery,
+    string? EnvId = null, string? Product = null, string? BranchId = null);
+
+/// <summary>A row moved from the old collection ms-assignments (ids kept). An empty environment is kept and listed in the report for the CX manager to fix.</summary>
+public sealed record MsAssignmentImportRow(string Id, string ChecklistId, string? ScenarioId, string ShopperId, DateTimeOffset DueAt, MsDelivery? Delivery,
+    DateTimeOffset? SentAt, string? Status, int? Score, string? EnvId, string? Product, string? BranchId);
+
+public sealed record MsAssignmentImportReport(int Imported, int Skipped, IReadOnlyList<string> MissingEnvironment);
 
 /// <summary>The task and, for the link modes only, the token: shown once to whoever sends the message, stored as a hash.</summary>
 public sealed record MsDistributed(MsAssignment Assignment, string? Token);
@@ -14,9 +22,10 @@ public sealed record MsDistributed(MsAssignment Assignment, string? Token);
 public sealed record MsTaskOption(string Id, string LabelEn, string LabelAr);
 public sealed record MsTaskQuestion(string Id, int Position, string TextEn, string TextAr, MsQuestionType Type, IReadOnlyList<MsTaskOption>? Options, bool Required, MsShowIf? ShowIf, IReadOnlyList<MsAccept>? Accept);
 public sealed record MsTaskScenario(string TitleEn, string TitleAr);
+/// <summary>30 Nov: the target area (environment and branch names) is shown so the shopper knows where to go; never the score or the critical flag.</summary>
 public sealed record MsTaskView(
     string AssignmentId, string NameEn, string NameAr, MsChannel Channel, MsTaskScenario? Scenario, DateTimeOffset DueAt, MsAssignmentStatus Status,
-    IReadOnlyList<MsTaskQuestion> Questions, IReadOnlyDictionary<string, JsonElement> Answers);
+    IReadOnlyList<MsTaskQuestion> Questions, IReadOnlyDictionary<string, JsonElement> Answers, Bi? EnvName = null, Bi? BranchName = null);
 
 public sealed record MsSubmitResult(int? Score, bool CriticalFailure, string Severity);
 
@@ -27,8 +36,37 @@ public sealed record MsAssignmentDetail(MsAssignment Assignment, MsChecklist Che
 /// Delivery to the shopper and the shopper's side of a task (29 Nov): the five delivery modes, the token page, My tasks, saving as they go, and the submit that recomputes the score on the server.
 /// The WhatsApp Flow generation, the Meta templates and the message senders are separate pieces; this service only creates the task and its token.
 /// </summary>
-public sealed class MsAssignmentService(IMsAssignmentStore store, IMsChecklistStore checklists, IMsScenarioStore scenarios, IUserStore users, MsAccessGate gate, AuditService audit, IClock clock)
+public sealed class MsAssignmentService(IMsAssignmentStore store, IMsChecklistStore checklists, IMsScenarioStore scenarios, IUserStore users, MsAccessGate gate, AuditService audit, IClock clock,
+    ISettingsStore? settings = null, ShopperCaseService? cases = null)
 {
+    private Task<IReadOnlyList<MsBranch>> BranchesAsync(CancellationToken ct) => MsBranches.CurrentAsync(settings, ct);
+
+    /// <summary>The branch name, resolved from ms_branches when read (also for a switched-off branch); never stored.</summary>
+    private static MsAssignment Named(MsAssignment a, IReadOnlyList<MsBranch> list) => a with { BranchName = MsBranches.Find(list, a.BranchId)?.Name };
+
+    /// <summary>The environment manager sees only the visits of their environment (same rule as the cases).</summary>
+    private static bool Sees(Actor a, MsAssignment x) => a.Role != RoleId.Envmgmt || a.Env is null || string.Equals(x.EnvId, a.Env.Value.ToString(), StringComparison.OrdinalIgnoreCase);
+
+    private static string Wire<T>(T e) where T : struct, Enum => e.ToString().ToLowerInvariant();
+
+    /// <summary>The place rules of a new visit (spec 4.2). Returns the cleaned place or the message of the 400.</summary>
+    private async Task<(string Env, string Product, string? Branch, Bi? BranchName, string? Problem)> PlaceAsync(Actor actor, MsChecklist c, MsDistribute d, CancellationToken ct)
+    {
+        var env = d.EnvId?.Trim().ToLowerInvariant() ?? "";
+        if (!MsBranches.Envs.Contains(env)) return ("", "", null, null, "Choose the environment of the visit.");
+        if (actor.Role == RoleId.Envmgmt && actor.Env is { } own && Wire(own) != env) return ("", "", null, null, "You send visits in your own environment only.");
+        var product = string.IsNullOrWhiteSpace(d.Product) ? Wire(c.Product) : d.Product.Trim().ToLowerInvariant();
+        // the live products for now: PSI Real Estate and After-Sales
+        if (product is not ("re" or "af")) return ("", "", null, null, "Choose the product being tested.");
+        var branchId = string.IsNullOrWhiteSpace(d.BranchId) ? null : d.BranchId.Trim();
+        if (branchId is null)
+            return MsBranches.NeedsBranch(c.Channel) ? ("", "", null, null, "A visit in person needs its branch or gallery.") : (env, product, null, null, null);
+        var br = (await BranchesAsync(ct)).FirstOrDefault(b => b.Id == branchId);
+        if (br is null) return ("", "", null, null, "No such branch.");
+        if (!br.Active) return ("", "", null, null, "This branch is switched off.");
+        if (br.EnvId != env) return ("", "", null, null, "The branch is in another environment.");
+        return (env, product, br.Id, br.Name, null);
+    }
     public static readonly TimeSpan TokenGrace = TimeSpan.FromDays(2);
 
     private static ServiceResult<T> Fail<T>(Failure f, string m) => ServiceResult<T>.Fail(f, m);
@@ -57,19 +95,29 @@ public sealed class MsAssignmentService(IMsAssignmentStore store, IMsChecklistSt
         if (shopper is null || shopper.RoleId != RoleId.Shopper || shopper.Status != UserStatus.Active) return Fail<MsDistributed>(Failure.Invalid, "The task goes to an active shopper.");
         var now = clock.UtcNow;
         if (d.DueAt <= now) return Fail<MsDistributed>(Failure.Invalid, "The due date is in the past.");
+        var place = await PlaceAsync(actor!, c, d, ct);
+        if (place.Problem is { } problem) return Fail<MsDistributed>(Failure.Invalid, problem);
         string? token = IsLink(d.Delivery) ? NewToken() : null;
         var a = new MsAssignment("ms-" + Guid.NewGuid().ToString("N")[..12], c.Id, d.ScenarioId, shopper.Id, d.DueAt, d.Delivery,
-            token is null ? null : InviteToken.Hash(token), token is null ? null : d.DueAt + TokenGrace, MsAssignmentStatus.Sent, now, actor!.UserId, null, null, false, null, null);
+            token is null ? null : InviteToken.Hash(token), token is null ? null : d.DueAt + TokenGrace, MsAssignmentStatus.Sent, now, actor!.UserId, null, null, false, null, null,
+            place.Env, place.Product, place.Branch);
         await store.AddAsync(a, ct);
-        await audit.RecordAsync(actor, AuditKind.Action, new Bi($"Sent a Mystery shopper task ({d.Delivery.ToString().ToLowerInvariant()}) from '{(c.NameEn.Length > 0 ? c.NameEn : c.NameAr)}' version {c.Version}", $"أرسل مهمة متسوق سري من '{(c.NameEn.Length > 0 ? c.NameEn : c.NameAr)}' الإصدار {c.Version}"), MsChecklistService.Path, ct);
-        return ServiceResult<MsDistributed>.Ok(new MsDistributed(a, token));
+        var envBi = MsBranches.EnvNameBi(place.Env);
+        var whereEn = $" · {envBi.En}" + (place.BranchName is { } bn ? $" · {(bn.En.Length > 0 ? bn.En : bn.Ar)}" : "");
+        var whereAr = $" · {envBi.Ar}" + (place.BranchName is { } bn2 ? $" · {(bn2.Ar.Length > 0 ? bn2.Ar : bn2.En)}" : "");
+        await audit.RecordAsync(actor, AuditKind.Action, new Bi($"Sent a Mystery shopper task ({MsWire(d.Delivery)}) from '{(c.NameEn.Length > 0 ? c.NameEn : c.NameAr)}' version {c.Version}{whereEn}", $"أرسل مهمة متسوق سري من '{(c.NameEn.Length > 0 ? c.NameEn : c.NameAr)}' الإصدار {c.Version}{whereAr}"), MsChecklistService.Path, ct);
+        return ServiceResult<MsDistributed>.Ok(new MsDistributed(a with { BranchName = place.BranchName }, token));
     }
 
-    public async Task<ServiceResult<IReadOnlyList<MsAssignment>>> ListAsync(Actor? actor, MsAssignmentStatus? status, CancellationToken ct = default)
+    public async Task<ServiceResult<IReadOnlyList<MsAssignment>>> ListAsync(Actor? actor, MsAssignmentStatus? status, CancellationToken ct = default, string? envId = null)
     {
         var g = await gate.CxSideAsync(actor, ct);
         if (!g.IsOk) return Fail<IReadOnlyList<MsAssignment>>(g.Error!.Value, g.Message!);
-        return ServiceResult<IReadOnlyList<MsAssignment>>.Ok((await store.ListAsync(ct)).Where(a => status is null || a.Status == status).OrderByDescending(a => a.CreatedAt).ToList());
+        var branches = await BranchesAsync(ct);
+        var env = envId?.Trim().ToLowerInvariant();
+        return ServiceResult<IReadOnlyList<MsAssignment>>.Ok((await store.ListAsync(ct))
+            .Where(a => (status is null || a.Status == status) && Sees(actor!, a) && (string.IsNullOrEmpty(env) || a.EnvId == env))
+            .OrderByDescending(a => a.CreatedAt).Select(a => Named(a, branches)).ToList());
     }
 
     public async Task<ServiceResult<MsAssignmentDetail>> DetailAsync(Actor? actor, string id, CancellationToken ct = default)
@@ -77,15 +125,51 @@ public sealed class MsAssignmentService(IMsAssignmentStore store, IMsChecklistSt
         var g = await gate.CxSideAsync(actor, ct);
         if (!g.IsOk) return Fail<MsAssignmentDetail>(g.Error!.Value, g.Message!);
         var a = await store.GetAsync(id, ct);
-        if (a is null) return Fail<MsAssignmentDetail>(Failure.NotFound, "No such task.");
+        if (a is null || !Sees(actor!, a)) return Fail<MsAssignmentDetail>(Failure.NotFound, "No such task.");
         var c = (await checklists.GetAsync(a.ChecklistId, ct))!;
         var answers = await AnswerMapAsync(a.Id, ct);
         var eff = MsDynamic.Effective(c.Questions, answers);
-        return ServiceResult<MsAssignmentDetail>.Ok(new MsAssignmentDetail(a, c, eff, MsDynamic.Score(c.Questions, eff), MsDynamic.Missing(c.Questions, eff)));
+        return ServiceResult<MsAssignmentDetail>.Ok(new MsAssignmentDetail(Named(a, await BranchesAsync(ct)), c, eff, MsDynamic.Score(c.Questions, eff), MsDynamic.Missing(c.Questions, eff)));
     }
 
     private async Task<Dictionary<string, JsonElement>> AnswerMapAsync(string assignmentId, CancellationToken ct) =>
         (await store.AnswersAsync(assignmentId, ct)).ToDictionary(x => x.QuestionId, x => x.Value);
+
+    private static string MsWire(MsDelivery d) => d switch
+    {
+        MsDelivery.WaFlow => "wa_flow", MsDelivery.WaLink => "wa_link", MsDelivery.SmsLink => "sms_link", MsDelivery.EmailLink => "email_link", _ => "portal",
+    };
+
+    /// <summary>
+    /// One-time move of the rows the screens kept in the collection ms-assignments (spec 4.4), ids kept. CX manager or Super admin [Proposed].
+    /// A row with a place keeps it; without a product it takes the checklist's; without an environment it is moved with an empty one and listed
+    /// in the report for the CX manager to fix. Rows whose checklist is not on the server, or whose id is already there, are skipped.
+    /// </summary>
+    public async Task<ServiceResult<MsAssignmentImportReport>> ImportAsync(Actor? actor, IReadOnlyList<MsAssignmentImportRow> rows, CancellationToken ct = default)
+    {
+        if (actor is null) return Fail<MsAssignmentImportReport>(Failure.Unauthenticated, "Sign in first.");
+        if (actor.Role is not (RoleId.Cxmgr or RoleId.Admin)) return Fail<MsAssignmentImportReport>(Failure.Forbidden, "Only the CX manager or the Super admin moves the visits.");
+        int done = 0, skipped = 0;
+        var missing = new List<string>();
+        var branches = await BranchesAsync(ct);
+        foreach (var r in rows)
+        {
+            if (string.IsNullOrWhiteSpace(r.Id) || await store.GetAsync(r.Id, ct) is not null || await checklists.GetAsync(r.ChecklistId, ct) is not { } c) { skipped++; continue; }
+            var env = r.EnvId?.Trim().ToLowerInvariant() ?? "";
+            if (!MsBranches.Envs.Contains(env)) { env = ""; missing.Add(r.Id); }
+            var product = string.IsNullOrWhiteSpace(r.Product) ? Wire(c.Product) : r.Product.Trim().ToLowerInvariant();
+            var branch = MsBranches.Find(branches, r.BranchId)?.Id;
+            var status = r.Status switch { "submitted" or "review" or "approved" or "returned" => MsAssignmentStatus.Submitted, "sent" => MsAssignmentStatus.Sent, _ => MsAssignmentStatus.InProgress };
+            var at = r.SentAt ?? clock.UtcNow;
+            await store.AddAsync(new MsAssignment(r.Id, c.Id, string.IsNullOrWhiteSpace(r.ScenarioId) ? null : r.ScenarioId, r.ShopperId, r.DueAt, r.Delivery ?? MsDelivery.Portal,
+                null, null, status, at, actor.UserId, status == MsAssignmentStatus.Submitted ? at : null, r.Score, false, null, null, env, product, branch), ct);
+            done++;
+        }
+        await audit.RecordAsync(actor, AuditKind.Action, new Bi(
+            $"Moved {done} mystery shopper visits to the server" + (missing.Count > 0 ? $"; {missing.Count} without an environment to fix" : ""),
+            $"نُقلت {done} من زيارات التسوق السري إلى الخادم" + (missing.Count > 0 ? $"؛ {missing.Count} بلا بيئة تحتاج تصحيحاً" : "")), MsChecklistService.Path, ct);
+        return ServiceResult<MsAssignmentImportReport>.Ok(new MsAssignmentImportReport(done, skipped, missing));
+    }
 
     // ---- the shopper's side ----
 
@@ -94,7 +178,10 @@ public sealed class MsAssignmentService(IMsAssignmentStore store, IMsChecklistSt
     {
         if (actor is null) return Fail<IReadOnlyList<MsAssignment>>(Failure.Unauthenticated, "Sign in first.");
         if (actor.Role != RoleId.Shopper) return Fail<IReadOnlyList<MsAssignment>>(Failure.Forbidden, "My tasks are for shoppers.");
-        return ServiceResult<IReadOnlyList<MsAssignment>>.Ok((await store.ListAsync(ct)).Where(a => a.ShopperId == actor.UserId).OrderBy(a => a.DueAt).ToList());
+        // 30 Nov: the shopper sees where to go (branch name), never the score, the critical flag or the severity
+        var branches = await BranchesAsync(ct);
+        return ServiceResult<IReadOnlyList<MsAssignment>>.Ok((await store.ListAsync(ct)).Where(a => a.ShopperId == actor.UserId).OrderBy(a => a.DueAt)
+            .Select(a => Named(a, branches) with { Score = null, CriticalFailure = false, CriticalQuestionIds = null, Severity = null, TokenHash = null }).ToList());
     }
 
     private async Task<ServiceResult<MsAssignment>> ByTokenAsync(string token, CancellationToken ct)
@@ -122,7 +209,9 @@ public sealed class MsAssignmentService(IMsAssignmentStore store, IMsChecklistSt
         var qs = c.Questions.OrderBy(q => q.Position).Select(q => new MsTaskQuestion(q.Id!, q.Position, q.TextEn ?? "", q.TextAr ?? "", q.Type,
             q.Options?.Select(o => new MsTaskOption(o.Id, o.LabelEn ?? "", o.LabelAr ?? "")).ToList(), q.Required, q.ShowIf, q.Accept)).ToList();
         var answers = MsDynamic.Effective(c.Questions, await AnswerMapAsync(a.Id, ct));
-        return new MsTaskView(a.Id, c.NameEn, c.NameAr, c.Channel, sc is null ? null : new MsTaskScenario(sc.TitleEn, sc.TitleAr), a.DueAt, a.Status, qs, answers);
+        var envName = string.IsNullOrEmpty(a.EnvId) ? null : MsBranches.EnvNameBi(a.EnvId);
+        var branch = MsBranches.Find(await BranchesAsync(ct), a.BranchId)?.Name;
+        return new MsTaskView(a.Id, c.NameEn, c.NameAr, c.Channel, sc is null ? null : new MsTaskScenario(sc.TitleEn, sc.TitleAr), a.DueAt, a.Status, qs, answers, envName, branch);
     }
 
     public async Task<ServiceResult<MsTaskView>> OpenByTokenAsync(string token, CancellationToken ct = default)
@@ -198,8 +287,14 @@ public sealed class MsAssignmentService(IMsAssignmentStore store, IMsChecklistSt
         if (missing.Count > 0) return ServiceResult<MsSubmitResult>.Fail(Failure.Invalid, "Some required questions are not answered.", missing.Select(m => $"Answer question '{m}'.").ToList());
         var r = MsDynamic.Score(c.Questions, answers);
         var severity = MsDynamic.Severity(r.Score, r.CriticalFailure);
-        var next = a with { Status = MsAssignmentStatus.Submitted, SubmittedAt = clock.UtcNow, Score = r.Score, CriticalFailure = r.CriticalFailure, CriticalQuestionIds = r.CriticalQuestionIds, Severity = severity, TokenHash = null };
+        var next = a with { Status = MsAssignmentStatus.Submitted, SubmittedAt = clock.UtcNow, Score = r.Score, CriticalFailure = r.CriticalFailure, CriticalQuestionIds = r.CriticalQuestionIds, Severity = severity, TokenHash = null, BranchName = null };
         await store.UpdateAsync(next, ct);
+        // 30 Nov: a critical visit opens its case (one per visit; medium and low open none)
+        if (cases is not null && severity == "critical")
+        {
+            var sc = next.ScenarioId is { } sid ? await scenarios.GetAsync(sid, ct) : null;
+            await cases.OpenFromVisitAsync(new ShopperVisitInput(next, c, sc, answers, r, MsBranches.Find(await BranchesAsync(ct), next.BranchId)?.Name), ct);
+        }
         return ServiceResult<MsSubmitResult>.Ok(new MsSubmitResult(r.Score, r.CriticalFailure, severity));
     }
 }

@@ -43,8 +43,10 @@ public static class SettingKeys
     public const string ProductRouting = "product_routing";
     /// <summary>30 Nov: the integrations list (never a secret: only whether one is set and its last four characters), the Super admin and the Admin.</summary>
     public const string Integrations = "integrations";
+    /// <summary>30 Nov: the branches and galleries a mystery shopper visit targets ([{ id, envId, name, kind, active }]), the CX manager. Shoppers do not read it.</summary>
+    public const string MsBranches = "ms_branches";
 
-    public static readonly IReadOnlyList<string> All = [Rules, CrmMapping, EscalationMatrix, AgentSettings, ReplyLibrary, SurveySets, CallSurveyRule, BrightcallMapping, CampaignLinks, MarketingAiCampaigns, HrPersonaThresholds, HrStageMap, ContactPolicy, HrSurveySettings, GiftSettings, CxAway, ShopperWorkflow, NoticeRecipients, ProductRouting, Integrations];
+    public static readonly IReadOnlyList<string> All = [Rules, CrmMapping, EscalationMatrix, AgentSettings, ReplyLibrary, SurveySets, CallSurveyRule, BrightcallMapping, CampaignLinks, MarketingAiCampaigns, HrPersonaThresholds, HrStageMap, ContactPolicy, HrSurveySettings, GiftSettings, CxAway, ShopperWorkflow, NoticeRecipients, ProductRouting, Integrations, MsBranches];
 
     public static bool IsKnown(string key) => All.Contains(key);
 
@@ -55,12 +57,15 @@ public static class SettingKeys
         EscalationMatrix or ProductRouting => Permissions.CanEditEscalationMatrix(role),
         AgentSettings => Permissions.CanEditAgentSettings(role),
         ReplyLibrary => Permissions.CanEditReplyLibrary(role),
-        Rules or SurveySets or CallSurveyRule or BrightcallMapping or CampaignLinks or MarketingAiCampaigns or CxAway or ShopperWorkflow or NoticeRecipients => role == RoleId.Cxmgr,
+        Rules or SurveySets or CallSurveyRule or BrightcallMapping or CampaignLinks or MarketingAiCampaigns or CxAway or ShopperWorkflow or NoticeRecipients or MsBranches => role == RoleId.Cxmgr,
         GiftSettings => GiftService.ManagesInventory(role),
         HrPersonaThresholds or HrStageMap or HrSurveySettings => role is RoleId.Hrmgr or RoleId.Admin or RoleId.Useradmin,
         ContactPolicy or Integrations => role is RoleId.Admin or RoleId.Useradmin,
         _ => false,
     };
+
+    /// <summary>Reading is open to every signed-in role, except the branch list, which shoppers do not read (30 Nov).</summary>
+    public static bool CanRead(string key, RoleId role) => !(key == MsBranches && role == RoleId.Shopper);
 }
 
 /// <summary>Runs after a setting version is saved (for example the persona thresholds recompute every persona).</summary>
@@ -79,6 +84,7 @@ public sealed class SettingsService(ISettingsStore store, AuditService audit, IC
     {
         if (actor is null) return ServiceResult<SettingVersion>.Fail(Failure.Unauthenticated, "Sign in first.");
         if (!SettingKeys.IsKnown(key)) return ServiceResult<SettingVersion>.Fail(Failure.NotFound, $"Unknown setting '{key}'.");
+        if (!SettingKeys.CanRead(key, actor.Role)) return ServiceResult<SettingVersion>.Fail(Failure.Forbidden, "This setting is not open to this role.");
         var current = await store.CurrentAsync(key, ct);
         return current is null
             ? ServiceResult<SettingVersion>.Fail(Failure.NotFound, $"Setting '{key}' has no saved version yet; the defaults apply.")
@@ -90,6 +96,7 @@ public sealed class SettingsService(ISettingsStore store, AuditService audit, IC
     {
         if (actor is null) return ServiceResult<IReadOnlyList<SettingVersion>>.Fail(Failure.Unauthenticated, "Sign in first.");
         if (!SettingKeys.IsKnown(key)) return ServiceResult<IReadOnlyList<SettingVersion>>.Fail(Failure.NotFound, $"Unknown setting '{key}'.");
+        if (!SettingKeys.CanRead(key, actor.Role)) return ServiceResult<IReadOnlyList<SettingVersion>>.Fail(Failure.Forbidden, "This setting is not open to this role.");
         var all = await store.HistoryAsync(key, ct);
         return ServiceResult<IReadOnlyList<SettingVersion>>.Ok(all.OrderByDescending(v => v.Version).ToList());
     }
@@ -126,8 +133,11 @@ public sealed class SettingsService(ISettingsStore store, AuditService audit, IC
         var detail = key == SettingKeys.ContactPolicy && ContactPolicyJson.Read(next.Value) is { } after
             ? new Bi($"Contact rules version {next.Version}: {PsiCx.Rules.ContactPolicyRules.Diff(ContactPolicyJson.Read(current?.Value), after)}",
                      $"قواعد التواصل النسخة {next.Version}: {PsiCx.Rules.ContactPolicyRules.Diff(ContactPolicyJson.Read(current?.Value), after)}")
+            // 30 Nov: the branch list is logged from the version diff (branch added, switched on or off), one line per save
+            : key == SettingKeys.MsBranches ? MsBranches.Diff(current?.Value, next.Value, next.Version)
             : new Bi($"Changed setting {key} (version {next.Version})", $"غيّر الإعداد {key} (النسخة {next.Version})");
-        await audit.RecordAsync(actor, kind, detail, key == SettingKeys.ContactPolicy ? "/admin/contact-rules" : $"/settings/{key}", ct);
+        var page = key switch { SettingKeys.ContactPolicy => "/admin/contact-rules", SettingKeys.MsBranches => MsChecklistService.Path, _ => $"/settings/{key}" };
+        await audit.RecordAsync(actor, kind, detail, page, ct);
         foreach (var h in hooks ?? []) if (h.Handles(key)) await h.OnChangedAsync(key, ct);
         return ServiceResult<SettingVersion>.Ok(next);
     }
@@ -159,12 +169,17 @@ public sealed class ScreenSettingsValidator : ISettingValidator
     {
         return value.ValueKind switch
         {
-            JsonValueKind.Object when value.TryGetProperty("config", out var c) && c.ValueKind == JsonValueKind.Object => null, // shopper workflow
+            JsonValueKind.Object when value.TryGetProperty("config", out var c) && c.ValueKind == JsonValueKind.Object => Workflow(c), // shopper workflow
             JsonValueKind.Object => Recipients(value) ?? null,
             JsonValueKind.Array => Integrations(value),
             _ => "This setting is an object or a list.",
         };
     }
+
+    /// <summary>30 Nov: who proposes a case's actions is "agent" or "cx_team"; a version without the field reads as "agent".</summary>
+    private static string? Workflow(JsonElement c) =>
+        c.TryGetProperty("actionsProposedBy", out var p) && !(p.ValueKind == JsonValueKind.String && p.GetString() is "agent" or "cx_team")
+            ? "actionsProposedBy is \"agent\" or \"cx_team\"." : null;
 
     private static string? Recipients(JsonElement v)
     {

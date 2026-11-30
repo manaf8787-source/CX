@@ -67,6 +67,8 @@ builder.Services.AddSingleton<ICloseLoopTimeline, CollectionCloseLoopTimeline>()
 builder.Services.AddSingleton<CloseLoopService>();
 builder.Services.AddSingleton<ISettingValidator, CxAwayValidator>();
 builder.Services.AddSingleton<ISettingValidator, ScreenSettingsValidator>();
+builder.Services.AddSingleton<ISettingValidator, MsBranchesValidator>();
+builder.Services.AddSingleton<IShopperActionDrafter, RuleShopperActionDrafter>();
 builder.Services.AddSingleton<IInboxSource, CloseLoopInboxSource>();
 builder.Services.AddHostedService<PsiCx.Api.Controllers.PropxDispatchWorker>();
 builder.Services.AddSingleton<IVipPatterns, NoVipPatterns>();

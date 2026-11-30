@@ -103,6 +103,17 @@ public static class MsDynamic
         return new MsScoreResult(score, crit.Count > 0, crit);
     }
 
+    /// <summary>
+    /// 30 Nov: one line of the visit evidence on a case. Null when the question is not scored, hidden or not answered. A scored answer
+    /// passes when it is not a failing answer and earns at least half the question's points [Proposed].
+    /// </summary>
+    public static bool? Passed(MsQuestion q, IReadOnlyDictionary<string, JsonElement> answers)
+    {
+        if (q.Id is null || !Scorable(q.Type) || !answers.TryGetValue(q.Id, out var v) || !Answered(q, v)) return null;
+        if (IsCriticalFailure(q, v)) return false;
+        return Share(q, v) is not { } share || share >= 0.5;
+    }
+
     /// <summary>The existing shopper rule: a critical failure is critical, a visit under the floor is at least medium, the rest is low.</summary>
     public static string Severity(int? score, bool critical, int floorPct = FloorPct) =>
         critical ? "critical" : score is { } s && s < floorPct ? "medium" : "low";

@@ -88,8 +88,13 @@ public sealed class MysteryShopperController(MsChecklistService checklists, MsSc
     [HttpPost("assignments")]
     public async Task<IActionResult> Distribute([FromBody] MsDistribute b, CancellationToken ct) => this.ToActionResult(await tasks.DistributeAsync(me.Actor, b, ct));
 
+    /// <summary>30 Nov: each row carries its place (envId, product, branchId) and the branch name; ?envId= narrows to one environment [Proposed].</summary>
     [HttpGet("assignments")]
-    public async Task<IActionResult> Assignments([FromQuery] MsAssignmentStatus? status, CancellationToken ct) => this.ToActionResult(await tasks.ListAsync(me.Actor, status, ct));
+    public async Task<IActionResult> Assignments([FromQuery] MsAssignmentStatus? status, [FromQuery] string? envId, CancellationToken ct) => this.ToActionResult(await tasks.ListAsync(me.Actor, status, ct, envId));
+
+    /// <summary>One time: the rows the screens kept as the collection ms-assignments, ids kept; the report lists the rows without an environment.</summary>
+    [HttpPost("assignments/import")]
+    public async Task<IActionResult> ImportAssignments([FromBody] List<MsAssignmentImportRow> rows, CancellationToken ct) => this.ToActionResult(await tasks.ImportAsync(me.Actor, rows ?? [], ct));
 
     [HttpGet("assignments/{id}")]
     public async Task<IActionResult> Assignment(string id, CancellationToken ct) => this.ToActionResult(await tasks.DetailAsync(me.Actor, id, ct));

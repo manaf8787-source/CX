@@ -1,6 +1,7 @@
 # Every endpoint of the PsiCx API: method and path, {} for a parameter. Written by ApiContractTests; read by the portal's
 # src/api/routes.contract.test.ts. Do not edit by hand: run the backend tests and copy contract/routes.actual.txt here.
 DELETE /api/v1/custom-roles/{}
+DELETE /api/v1/ms/cases/{}/actions/{}
 DELETE /api/v1/ms/checklists/{}
 DELETE /api/v1/users/{}/invitation
 GET /api/v1/ai-calls/campaign-links
@@ -138,7 +139,10 @@ POST /api/v1/investigations
 POST /api/v1/investigations/{}/return
 POST /api/v1/invitations/accept
 POST /api/v1/ms/assignments
+POST /api/v1/ms/assignments/import
 POST /api/v1/ms/cases/import
+POST /api/v1/ms/cases/{}/actions
+POST /api/v1/ms/cases/{}/actions/confirm
 POST /api/v1/ms/cases/{}/actions/{}/decision
 POST /api/v1/ms/cases/{}/actions/{}/done
 POST /api/v1/ms/cases/{}/actions/{}/ld-plan
@@ -181,6 +185,7 @@ PUT /api/v1/custom-roles/{}
 PUT /api/v1/gifts/items/{}
 PUT /api/v1/hr/sla/rules/{}
 PUT /api/v1/hr/surveys/{}
+PUT /api/v1/ms/cases/{}/actions/{}
 PUT /api/v1/ms/checklists/{}
 PUT /api/v1/ms/my-tasks/{}/answers
 PUT /api/v1/ms/scenarios/{}

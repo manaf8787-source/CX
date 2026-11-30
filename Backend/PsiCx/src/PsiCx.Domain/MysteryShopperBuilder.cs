@@ -44,10 +44,13 @@ public sealed record MsScenarioInput(string? TitleEn, string? TitleAr, string? T
 
 /// <summary>
 /// A task sent to a shopper. It keeps the checklist version it was sent with, so a later version never changes a past result.
-/// Minimal on purpose: the visit workflow's own assignment (visit, branch, shopper contract) joins these fields later.
+/// 30 Nov (owner): every visit carries where it happens: the environment (wire value: dub, auh, ast, ai), the product tested (re, af) and,
+/// for an in-person channel, the branch or gallery from the setting ms_branches. A row moved from the old collection may have an empty
+/// environment until the CX manager fixes it. <see cref="BranchName"/> is never stored: the service fills it from ms_branches when it reads.
 /// </summary>
 public sealed record MsAssignment(
     string Id, string ChecklistId, string? ScenarioId, string ShopperId, DateTimeOffset DueAt, MsDelivery Delivery, string? TokenHash, DateTimeOffset? TokenExpiresAt,
-    MsAssignmentStatus Status, DateTimeOffset CreatedAt, string CreatedBy, DateTimeOffset? SubmittedAt, int? Score, bool CriticalFailure, IReadOnlyList<string>? CriticalQuestionIds, string? Severity);
+    MsAssignmentStatus Status, DateTimeOffset CreatedAt, string CreatedBy, DateTimeOffset? SubmittedAt, int? Score, bool CriticalFailure, IReadOnlyList<string>? CriticalQuestionIds, string? Severity,
+    string EnvId = "", string Product = "", string? BranchId = null, Bi? BranchName = null);
 
 public sealed record MsAnswer(string AssignmentId, string QuestionId, JsonElement Value, DateTimeOffset AnsweredAt);

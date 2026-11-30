@@ -91,6 +91,8 @@ public static class PgSchema
         list.Add("CREATE UNIQUE INDEX IF NOT EXISTS ux_psi_call_surveys_call ON psi_call_surveys (grp)");
         list.Add("CREATE UNIQUE INDEX IF NOT EXISTS ux_psi_ai_events_call ON psi_ai_events (grp)");
         list.Add("CREATE INDEX IF NOT EXISTS ix_psi_ms_assignments_token ON psi_ms_assignments ((data->>'tokenHash'))");
+        // 30 Nov: visits are listed per environment (the environment manager sees their own)
+        list.Add("CREATE INDEX IF NOT EXISTS ix_psi_ms_assignments_env ON psi_ms_assignments ((data->>'envId'))");
         return list;
     }
 

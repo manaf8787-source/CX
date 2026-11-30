@@ -29,7 +29,7 @@ public static class CollectionAccess
         "store-surveysets", "store-surveycampaigns", "store-surveycampaignsseeded", "store-callassignments", "store-away",
         "store-agentsettings", "store-noticerecipients", "store-productrouting", "store-replylibrary", "store-shopperworkflow",
         "store-shoppercases", "store-integrations", "store-hrslarules", "store-hrstagemap", "store-brightcallmapping",
-        "store-callsurveyrule", "store-campaignlinks", "store-msbuilder",
+        "store-callsurveyrule", "store-campaignlinks", "store-msbuilder", "store-msbranches",
     };
 
     private static readonly HashSet<string> HrOnly = new(StringComparer.Ordinal) { "hr-pool", "store-hrslarules", "store-hrstagemap" };

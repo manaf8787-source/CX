@@ -240,3 +240,4 @@ CREATE INDEX IF NOT EXISTS ix_psi_audit_user ON psi_audit ((data->>'userId'));
 CREATE UNIQUE INDEX IF NOT EXISTS ux_psi_call_surveys_call ON psi_call_surveys (grp);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_psi_ai_events_call ON psi_ai_events (grp);
 CREATE INDEX IF NOT EXISTS ix_psi_ms_assignments_token ON psi_ms_assignments ((data->>'tokenHash'));
+CREATE INDEX IF NOT EXISTS ix_psi_ms_assignments_env ON psi_ms_assignments ((data->>'envId'));

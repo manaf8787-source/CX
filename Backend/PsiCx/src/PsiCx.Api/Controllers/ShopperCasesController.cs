@@ -35,6 +35,24 @@ public sealed class ShopperCasesController(ShopperCaseService cases, ICurrentUse
     public async Task<IActionResult> PlanLd(string id, int n, [FromBody] LdRequest b, CancellationToken ct) =>
         this.ToActionResult(await cases.ScheduleLdAsync(me.Actor, id, n, b.Date, b.Note, b.By, ct));
 
+    // ---- 30 Nov: the proposed actions while the case is with the CX side (refused with 409 once it is with its owner) ----
+    [HttpPost("{id}/actions")]
+    public async Task<IActionResult> AddAction(string id, [FromBody] ShopperActionInput b, CancellationToken ct) =>
+        this.ToActionResult(await cases.AddActionAsync(me.Actor, id, b, ct));
+
+    [HttpPut("{id}/actions/{n:int}")]
+    public async Task<IActionResult> EditAction(string id, int n, [FromBody] ShopperActionInput b, CancellationToken ct) =>
+        this.ToActionResult(await cases.EditActionAsync(me.Actor, id, n, b, ct));
+
+    [HttpDelete("{id}/actions/{n:int}")]
+    public async Task<IActionResult> RemoveAction(string id, int n, CancellationToken ct) =>
+        this.ToActionResult(await cases.RemoveActionAsync(me.Actor, id, n, ct));
+
+    /// <summary>With the CX manager's review switched off, a CX team member confirms the actions before the owner sees the case [Proposed].</summary>
+    [HttpPost("{id}/actions/confirm")]
+    public async Task<IActionResult> ConfirmActions(string id, CancellationToken ct) =>
+        this.ToActionResult(await cases.ConfirmActionsAsync(me.Actor, id, ct));
+
     [HttpPost("{id}/status")]
     public async Task<IActionResult> Status(string id, [FromBody] StatusRequest b, CancellationToken ct) =>
         this.ToActionResult(await cases.SetStatusAsync(me.Actor, id, b.Status, ct));

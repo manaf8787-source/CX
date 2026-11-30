@@ -281,7 +281,7 @@ public class MsBuilderServiceTests
     {
         var r = await Make();
         var v1 = await Published(r);
-        var sent = (await r.Tasks.DistributeAsync(Team, new MsDistribute(v1.Id, null, "u-shop", r.Clock.Now.AddDays(3), MsDelivery.Portal))).Value!.Assignment;
+        var sent = (await r.Tasks.DistributeAsync(Team, new MsDistribute(v1.Id, null, "u-shop", r.Clock.Now.AddDays(3), MsDelivery.Portal, "auh", null, "br-auh-reem"))).Value!.Assignment;
         var v2 = (await r.Checklists.NewVersionAsync(Team, v1.Id)).Value!;
         await r.Checklists.UpdateAsync(Team, v2.Id, Valid("Branch visit v2") with { Questions = [Q("only", MsQuestionType.Yesno, 100)] });
         await r.Checklists.SubmitAsync(Team, v2.Id);
@@ -294,7 +294,7 @@ public class MsBuilderServiceTests
         // and the shopper still sees the old questions
         Assert.Equal("greet,why,tone", string.Join(",", (await r.Tasks.OpenMineAsync(Shop, sent.Id)).Value!.Questions.Select(q => q.Id)));
         // a retired version is no longer sent to anyone
-        Assert.Equal(Failure.Conflict, (await r.Tasks.DistributeAsync(Team, new MsDistribute(v1.Id, null, "u-shop", r.Clock.Now.AddDays(3), MsDelivery.Portal))).Error);
+        Assert.Equal(Failure.Conflict, (await r.Tasks.DistributeAsync(Team, new MsDistribute(v1.Id, null, "u-shop", r.Clock.Now.AddDays(3), MsDelivery.Portal, "auh", null, "br-auh-reem"))).Error);
     }
 
     [Fact]
@@ -310,7 +310,7 @@ public class MsBuilderServiceTests
             (await r.Checklists.SendBackAsync(a, c.Id, "n")).Error, (await r.Checklists.NewVersionAsync(a, c.Id)).Error, (await r.Checklists.CopyFromAsync(a, c.Id)).Error,
             (await r.Scenarios.ListAsync(a, null, null)).Error, (await r.Scenarios.GetAsync(a, s.Id)).Error, (await r.Scenarios.CreateAsync(a, new MsScenarioInput("x", null, "y", null, MsChannel.App))).Error,
             (await r.Scenarios.PublishAsync(a, s.Id)).Error, (await r.Tasks.ListAsync(a, null)).Error,
-            (await r.Tasks.DistributeAsync(a, new MsDistribute(c.Id, null, "u-shop", r.Clock.Now.AddDays(1), MsDelivery.Portal))).Error, (await r.Tasks.DetailAsync(a, "x")).Error,
+            (await r.Tasks.DistributeAsync(a, new MsDistribute(c.Id, null, "u-shop", r.Clock.Now.AddDays(1), MsDelivery.Portal, "auh", null, "br-auh-reem"))).Error, (await r.Tasks.DetailAsync(a, "x")).Error,
         };
         Is403(await Probe(Mkt));                    // Internal Audit and Marketing: off by default
         Is403(await Probe(Env1));
@@ -325,7 +325,7 @@ public class MsBuilderServiceTests
         Assert.True((await r.Checklists.ListAsync(Team, null, null)).IsOk);
         await r.Users.SetMsAccessAsync(Mgr, "u-team", false);
         Assert.Equal(Failure.Forbidden, (await r.Checklists.ListAsync(Team, null, null)).Error);
-        Assert.Equal(Failure.Forbidden, (await r.Tasks.DistributeAsync(Team, new MsDistribute(c.Id, null, "u-shop", r.Clock.Now.AddDays(1), MsDelivery.Portal))).Error);
+        Assert.Equal(Failure.Forbidden, (await r.Tasks.DistributeAsync(Team, new MsDistribute(c.Id, null, "u-shop", r.Clock.Now.AddDays(1), MsDelivery.Portal, "auh", null, "br-auh-reem"))).Error);
         // back to the default
         await r.Users.SetMsAccessAsync(Mgr, "u-team", null);
         Assert.True((await r.Checklists.ListAsync(Team, null, null)).IsOk);
@@ -419,20 +419,20 @@ public class MsBuilderServiceTests
         var due = r.Clock.Now.AddDays(3);
         Assert.Contains(MsDelivery.WaFlow, MsAssignmentService.Available(c));
         Assert.DoesNotContain(MsDelivery.WaFlow, MsAssignmentService.Available(audio));
-        Assert.Equal(Failure.Invalid, (await r.Tasks.DistributeAsync(Team, new MsDistribute(audio.Id, null, "u-shop", due, MsDelivery.WaFlow))).Error);
-        Assert.True((await r.Tasks.DistributeAsync(Team, new MsDistribute(audio.Id, null, "u-shop", due, MsDelivery.WaLink))).IsOk);
-        Assert.Equal(Failure.Invalid, (await r.Tasks.DistributeAsync(Team, new MsDistribute(c.Id, null, "u-team", due, MsDelivery.Portal))).Error);          // not a shopper
-        Assert.Equal(Failure.Invalid, (await r.Tasks.DistributeAsync(Team, new MsDistribute(c.Id, null, "u-shop", r.Clock.Now.AddHours(-1), MsDelivery.Portal))).Error);
-        Assert.Equal(Failure.NotFound, (await r.Tasks.DistributeAsync(Team, new MsDistribute("nope", null, "u-shop", due, MsDelivery.Portal))).Error);
+        Assert.Equal(Failure.Invalid, (await r.Tasks.DistributeAsync(Team, new MsDistribute(audio.Id, null, "u-shop", due, MsDelivery.WaFlow, "auh", null, "br-auh-reem"))).Error);
+        Assert.True((await r.Tasks.DistributeAsync(Team, new MsDistribute(audio.Id, null, "u-shop", due, MsDelivery.WaLink, "auh", null, "br-auh-reem"))).IsOk);
+        Assert.Equal(Failure.Invalid, (await r.Tasks.DistributeAsync(Team, new MsDistribute(c.Id, null, "u-team", due, MsDelivery.Portal, "auh", null, "br-auh-reem"))).Error);          // not a shopper
+        Assert.Equal(Failure.Invalid, (await r.Tasks.DistributeAsync(Team, new MsDistribute(c.Id, null, "u-shop", r.Clock.Now.AddHours(-1), MsDelivery.Portal, "auh", null, "br-auh-reem"))).Error);
+        Assert.Equal(Failure.NotFound, (await r.Tasks.DistributeAsync(Team, new MsDistribute("nope", null, "u-shop", due, MsDelivery.Portal, "auh", null, "br-auh-reem"))).Error);
         var draftScenario = (await r.Scenarios.CreateAsync(Team, new MsScenarioInput("x", null, "y", null, MsChannel.Branch))).Value!;
-        Assert.Equal(Failure.Invalid, (await r.Tasks.DistributeAsync(Team, new MsDistribute(c.Id, draftScenario.Id, "u-shop", due, MsDelivery.Portal))).Error);
+        Assert.Equal(Failure.Invalid, (await r.Tasks.DistributeAsync(Team, new MsDistribute(c.Id, draftScenario.Id, "u-shop", due, MsDelivery.Portal, "auh", null, "br-auh-reem"))).Error);
         // link modes get a token (shown once, stored as a hash); portal and in-chat modes get none
-        var link = (await r.Tasks.DistributeAsync(Team, new MsDistribute(c.Id, null, "u-shop", due, MsDelivery.SmsLink))).Value!;
+        var link = (await r.Tasks.DistributeAsync(Team, new MsDistribute(c.Id, null, "u-shop", due, MsDelivery.SmsLink, "auh", null, "br-auh-reem"))).Value!;
         Assert.NotNull(link.Token);
         Assert.NotEqual(link.Token, link.Assignment.TokenHash);
         Assert.Equal(due + TimeSpan.FromDays(2), link.Assignment.TokenExpiresAt);
-        Assert.Null((await r.Tasks.DistributeAsync(Team, new MsDistribute(c.Id, null, "u-shop", due, MsDelivery.Portal))).Value!.Token);
-        Assert.Null((await r.Tasks.DistributeAsync(Team, new MsDistribute(c.Id, null, "u-shop", due, MsDelivery.WaFlow))).Value!.Token);
+        Assert.Null((await r.Tasks.DistributeAsync(Team, new MsDistribute(c.Id, null, "u-shop", due, MsDelivery.Portal, "auh", null, "br-auh-reem"))).Value!.Token);
+        Assert.Null((await r.Tasks.DistributeAsync(Team, new MsDistribute(c.Id, null, "u-shop", due, MsDelivery.WaFlow, "auh", null, "br-auh-reem"))).Value!.Token);
     }
 
     [Fact]
@@ -440,7 +440,7 @@ public class MsBuilderServiceTests
     {
         var r = await Make();
         var c = await Published(r);
-        var sent = (await r.Tasks.DistributeAsync(Team, new MsDistribute(c.Id, null, "u-shop", r.Clock.Now.AddDays(1), MsDelivery.EmailLink))).Value!;
+        var sent = (await r.Tasks.DistributeAsync(Team, new MsDistribute(c.Id, null, "u-shop", r.Clock.Now.AddDays(1), MsDelivery.EmailLink, "auh", null, "br-auh-reem"))).Value!;
         var t = sent.Token!;
         var open = (await r.Tasks.OpenByTokenAsync(t)).Value!;
         Assert.Equal(MsAssignmentStatus.Sent, open.Status);
@@ -472,7 +472,7 @@ public class MsBuilderServiceTests
         Assert.Equal(Failure.NotFound, (await r.Tasks.OpenByTokenAsync(t)).Error);
         Assert.Equal(Failure.NotFound, (await r.Tasks.SaveByTokenAsync(t, new Dictionary<string, JsonElement> { ["tone"] = J(1) })).Error);
         // a link past due + 2 days is closed
-        var late = (await r.Tasks.DistributeAsync(Team, new MsDistribute(c.Id, null, "u-shop", r.Clock.Now.AddDays(1), MsDelivery.SmsLink))).Value!;
+        var late = (await r.Tasks.DistributeAsync(Team, new MsDistribute(c.Id, null, "u-shop", r.Clock.Now.AddDays(1), MsDelivery.SmsLink, "auh", null, "br-auh-reem"))).Value!;
         r.Clock.Advance(TimeSpan.FromDays(3.1));
         Assert.Equal(Failure.NotFound, (await r.Tasks.OpenByTokenAsync(late.Token!)).Error);
     }
@@ -482,7 +482,7 @@ public class MsBuilderServiceTests
     {
         var r = await Make();
         var c = await Published(r);
-        var a = (await r.Tasks.DistributeAsync(Team, new MsDistribute(c.Id, null, "u-shop", r.Clock.Now.AddDays(2), MsDelivery.Portal))).Value!.Assignment;
+        var a = (await r.Tasks.DistributeAsync(Team, new MsDistribute(c.Id, null, "u-shop", r.Clock.Now.AddDays(2), MsDelivery.Portal, "auh", null, "br-auh-reem"))).Value!.Assignment;
         await r.Tasks.SaveMineAsync(Shop, a.Id, new Dictionary<string, JsonElement> { ["greet"] = J("no"), ["why"] = J("did not greet"), ["tone"] = J(4) });
         var res = (await r.Tasks.SubmitMineAsync(Shop, a.Id)).Value!;
         Assert.Equal(38, res.Score);               // 50*0 + 50*0.75 = 37.5 -> 38
@@ -501,8 +501,8 @@ public class MsBuilderServiceTests
     {
         var r = await Make();
         var c = await Published(r);
-        var mine = (await r.Tasks.DistributeAsync(Team, new MsDistribute(c.Id, null, "u-shop", r.Clock.Now.AddDays(2), MsDelivery.Portal))).Value!.Assignment;
-        await r.Tasks.DistributeAsync(Team, new MsDistribute(c.Id, null, "u-shop2", r.Clock.Now.AddDays(2), MsDelivery.Portal));
+        var mine = (await r.Tasks.DistributeAsync(Team, new MsDistribute(c.Id, null, "u-shop", r.Clock.Now.AddDays(2), MsDelivery.Portal, "auh", null, "br-auh-reem"))).Value!.Assignment;
+        await r.Tasks.DistributeAsync(Team, new MsDistribute(c.Id, null, "u-shop2", r.Clock.Now.AddDays(2), MsDelivery.Portal, "auh", null, "br-auh-reem"));
         Assert.Equal(mine.Id, string.Join(",", (await r.Tasks.MineAsync(Shop)).Value!.Select(a => a.Id)));
         Assert.Equal(Failure.NotFound, (await r.Tasks.OpenMineAsync(Shop2, mine.Id)).Error);
         Assert.Equal(Failure.NotFound, (await r.Tasks.SaveMineAsync(Shop2, mine.Id, new Dictionary<string, JsonElement>())).Error);
