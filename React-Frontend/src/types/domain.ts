@@ -386,6 +386,27 @@ export interface DetractorCallItem {
   dueOn?: string
   /** v40 (F27): derived and kept in step by the mutations: to_do, no_answer, needs_human, done. */
   status: CallStatus
+  /** 30 Nov: who calls (on the server); absent = nobody yet. */
+  assignment?: CallAssignment
+}
+
+/**
+ * Who calls whom on the Close-the-loop list (owner's request, 22 Nov): the CX manager gives each case to a CX team member, the team
+ * member makes the call, the manager can ask for another call. 30 Nov: a field of the row on the server (CloseLoopItem.Assignment).
+ */
+export interface CallAssignment {
+  /** The CX team member (a user id from the directory). */
+  userId: string
+  /** ISO time it was assigned. */
+  at: string
+  /** Who assigned it (the manager's user id, or the team member's own when they took it). */
+  byUserId: string
+  /** The manager asked for another call: shown to the team member until the next attempt. */
+  askedAgain?: boolean
+  note?: string
+  /** Set when the manager moved the case from someone else (on leave, left the company, or by choice). */
+  movedFrom?: string
+  movedReason?: 'leave' | 'left' | 'manual'
 }
 
 export type FeedbackInstrument = 'nps' | 'csat' | 'ces'

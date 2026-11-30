@@ -156,10 +156,10 @@ export function audit(actor: Actor, kind: AuditKind, detail: Bi, path: string = 
   }
   write([entry, ...entries].slice(0, CAP))
   // With the backend on, the server writes its own entries (sign-in, sign-out, users, every save). The browser reports only what the
-  // server cannot see: a page opened, an export built on the page.
+  // server cannot see: a page opened.
   if (apiEnabled && boot.signedIn) {
     if (kind === 'page_opened') void api.post('/audit/page-opened', { detail, path }).catch(() => undefined)
-    if (kind === 'data_exported') void api.post('/audit/exported', { detail, path }).catch(() => undefined)
+    // 30 Nov: an export is asked for and logged by the export button itself, before the file is built (components/common/ExportButton)
   }
 }
 

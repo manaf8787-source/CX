@@ -17,7 +17,7 @@ public sealed class HrSlaService(IHrStore store, HrEngine engine, AuditService a
     {
         var g = HrAccess.Gate(actor, null);
         if (!g.IsOk) return HrAccess.Deny<IReadOnlyList<HrSlaRule>>(g);
-        return ServiceResult<IReadOnlyList<HrSlaRule>>.Ok((await store.RulesAsync(ct)).OrderBy(r => r.Area).ThenBy(r => r.NameEn, StringComparer.Ordinal).ToList());
+        return ServiceResult<IReadOnlyList<HrSlaRule>>.Ok((await HrSlaDefaults.EnsureAsync(store, clock, ct)).OrderBy(r => r.Area).ThenBy(r => r.NameEn, StringComparer.Ordinal).ToList());
     }
 
     public ServiceResult<IReadOnlyList<HrEventGroup>> Events(Actor? actor)
@@ -49,6 +49,7 @@ public sealed class HrSlaService(IHrStore store, HrEngine engine, AuditService a
     {
         var g = HrAccess.Gate(actor, null);
         if (!g.IsOk) return HrAccess.Deny<HrSlaRule>(g);
+        await HrSlaDefaults.EnsureAsync(store, clock, ct);
         var old = await store.GetRuleAsync(id, ct);
         if (old is null) return ServiceResult<HrSlaRule>.Fail(Failure.NotFound, "No such rule.");
         var problems = HrSla.Validate(input);
@@ -65,6 +66,7 @@ public sealed class HrSlaService(IHrStore store, HrEngine engine, AuditService a
     {
         var g = HrAccess.Gate(actor, null);
         if (!g.IsOk) return HrAccess.Deny<HrSlaRule>(g);
+        await HrSlaDefaults.EnsureAsync(store, clock, ct);
         var old = await store.GetRuleAsync(id, ct);
         if (old is null) return ServiceResult<HrSlaRule>.Fail(Failure.NotFound, "No such rule.");
         if (old.Active == active) return ServiceResult<HrSlaRule>.Ok(old);
@@ -81,7 +83,7 @@ public sealed class HrSlaService(IHrStore store, HrEngine engine, AuditService a
         var g = HrAccess.Gate(actor, env);
         if (!g.IsOk) return HrAccess.Deny<HrSlaSummaryPage>(g);
         var results = (await store.ResultsAsync(ct)).Where(r => g.Value.Includes(r.EnvId)).ToList();
-        var rows = (await store.RulesAsync(ct)).Where(r => area is null || r.Area == area).OrderBy(r => r.Area).ThenBy(r => r.NameEn, StringComparer.Ordinal)
+        var rows = (await HrSlaDefaults.EnsureAsync(store, clock, ct)).Where(r => area is null || r.Area == area).OrderBy(r => r.Area).ThenBy(r => r.NameEn, StringComparer.Ordinal)
             .Select(r => new HrSlaRuleLine(r, HrSla.Summarize(r.Id, results.Where(x => x.RuleId == r.Id), since))).ToList();
         var activeIds = rows.Where(r => r.Rule.Active).Select(r => r.Rule.Id).ToHashSet();
         var totals = HrSla.Summarize("all", results.Where(x => activeIds.Contains(x.RuleId)), since);
@@ -92,6 +94,7 @@ public sealed class HrSlaService(IHrStore store, HrEngine engine, AuditService a
     {
         var g = HrAccess.Gate(actor, env);
         if (!g.IsOk) return HrAccess.Deny<HrSlaAttention>(g);
+        await HrSlaDefaults.EnsureAsync(store, clock, ct);
         var rule = await store.GetRuleAsync(id, ct);
         if (rule is null) return ServiceResult<HrSlaAttention>.Fail(Failure.NotFound, "No such rule.");
         var mine = (await store.ResultsAsync(ct)).Where(r => r.RuleId == id && g.Value.Includes(r.EnvId));

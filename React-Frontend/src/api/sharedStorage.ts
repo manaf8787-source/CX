@@ -14,16 +14,16 @@ export const SHARED_KEYS = new Set([
   'psicx.surveySets',
   'psicx.surveyCampaigns',
   'psicx.surveyCampaignsSeeded',
-  'psicx.callAssignments',
-  'psicx.away',
+  // 'psicx.callAssignments': 30 Nov, a field of each row on the server's /close-the-loop (data/callAssignments.ts)
+  'psicx.away', // 30 Nov: the setting cx_away (the server gives no new rows to someone on leave)
   'psicx.agentSettings',
-  'psicx.noticeRecipients',
-  'psicx.productRouting',
+  'psicx.noticeRecipients', // 30 Nov: the setting notice_recipients
+  'psicx.productRouting', // 30 Nov: the setting product_routing
   'psicx.replyLibrary',
-  'psicx.shopperWorkflow',
+  'psicx.shopperWorkflow', // 30 Nov: the setting shopper_workflow
   'psicx.shopperCases',
-  'psicx.integrations',
-  'psicx.hrSlaRules',
+  'psicx.integrations', // 30 Nov: the setting integrations
+  // 'psicx.hrSlaRules': 30 Nov, on the server's /hr/sla/rules (data/hrSla.ts)
   'psicx.hrStageMap',
   'psicx.brightcallMapping',
   'psicx.callSurveyRule',

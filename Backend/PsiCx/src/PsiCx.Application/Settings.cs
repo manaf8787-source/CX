@@ -33,8 +33,18 @@ public static class SettingKeys
     public const string HrSurveySettings = "hr_survey_settings";
     /// <summary>29 Nov: gift settings ({ adminEmail }), the CX manager.</summary>
     public const string GiftSettings = "gift_settings";
+    /// <summary>30 Nov: who is on leave ({ userId: { from, to?, byUserId? } }), the CX manager; the call list gives no new rows to them.</summary>
+    public const string CxAway = "cx_away";
+    /// <summary>30 Nov: the mystery shopper workflow ({ config, log }), the CX manager; the case service reads it.</summary>
+    public const string ShopperWorkflow = "shopper_workflow";
+    /// <summary>30 Nov: who is informed per product ({ productId: [{ userId, title }] }), the CX manager.</summary>
+    public const string NoticeRecipients = "notice_recipients";
+    /// <summary>30 Nov: who handles a case per product (edits over the decided defaults), the people who edit the escalation matrix.</summary>
+    public const string ProductRouting = "product_routing";
+    /// <summary>30 Nov: the integrations list (never a secret: only whether one is set and its last four characters), the Super admin and the Admin.</summary>
+    public const string Integrations = "integrations";
 
-    public static readonly IReadOnlyList<string> All = [Rules, CrmMapping, EscalationMatrix, AgentSettings, ReplyLibrary, SurveySets, CallSurveyRule, BrightcallMapping, CampaignLinks, MarketingAiCampaigns, HrPersonaThresholds, HrStageMap, ContactPolicy, HrSurveySettings, GiftSettings];
+    public static readonly IReadOnlyList<string> All = [Rules, CrmMapping, EscalationMatrix, AgentSettings, ReplyLibrary, SurveySets, CallSurveyRule, BrightcallMapping, CampaignLinks, MarketingAiCampaigns, HrPersonaThresholds, HrStageMap, ContactPolicy, HrSurveySettings, GiftSettings, CxAway, ShopperWorkflow, NoticeRecipients, ProductRouting, Integrations];
 
     public static bool IsKnown(string key) => All.Contains(key);
 
@@ -42,12 +52,12 @@ public static class SettingKeys
     public static bool CanEdit(string key, RoleId role) => key switch
     {
         CrmMapping => Permissions.CanEditCrmMapping(role),
-        EscalationMatrix => Permissions.CanEditEscalationMatrix(role),
+        EscalationMatrix or ProductRouting => Permissions.CanEditEscalationMatrix(role),
         AgentSettings => Permissions.CanEditAgentSettings(role),
         ReplyLibrary => Permissions.CanEditReplyLibrary(role),
-        Rules or SurveySets or CallSurveyRule or BrightcallMapping or CampaignLinks or MarketingAiCampaigns or GiftSettings => role == RoleId.Cxmgr,
+        Rules or SurveySets or CallSurveyRule or BrightcallMapping or CampaignLinks or MarketingAiCampaigns or GiftSettings or CxAway or ShopperWorkflow or NoticeRecipients => role == RoleId.Cxmgr,
         HrPersonaThresholds or HrStageMap or HrSurveySettings => role is RoleId.Hrmgr or RoleId.Admin or RoleId.Useradmin,
-        ContactPolicy => role is RoleId.Admin or RoleId.Useradmin,
+        ContactPolicy or Integrations => role is RoleId.Admin or RoleId.Useradmin,
         _ => false,
     };
 }
@@ -130,5 +140,53 @@ public sealed class SettingsService(ISettingsStore store, AuditService audit, IC
         var old = (await store.HistoryAsync(key, ct)).FirstOrDefault(v => v.Version == version);
         if (old is null) return ServiceResult<SettingVersion>.Fail(Failure.NotFound, $"Setting '{key}' has no version {version}.");
         return await PutAsync(actor, key, old.Value, expectedVersion, $"Restored from version {version}", ct);
+    }
+}
+
+/// <summary>
+/// 30 Nov: the shape of the four small settings moved from the screens (shopper workflow, notice recipients, product routing, integrations),
+/// and the one rule that matters most: an integration never carries a secret (an API key, token or password goes to the server's secret
+/// store, never into a setting that every signed-in person can read).
+/// </summary>
+public sealed class ScreenSettingsValidator : ISettingValidator
+{
+    private static readonly string[] SecretNames = ["secret", "password", "apikey", "api_key", "token", "clientsecret", "client_secret", "privatekey", "private_key"];
+
+    public bool Handles(string key) => key is SettingKeys.ShopperWorkflow or SettingKeys.NoticeRecipients or SettingKeys.ProductRouting or SettingKeys.Integrations;
+
+    public string? Validate(JsonElement value, JsonElement? previous)
+    {
+        return value.ValueKind switch
+        {
+            JsonValueKind.Object when value.TryGetProperty("config", out var c) && c.ValueKind == JsonValueKind.Object => null, // shopper workflow
+            JsonValueKind.Object => Recipients(value) ?? null,
+            JsonValueKind.Array => Integrations(value),
+            _ => "This setting is an object or a list.",
+        };
+    }
+
+    private static string? Recipients(JsonElement v)
+    {
+        foreach (var p in v.EnumerateObject())
+            if (p.Value.ValueKind == JsonValueKind.Array)
+                foreach (var r in p.Value.EnumerateArray())
+                    if (r.ValueKind != JsonValueKind.Object || !r.TryGetProperty("userId", out var u) || u.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(u.GetString()))
+                        return $"Every person informed for {p.Name} is a user from the directory.";
+        return null;
+    }
+
+    private static string? Integrations(JsonElement v)
+    {
+        foreach (var row in v.EnumerateArray())
+        {
+            if (row.ValueKind != JsonValueKind.Object) return "Every integration is an entry with its fields.";
+            if (!row.TryGetProperty("id", out var id) || id.ValueKind != JsonValueKind.String) return "Every integration needs an id.";
+            foreach (var p in row.EnumerateObject())
+                if (SecretNames.Contains(p.Name.ToLowerInvariant()) && p.Value.ValueKind == JsonValueKind.String && p.Value.GetString()!.Length > 0)
+                    return $"{id.GetString()}: a secret is never kept here. Keep only whether one is set and its last four characters (secretHint).";
+            if (row.TryGetProperty("secretHint", out var h) && h.ValueKind == JsonValueKind.String && h.GetString()!.Length > 8)
+                return $"{id.GetString()}: the hint is the last four characters only.";
+        }
+        return null;
     }
 }

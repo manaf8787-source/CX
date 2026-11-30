@@ -2,6 +2,9 @@ import { useSyncExternalStore } from 'react'
 import type { Bi, EnvId } from '../types'
 import { seededRandom, intBetween, pick } from '../utils/random'
 import { sharedStorage } from '../api/sharedStorage'
+import { apiEnabled } from '../api/config'
+import { boot } from '../api/collections'
+import { api } from '../api/client'
 
 /**
  * HR operations SLAs and KPIs, set in the portal (29 Nov, owner): Odoo has no SLAs, so HR (and the people HR allows) add, change or
@@ -238,8 +241,57 @@ export const DEFAULT_RULES: SlaRule[] = [
   },
 ]
 
+/** 30 Nov: a rule as the server keeps it (GET /hr/sla/rules): the names in two fields, a version and who changed it last. */
+export interface ServerSlaRule {
+  id: string
+  nameEn: string
+  nameAr: string
+  area: SlaArea
+  startEvent: string
+  endEvent: string
+  target: number
+  unit: SlaUnit
+  warnPct: number
+  envs: EnvId[]
+  requestTypes: string[]
+  active: boolean
+  updatedBy?: string
+  version?: number
+}
+
+export const slaRuleFromServer = (r: ServerSlaRule): SlaRule => ({
+  id: r.id,
+  name: { en: r.nameEn, ar: r.nameAr },
+  area: r.area,
+  startEvent: r.startEvent,
+  endEvent: r.endEvent,
+  target: r.target,
+  unit: r.unit,
+  warnPct: r.warnPct,
+  envs: r.envs ?? [],
+  requestTypes: r.requestTypes ?? [],
+  active: r.active,
+  ...(r.updatedBy ? { updatedBy: r.updatedBy } : {}),
+})
+
+const toServer = (r: SlaRule) => ({
+  nameEn: r.name.en,
+  nameAr: r.name.ar,
+  area: r.area,
+  startEvent: r.startEvent,
+  endEvent: r.endEvent,
+  target: r.target,
+  unit: r.unit,
+  warnPct: r.warnPct,
+  envs: r.envs,
+  requestTypes: r.area === 'requests' ? r.requestTypes : [],
+  active: r.active,
+})
+
 const KEY = 'psicx.hrSlaRules'
 function read(): SlaRule[] {
+  // 30 Nov: with the backend on, the rules are the server's (the engine measures with them); it starts with the same eleven defaults
+  if (apiEnabled) return boot.hrSlaRules ? (boot.hrSlaRules as ServerSlaRule[]).map(slaRuleFromServer) : DEFAULT_RULES
   try {
     const raw = sharedStorage.getItem(KEY)
     if (raw) return JSON.parse(raw) as SlaRule[]
@@ -249,18 +301,64 @@ function read(): SlaRule[] {
   return DEFAULT_RULES
 }
 let rules = read()
+// with the backend on, this file can be loaded before sign-in finishes: the server's rules are read once they are there
+let fromServer = !apiEnabled
+function current(): SlaRule[] {
+  if (!fromServer && boot.signedIn) {
+    fromServer = true
+    rules = read()
+  }
+  return rules
+}
 const listeners = new Set<() => void>()
 const subscribe = (l: () => void) => {
   listeners.add(l)
   return () => listeners.delete(l)
 }
 export function useSlaRules(): SlaRule[] {
-  return useSyncExternalStore(
-    subscribe,
-    () => rules,
-    () => rules,
-  )
+  return useSyncExternalStore(subscribe, current, current)
 }
+function keepRule(saved: SlaRule) {
+  current()
+  rules = rules.some((x) => x.id === saved.id) ? rules.map((x) => (x.id === saved.id ? saved : x)) : [...rules, saved]
+  if (apiEnabled && Array.isArray(boot.hrSlaRules)) {
+    const list = boot.hrSlaRules as ServerSlaRule[]
+    const i = list.findIndex((x) => x.id === saved.id)
+    const row = { ...toServer(saved), id: saved.id, updatedBy: saved.updatedBy }
+    if (i >= 0) list[i] = row
+    else list.push(row)
+  }
+  listeners.forEach((l) => l())
+}
+
+/**
+ * Adds or changes one rule. With the backend on it waits for the server, which checks the rule (events of the area, target, amber line),
+ * gives a new rule its id, re-measures every record and logs it; a refusal rejects with the server's message. Resolves with the saved rule.
+ */
+export async function saveSlaRule(r: SlaRule): Promise<SlaRule> {
+  const exists = current().some((x) => x.id === r.id)
+  if (!apiEnabled) {
+    saveSlaRules(exists ? rules.map((x) => (x.id === r.id ? r : x)) : [...rules, r])
+    return r
+  }
+  const saved = slaRuleFromServer(
+    exists
+      ? await api.put<ServerSlaRule>(`/hr/sla/rules/${encodeURIComponent(r.id)}`, toServer(r))
+      : await api.post<ServerSlaRule>('/hr/sla/rules', toServer(r)),
+  )
+  keepRule(saved)
+  return saved
+}
+
+/** Switches a rule on or off (its history is kept). With the backend on it waits for the server. */
+export async function switchSlaRule(r: SlaRule, active: boolean): Promise<void> {
+  if (!apiEnabled) {
+    saveSlaRules(rules.map((x) => (x.id === r.id ? { ...x, active } : x)))
+    return
+  }
+  keepRule(slaRuleFromServer(await api.patch<ServerSlaRule>(`/hr/sla/rules/${encodeURIComponent(r.id)}/active`, { active })))
+}
+
 export function saveSlaRules(next: SlaRule[]) {
   rules = next
   try {

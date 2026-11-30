@@ -22,6 +22,8 @@ public class HrTests
     {
         var clock = new FakeClock(Now);
         var store = new InMemoryHrStore();
+        // 30 Nov: the eleven default rules are there from the start; switched off here so each test measures only the rule it adds
+        foreach (var d in HrSlaDefaults.Rules) store.SaveRuleAsync(d with { Active = false }).GetAwaiter().GetResult();
         var settings = new InMemorySettingsStore();
         var audit = new InMemoryAuditStore();
         var cfg = new SettingsHrConfigSource(settings);
@@ -375,15 +377,15 @@ public class HrTests
         ]));
         var rule = (await r.Sla.CreateAsync(Hr, Input("Requests 2 days"))).Value!;
         var s = (await r.Sla.SummaryAsync(Hr, null, null, null)).Value!;
-        Assert.Equal(66.7, s.Rows.Single().Summary.CompliancePct);
+        Assert.Equal(66.7, s.Rows.Single(x => x.Rule.Id == rule.Id).Summary.CompliancePct);
         Assert.Equal(66.7, s.Totals.CompliancePct);
-        Assert.Equal(1, (await r.Sla.SummaryAsync(Hr, EnvId.Dub, null, null)).Value!.Rows.Single().Summary.Breached);
-        Assert.Equal(100.0, (await r.Sla.SummaryAsync(Hr, EnvId.Auh, null, null)).Value!.Rows.Single().Summary.CompliancePct);
+        Assert.Equal(1, (await r.Sla.SummaryAsync(Hr, EnvId.Dub, null, null)).Value!.Rows.Single(x => x.Rule.Id == rule.Id).Summary.Breached);
+        Assert.Equal(100.0, (await r.Sla.SummaryAsync(Hr, EnvId.Auh, null, null)).Value!.Rows.Single(x => x.Rule.Id == rule.Id).Summary.CompliancePct);
         var off = (await r.Sla.SetActiveAsync(SuperAdmin, rule.Id, false)).Value!;
         Assert.False(off.Active);
         var after = (await r.Sla.SummaryAsync(Hr, null, null, null)).Value!;
         Assert.Equal(0, after.Totals.Total);
-        Assert.Equal(3, after.Rows.Single().Summary.Total); // history kept
+        Assert.Equal(3, after.Rows.Single(x => x.Rule.Id == rule.Id).Summary.Total); // history kept
         var kinds = (await r.Audit.QueryAsync(new AuditQuery())).Items.Select(x => x.Kind).ToList();
         Assert.Contains(AuditKind.HrSlaRuleAdded, kinds);
         Assert.Contains(AuditKind.HrSlaRuleSwitched, kinds);
@@ -395,10 +397,10 @@ public class HrTests
         var r = Make();
         await r.Sync.IngestAsync(Hr, new HrSyncBatch(Events: [Ev("b", "submitted", "2026-11-23 09:00"), Ev("b", "closed", "2026-11-27 09:00")]));
         var rule = (await r.Sla.CreateAsync(Hr, Input(target: 2))).Value!;
-        Assert.Equal(1, (await r.Sla.SummaryAsync(Hr, null, null, null)).Value!.Rows.Single().Summary.Breached);
+        Assert.Equal(1, (await r.Sla.SummaryAsync(Hr, null, null, null)).Value!.Rows.Single(x => x.Rule.Id == rule.Id).Summary.Breached);
         var edited = (await r.Sla.UpdateAsync(Hr, rule.Id, Input(target: 10))).Value!;
         Assert.Equal(2, edited.Version);
-        Assert.Equal(1, (await r.Sla.SummaryAsync(Hr, null, null, null)).Value!.Rows.Single().Summary.Met);
+        Assert.Equal(1, (await r.Sla.SummaryAsync(Hr, null, null, null)).Value!.Rows.Single(x => x.Rule.Id == rule.Id).Summary.Met);
         Assert.Contains(AuditKind.HrSlaRuleEdited, (await r.Audit.QueryAsync(new AuditQuery())).Items.Select(x => x.Kind));
         Assert.Equal(Failure.NotFound, (await r.Sla.UpdateAsync(Hr, "nope", Input())).Error);
         var bad = await r.Sla.CreateAsync(Hr, Input(target: 0, warn: 500));
@@ -434,9 +436,9 @@ public class HrTests
             StageChanges: [new("app1", SlaArea.Recruitment, EnvId.Dub, null, "First Interview", At("2026-11-05 09:00")), new("app1", SlaArea.Recruitment, EnvId.Dub, null, "Technical Round", At("2026-11-06 09:00"))]))).Value!;
         Assert.Equal("Technical Round", string.Join(",", res.UnmappedStages));
         var rule = (await r.Sla.CreateAsync(Hr, Input("Time to interview", 5, area: SlaArea.Recruitment, start: "applied", end: "interview"))).Value!;
-        Assert.Equal(1, (await r.Sla.SummaryAsync(Hr, null, SlaArea.Recruitment, null)).Value!.Rows.Single().Summary.Met);
-        Assert.Equal(rule.Id, (await r.Sla.SummaryAsync(Hr, null, SlaArea.Recruitment, null)).Value!.Rows.Single().Rule.Id);
-        Assert.Empty((await r.Sla.SummaryAsync(Hr, null, SlaArea.Exit, null)).Value!.Rows);
+        Assert.Equal(1, (await r.Sla.SummaryAsync(Hr, null, SlaArea.Recruitment, null)).Value!.Rows.Single(x => x.Rule.Id == rule.Id).Summary.Met);
+        Assert.Equal(rule.Id, (await r.Sla.SummaryAsync(Hr, null, SlaArea.Recruitment, null)).Value!.Rows.Single(x => x.Rule.Id == rule.Id).Rule.Id);
+        Assert.DoesNotContain((await r.Sla.SummaryAsync(Hr, null, SlaArea.Exit, null)).Value!.Rows, x => x.Rule.Id == rule.Id || x.Rule.Area != SlaArea.Exit);
     }
 
     [Fact]
@@ -449,8 +451,8 @@ public class HrTests
             Events: [new("app2", SlaArea.Recruitment, EnvId.Dub, null, "applied", At("2026-11-02 09:00"), "hr.applicant")],
             StageChanges: [new("app2", SlaArea.Recruitment, EnvId.Dub, null, "First Interview", At("2026-11-05 09:00")), new("app2", SlaArea.Recruitment, EnvId.Dub, null, "Second Interview", At("2026-11-06 09:00"))]))).Value!;
         Assert.Empty(res.UnmappedStages);
-        await r.Sla.CreateAsync(Hr, Input("Time to interview", 5, area: SlaArea.Recruitment, start: "applied", end: "interview"));
-        Assert.Equal(1, (await r.Sla.SummaryAsync(Hr, null, SlaArea.Recruitment, null)).Value!.Rows.Single().Summary.Met);
+        var rule = (await r.Sla.CreateAsync(Hr, Input("Time to interview", 5, area: SlaArea.Recruitment, start: "applied", end: "interview"))).Value!;
+        Assert.Equal(1, (await r.Sla.SummaryAsync(Hr, null, SlaArea.Recruitment, null)).Value!.Rows.Single(x => x.Rule.Id == rule.Id).Summary.Met);
     }
 
     // ------- appraisals, lifecycle, sync status
@@ -658,5 +660,30 @@ public class HrTests
         Assert.True(ev.ContainsKey("q1/closed"));
         Assert.True(ev.ContainsKey("q2/cancelled"));
         Assert.Equal(3, ev.Count); // the ignored stage made no event
+    }
+}
+
+/// <summary>30 Nov: the server starts with the eleven SLA rules the HR page shows, so it measures what the page shows.</summary>
+public class HrSlaDefaultsTests
+{
+    [Fact]
+    public void Every_default_rule_is_a_valid_rule()
+    {
+        Assert.Equal(11, HrSlaDefaults.Rules.Count);
+        Assert.Equal(11, HrSlaDefaults.Rules.Select(r => r.Id).Distinct().Count());
+        foreach (var r in HrSlaDefaults.Rules)
+            Assert.Empty(PsiCx.Rules.HrSla.Validate(new HrSlaRuleInput(r.NameEn, r.NameAr, r.Area, r.StartEvent, r.EndEvent, r.Target, r.Unit, r.WarnPct, r.Envs, r.RequestTypes, r.Active)));
+    }
+
+    [Fact]
+    public async Task Written_once_when_there_is_no_rule()
+    {
+        var store = new PsiCx.Infrastructure.InMemoryHrStore();
+        var clock = new FakeClock(new DateTimeOffset(2026, 11, 30, 6, 0, 0, TimeSpan.Zero));
+        Assert.Equal(11, (await HrSlaDefaults.EnsureAsync(store, clock)).Count);
+        await store.SaveRuleAsync(HrSlaDefaults.Rules[0] with { Active = false });
+        var again = await HrSlaDefaults.EnsureAsync(store, clock);
+        Assert.Equal(11, again.Count);
+        Assert.False(again.Single(r => r.Id == "sla-ivr").Active);                // a change is kept, nothing is rewritten
     }
 }

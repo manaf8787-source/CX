@@ -6,7 +6,7 @@ namespace PsiCx.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/audit")]
-public sealed class AuditController(AuditService audit, ICurrentUser me) : ControllerBase
+public sealed class AuditController(AuditService audit, ExportGate exports, ICurrentUser me) : ControllerBase
 {
     /// <summary>The audit log, newest first. The super admin only.</summary>
     [HttpGet]
@@ -42,15 +42,14 @@ public sealed class AuditController(AuditService audit, ICurrentUser me) : Contr
     }
 
     /// <summary>
-    /// The browser reports an export it made itself (a CSV built on the page). The server cannot see those, so this second kind is
-    /// written by the client too [Proposed, 29 Nov]. Exports made by the server (the HR export) are written by the server.
+    /// The browser asks before it builds an export of a page (a CSV): 30 Nov, the server checks the person's export permission in the
+    /// directory and writes the export to the audit log; 403 when the person does not hold it (the browser then builds nothing). Exports
+    /// made by the server (the HR lists, the employee survey answers) check and log by themselves.
     /// </summary>
     [HttpPost("exported")]
     public async Task<IActionResult> Exported([FromBody] PageOpenedRequest body, CancellationToken ct)
     {
-        if (me.Actor is null) return Unauthorized();
-        if (string.IsNullOrWhiteSpace(body.Path) || body.Path.Length > 300 || body.Detail is null) return BadRequest();
-        await audit.RecordAsync(me.Actor, AuditKind.DataExported, body.Detail, body.Path, ct);
-        return NoContent();
+        var r = await exports.RecordAsync(me.Actor, body?.Detail, body?.Path, ct);
+        return r.IsOk ? NoContent() : this.ToActionResult(r);
     }
 }

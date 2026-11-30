@@ -33,15 +33,17 @@ public sealed record ShopperDecide(ShopperDecision Decision, string? Note, strin
 /// the trainings sent to it, nothing is marked done without a comment, and the CX manager closes. Every step writes the audit log here.
 /// Same rules as the screen had (services/queries.ts); the server now enforces them.
 /// </summary>
-public sealed class ShopperCaseService(IShopperCaseStore store, ICollectionStore collections, AuditService audit, IClock clock)
+public sealed class ShopperCaseService(IShopperCaseStore store, ICollectionStore collections, AuditService audit, IClock clock, ISettingsStore? settings = null)
 {
     public const string CasesPath = "/actions/shopper-cases";
     private const string Collection = "shopper-cases";
 
     public async Task<ShopperWorkflow> WorkflowAsync(CancellationToken ct = default)
     {
-        var doc = await collections.GetAsync("store-shopperworkflow", ct);
-        if (doc is null || doc.Value.ValueKind != JsonValueKind.Object || !doc.Value.TryGetProperty("config", out var c) || c.ValueKind != JsonValueKind.Object)
+        // 30 Nov: the setting shopper_workflow (versioned, the CX manager's); the collection the screens kept before, until it is moved
+        var saved = settings is null ? null : await settings.CurrentAsync(SettingKeys.ShopperWorkflow, ct);
+        var value = saved?.Value ?? (await collections.GetAsync("store-shopperworkflow", ct))?.Value;
+        if (value is not { } doc || doc.ValueKind != JsonValueKind.Object || !doc.TryGetProperty("config", out var c) || c.ValueKind != JsonValueKind.Object)
             return ShopperWorkflow.Default;
         var review = !c.TryGetProperty("cxReviewRequired", out var r) || r.ValueKind != JsonValueKind.False;
         var comment = !c.TryGetProperty("commentOnApprove", out var m) || m.ValueKind != JsonValueKind.False;

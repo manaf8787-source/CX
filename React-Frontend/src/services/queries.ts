@@ -596,7 +596,12 @@ async function recordInterview(input: { id: string; reasonCode: ReasonCode; outc
   item.status = 'done'
   item.nextAttemptOn = undefined
   }
-  // KB §7: the interview sits on the person's timeline.
+  // KB §7: the interview sits on the person's timeline. 30 Nov: with the backend on, the server writes that line; the list is read again.
+  if (apiEnabled) {
+    const { reloadCollection } = await import('../api/collections')
+    await reloadCollection('interactions', mock.MOCK_INTERACTIONS)
+    return item
+  }
   mock.MOCK_INTERACTIONS.push({
     id: `i-ctl-${item.id}-${mock.MOCK_INTERACTIONS.length + 1}`,
     personKey: item.personId,
@@ -631,7 +636,12 @@ async function recordResurvey(input: { id: string; secondScore: number }) {
   const r = recoveryStatus(item)
   if (!item.recoveredAt && (r.status === 'recovered' || r.provisional === 'recovered')) item.recoveredAt = item.resurveyedAt
   }
-  // KB §7: the re-survey sits on the person's timeline too.
+  // KB §7: the re-survey sits on the person's timeline too (30 Nov: written by the server when the backend is on).
+  if (apiEnabled) {
+    const { reloadCollection } = await import('../api/collections')
+    await reloadCollection('interactions', mock.MOCK_INTERACTIONS)
+    return item
+  }
   mock.MOCK_INTERACTIONS.push({
     id: `i-rs-${item.id}-${mock.MOCK_INTERACTIONS.length + 1}`,
     personKey: item.personId,

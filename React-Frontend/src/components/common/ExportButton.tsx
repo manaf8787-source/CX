@@ -7,11 +7,16 @@ import { useAuditActor } from '@/auth/useAuditActor'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import type { Bi } from '@/types'
+import { toast } from 'sonner'
+import { apiEnabled } from '@/api/config'
+import { api } from '@/api/client'
 
 /**
  * 26 Nov (owner): exporting data is a dangerous privilege, so it is given per person, never by role. The Super admin or an Admin
  * switches it on in Users and access. Every export button in the portal goes through this one gate: everyone sees the button,
  * only a person with the privilege can use it, and every export is written to the audit log (who, what, when, which page).
+ * 30 Nov: with the backend on, the button asks the server first (POST /audit/exported): the server checks the privilege in the directory,
+ * as it is now, and logs the export; the file is built only after that answer, and a refusal is shown instead.
  */
 export function useCanExport(): boolean {
   const { session } = useAuth()
@@ -61,9 +66,18 @@ export function ExportButton({ onExport, what, children, noIcon, disabled, ...re
       {...rest}
       disabled={disabled}
       data-export="allowed"
-      onClick={() => {
+      onClick={async () => {
+        const detail = { en: `Exported ${what.en}`, ar: `صدّر ${what.ar}` }
+        if (apiEnabled) {
+          try {
+            await api.post('/audit/exported', { detail, path: typeof window !== 'undefined' ? window.location.pathname : '/' })
+          } catch (e) {
+            toast.error(e instanceof Error ? e.message : t('The export was not allowed.', 'لم يُسمح بالتصدير.'))
+            return
+          }
+        }
         onExport()
-        log('data_exported', { en: `Exported ${what.en}`, ar: `صدّر ${what.ar}` })
+        log('data_exported', detail)
       }}
     >
       {!noIcon && <Download aria-hidden />}

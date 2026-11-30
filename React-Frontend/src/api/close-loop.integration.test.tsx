@@ -34,6 +34,10 @@ run('close the loop on the server', () => {
     expect(open.length).toBeGreaterThan(0)
     const a = open[0]
     const b = a
+    // 30 Nov: nobody calls a row that is not given to them; the team member takes it first
+    await expect(s.api.post(`/close-the-loop/${a.id}/no-answer`, {})).rejects.toMatchObject({ status: 403 })
+    const { assignCall } = await import('../data/callAssignments')
+    await assignCall(a.id, 'u-cxteam', 'u-cxteam')
     const na = renderHook(() => s.q40.useRecordNoAnswer(), { wrapper: s.wrapper })
     const before = a.attempts
     await na.result.current.mutateAsync({ id: a.id })
@@ -46,11 +50,53 @@ run('close the loop on the server', () => {
     const b2 = s.mock.MOCK_DETRACTOR_CALL_ITEMS.find((d) => d.id === b.id)!
     expect(a2.attempts).toBe(before + 1) // the interview keeps the attempts already made
     expect([b2.status, b2.outcome, b2.notes]).toEqual(['done', 'reached', 'Waited three weeks'])
+    // 30 Nov: the server wrote the interview on the person's timeline
+    const line = s.mock.MOCK_INTERACTIONS.find((i) => i.sourceRef === `close-the-loop-${b.id}`)
+    expect([line?.personKey, line?.channel, line?.outcome]).toEqual([b.personId, 'call', 'Slow or no reply · Reached'])
     await s.auth.signOutOfApi()
 
     s = await as('env.manager@psi.sample')
     expect(s.mock.MOCK_DETRACTOR_CALL_ITEMS.every((d) => d.envId === 'dub')).toBe(true)
     await expect(s.api.post(`/close-the-loop/${a.id}/no-answer`, {})).rejects.toMatchObject({ status: 403 })
+    await s.auth.signOutOfApi()
+  })
+
+  it('the manager gives rows out and moves them; nobody else calls them', async () => {
+    let s = await as('cx.manager@psi.sample')
+    const dncr = new Set(s.mock.MOCK_PERSONS.filter((p) => p.consent?.dncr).map((p) => p.id))
+    const c = s.mock.MOCK_DETRACTOR_CALL_ITEMS.find((d) => d.status !== 'done' && !d.outcome && !dncr.has(d.personId) && !d.assignment)
+    expect(c).toBeDefined()
+    const id = c!.id
+    let ca = await import('../data/callAssignments')
+    await expect(ca.assignCall(id, 'u-cxmgr', 'u-cxmgr')).rejects.toMatchObject({ status: 400 }) // only CX team members
+    await ca.assignCall(id, 'u-cxteam', 'u-cxmgr', { note: 'Prefers Arabic' })
+    await expect(s.api.post(`/close-the-loop/${id}/no-answer`, {})).rejects.toMatchObject({ status: 403 }) // the manager does not call
+    await s.auth.signOutOfApi()
+
+    s = await as('cx.team@psi.sample')
+    const c2 = s.mock.MOCK_DETRACTOR_CALL_ITEMS.find((x) => x.id === id)!
+    expect([c2.assignment?.userId, c2.assignment?.byUserId, c2.assignment?.note]).toEqual(['u-cxteam', 'u-cxmgr', 'Prefers Arabic'])
+    const na = renderHook(() => s.q40.useRecordNoAnswer(), { wrapper: s.wrapper })
+    await na.result.current.mutateAsync({ id })
+    await s.auth.signOutOfApi()
+
+    s = await as('cx.manager@psi.sample')
+    ca = await import('../data/callAssignments')
+    await ca.assignCall(id, 'u-cxteam', 'u-cxmgr', { askedAgain: true })
+    expect(s.mock.MOCK_DETRACTOR_CALL_ITEMS.find((x) => x.id === id)?.assignment?.askedAgain).toBe(true)
+    await ca.moveCalls([id], ['u-cxteam2'], 'u-cxmgr', 'manual')
+    const moved = s.mock.MOCK_DETRACTOR_CALL_ITEMS.find((x) => x.id === id)!.assignment!
+    expect([moved.userId, moved.movedFrom, moved.movedReason, moved.askedAgain]).toEqual(['u-cxteam2', 'u-cxteam', 'manual', true])
+    await s.auth.signOutOfApi()
+
+    s = await as('cx.team@psi.sample')
+    await expect(s.api.post(`/close-the-loop/${id}/no-answer`, {})).rejects.toMatchObject({ status: 403 }) // given to someone else now
+    await s.auth.signOutOfApi()
+
+    s = await as('cx.manager@psi.sample')
+    ca = await import('../data/callAssignments')
+    await ca.unassignCall(id)
+    expect(s.mock.MOCK_DETRACTOR_CALL_ITEMS.find((x) => x.id === id)?.assignment).toBeUndefined()
     await s.auth.signOutOfApi()
   })
 })

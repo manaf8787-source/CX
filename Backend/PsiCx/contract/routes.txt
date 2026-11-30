@@ -98,9 +98,13 @@ POST /api/v1/call-surveys/calls/{}/answer
 POST /api/v1/call-surveys/dispatch
 POST /api/v1/call-surveys/preview
 POST /api/v1/close-the-loop/import
+POST /api/v1/close-the-loop/move
+POST /api/v1/close-the-loop/{}/ask-again
+POST /api/v1/close-the-loop/{}/assign
 POST /api/v1/close-the-loop/{}/interview
 POST /api/v1/close-the-loop/{}/no-answer
 POST /api/v1/close-the-loop/{}/resurvey
+POST /api/v1/close-the-loop/{}/unassign
 POST /api/v1/custom-roles
 POST /api/v1/fixes
 POST /api/v1/fixes/import

@@ -40,7 +40,8 @@ describe('My inbox page (v40 F20)', () => {
   it('counts approvals and calls in working days and fix dates in calendar days', async () => {
     renderWithProviders(<Inbox />, { role: 'cxmgr' })
     const rows = bodyRows(await table())
-    const approve = rows.find((r) => r.getAttribute('data-kind') === 'approve')
+    // a fix approval (a mystery shopper case to check counts calendar days from its visit, so it is not this row)
+    const approve = rows.find((r) => r.getAttribute('data-kind') === 'approve' && !/Mystery shopper/.test(r.textContent ?? ''))
     const call = rows.find((r) => r.getAttribute('data-kind') === 'call')
     if (approve) expect(approve.textContent).toMatch(/working days? (left|late)|today/)
     if (call) expect(call.textContent).toMatch(/working days? (left|late)|today|overdue/)

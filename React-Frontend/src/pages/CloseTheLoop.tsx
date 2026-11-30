@@ -161,18 +161,30 @@ export default function CloseTheLoop({ only }: { only?: string } = {}) {
     toast.success(t('Re-survey saved', 'تم حفظ إعادة الاستبيان'))
   }
 
+  /** With the backend on the server decides (who may give or take, nobody who left or is on leave): its refusal is shown as it is. */
+  const refused = (e: unknown) => toast.error(e instanceof Error ? e.message : t('Could not save the change.', 'تعذّر حفظ التغيير.'))
+
   /** The manager gives the case to a CX team member (or takes it back to the pool); the team member can take an unassigned one. */
-  function assignTo(item: DetractorCallItem, userId: string) {
+  async function assignTo(item: DetractorCallItem, userId: string) {
     if (!me) return
     if (userId === 'none') {
-      unassignCall(item.id)
+      const from = nameOf(assignments[item.id]?.userId ?? '')
+      try {
+        await unassignCall(item.id)
+      } catch (e) {
+        return refused(e)
+      }
       log('action', {
-        en: `Took ${personName(item.personId)} off ${nameOf(assignments[item.id]?.userId ?? '')}`,
-        ar: `سحب ${personName(item.personId)} من ${nameOf(assignments[item.id]?.userId ?? '')}`,
+        en: `Took ${personName(item.personId)} off ${from}`,
+        ar: `سحب ${personName(item.personId)} من ${from}`,
       })
       return
     }
-    assignCall(item.id, userId, me)
+    try {
+      await assignCall(item.id, userId, me)
+    } catch (e) {
+      return refused(e)
+    }
     log('action', {
       en: `Gave ${personName(item.personId)} to ${nameOf(userId)} to call`,
       ar: `أسند ${personName(item.personId)} إلى ${nameOf(userId)} للاتصال`,
@@ -180,10 +192,14 @@ export default function CloseTheLoop({ only }: { only?: string } = {}) {
     toast.success(t(`Given to ${nameOf(userId)}.`, `أُسندت إلى ${nameOf(userId)}.`))
   }
 
-  function askAgain(item: DetractorCallItem) {
+  async function askAgain(item: DetractorCallItem) {
     const a = assignments[item.id]
     if (!me || !a) return
-    assignCall(item.id, a.userId, me, { askedAgain: true })
+    try {
+      await assignCall(item.id, a.userId, me, { askedAgain: true })
+    } catch (e) {
+      return refused(e)
+    }
     log('action', {
       en: `Asked ${nameOf(a.userId)} to call ${personName(item.personId)} again`,
       ar: `طلب من ${nameOf(a.userId)} الاتصال بـ${personName(item.personId)} مرة أخرى`,
@@ -192,19 +208,23 @@ export default function CloseTheLoop({ only }: { only?: string } = {}) {
   }
 
   /** Moves every open case of someone who is away or left to the chosen person, or spreads them over everyone available. */
-  function moveAll(fromUserId: string, cases: DetractorCallItem[], target: string) {
+  async function moveAll(fromUserId: string, cases: DetractorCallItem[], target: string) {
     if (!me) return
     const to = target === 'spread' ? cxTeam.map((u) => u.id) : [target]
     if (!to.length) {
       toast.error(t('Nobody is available to take them.', 'لا أحد متاح لاستلامها.'))
       return
     }
-    moveCalls(
-      cases.map((c) => c.id),
-      to,
-      me,
-      whyOut(fromUserId) === 'left' ? 'left' : 'leave',
-    )
+    try {
+      await moveCalls(
+        cases.map((c) => c.id),
+        to,
+        me,
+        whyOut(fromUserId) === 'left' ? 'left' : 'leave',
+      )
+    } catch (e) {
+      return refused(e)
+    }
     const toName = target === 'spread' ? t('the available team', 'الفريق المتاح') : nameOf(target)
     log('action', {
       en: `Moved ${cases.length} cases from ${nameOf(fromUserId)} (${whyOut(fromUserId) === 'left' ? 'left' : 'on leave'}) to ${toName}`,

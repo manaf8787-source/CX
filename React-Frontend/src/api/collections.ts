@@ -43,6 +43,8 @@ export const boot = {
   contactPolicy: null as unknown,
   /** 29 Nov: the gift register (GET /gifts/state; data/gifts.ts). */
   gifts: null as unknown,
+  /** 30 Nov: the HR SLA rules (GET /hr/sla/rules); null for a role that cannot open the HR pages. */
+  hrSlaRules: null as unknown,
   /** 29 Nov: this week's sample of the AI team's work and the supervisor tests (GET /weekly-sample). */
   weeklySample: [] as unknown[],
   supervisorTests: [] as unknown[],
@@ -71,6 +73,14 @@ export const SETTING_OF: Record<string, string> = {
   'store-brightcallmapping': 'brightcall_mapping',
   'store-campaignlinks': 'campaign_links',
   'store-hrstagemap': 'hr_stage_map',
+  // 30 Nov: who is on leave (Team availability); the server checks it before giving anyone a close-the-loop row
+  'store-away': 'cx_away',
+  // 30 Nov: the mystery shopper workflow (the case service reads it), who is informed per product, who handles what per product, the
+  // integrations list (the server refuses a secret in it)
+  'store-shopperworkflow': 'shopper_workflow',
+  'store-noticerecipients': 'notice_recipients',
+  'store-productrouting': 'product_routing',
+  'store-integrations': 'integrations',
 }
 
 /**
@@ -161,6 +171,7 @@ export async function hydrateFromApi(): Promise<void> {
   boot.msScenarios = msScenarios
   boot.contactPolicy = await api.get<unknown>('/surveys/contact-policy').catch(() => null)
   boot.gifts = await api.get<unknown>('/gifts/state').catch(() => null)
+  boot.hrSlaRules = await api.get<unknown>('/hr/sla/rules').catch(() => null)
   const ws = await api.get<{ items: unknown[]; tests: unknown[] }>('/weekly-sample').catch(() => ({ items: [], tests: [] }))
   // the verdict stays null until read (the screens count `verdict !== null`); other empty fields are dropped
   boot.weeklySample = ws.items.map((i) => ({ ...dropNulls(i as object), verdict: (i as { verdict?: boolean | null }).verdict ?? null }))
@@ -193,6 +204,19 @@ export const SYNC_ERROR_EVENT = 'psicx:sync-error'
 export function watchCollection(name: string, read: () => unknown) {
   watched.set(name, read)
   lastSent.set(name, JSON.stringify(read() ?? null))
+}
+
+/**
+ * 30 Nov: reads one collection again after the server wrote to it (the close-the-loop interview and re-survey add their line to
+ * "interactions" there). Puts the fresh value in `into` (the list the screens read) and marks it as sent, so the browser does not send
+ * its older copy back over the server's.
+ */
+export async function reloadCollection<T>(name: string, into: T[]): Promise<void> {
+  const fresh = await api.get<CollectionDoc>(`/collections/${encodeURIComponent(name)}`).catch(() => undefined)
+  if (!fresh) return
+  boot.docs.set(name, fresh)
+  into.splice(0, into.length, ...((Array.isArray(fresh.value) ? fresh.value : []) as T[]))
+  lastSent.set(name, JSON.stringify(into))
 }
 
 /** Saves one value now (one save at a time per collection, in order, each with the version it was based on). */

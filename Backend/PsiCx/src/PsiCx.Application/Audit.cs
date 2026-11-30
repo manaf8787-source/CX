@@ -46,3 +46,23 @@ public sealed class AuditService(IAuditStore store, IClock clock)
         return ServiceResult<AuditPage>.Ok(await store.QueryAsync(q, ct));
     }
 }
+
+/// <summary>
+/// 30 Nov: every export the browser builds (a CSV of a page) is asked for here first. Exporting is a privilege given per person (owner,
+/// 26 Nov), so the server checks the person holds it, now, in the directory (not what the browser remembers) and writes the export to the
+/// audit log; the browser builds the file only after this answer. A refusal is not logged as an export.
+/// </summary>
+public sealed class ExportGate(IUserStore users, AuditService audit)
+{
+    public async Task<ServiceResult<bool>> RecordAsync(Actor? actor, Bi? detail, string? path, CancellationToken ct = default)
+    {
+        if (actor is null) return ServiceResult<bool>.Fail(Failure.Unauthenticated, "Sign in first.");
+        if (string.IsNullOrWhiteSpace(path) || path.Length > 300 || detail is null || string.IsNullOrWhiteSpace(detail.En))
+            return ServiceResult<bool>.Fail(Failure.Invalid, "Say what is exported and from which page.");
+        var me = await users.GetAsync(actor.UserId, ct);
+        if (me is null || me.Status != UserStatus.Active || !me.CanExport)
+            return ServiceResult<bool>.Fail(Failure.Forbidden, "Exporting needs the export permission. Ask the Super admin or an Admin.");
+        await audit.RecordAsync(actor, AuditKind.DataExported, detail, path, ct);
+        return ServiceResult<bool>.Ok(true);
+    }
+}

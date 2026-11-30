@@ -52,7 +52,7 @@ run('move corrective actions and investigations into the fix engine', () => {
             )
       }
     }
-    await moveSettings((k) => k !== 'hr_stage_map')
+    await moveSettings((k) => k !== 'hr_stage_map' && k !== 'integrations')
     // 29 Nov: the survey answers the screens built from the stored survey rows (voc-detail) move to /surveys/responses, once
     if ((await api.get<unknown[]>('/surveys/responses')).length === 0) {
       const voc = await read('voc-detail')
@@ -84,6 +84,23 @@ run('move corrective actions and investigations into the fix engine', () => {
           () => console.log(`moved ${rows.length} close-the-loop rows`),
           (e: ApiError) => console.log(`close-the-loop list not moved: ${e.message}`),
         )
+    }
+    // 30 Nov: who calls whom, kept as the collection store-callassignments, becomes the assignment of each open row on the server (given
+    // again by the CX manager: the server checks the person is an active CX team member not on leave). Rows that already have one keep it.
+    {
+      const kept = await api.get<CollectionDoc>('/collections/store-callassignments').catch(() => undefined)
+      const map = (kept?.value ?? {}) as Record<string, { userId: string; note?: string }>
+      const rows = await api.get<{ id: string; status: string; outcome?: string | null; assignment?: unknown }[]>('/close-the-loop')
+      let moved = 0
+      for (const r of rows) {
+        const a = map[r.id]
+        if (!a || r.assignment || r.status === 'done' || r.outcome) continue
+        await api.post(`/close-the-loop/${encodeURIComponent(r.id)}/assign`, { userId: a.userId, note: a.note ?? null }).then(
+          () => moved++,
+          (e: ApiError) => console.log(`${r.id} not given to ${a.userId}: ${e.message}`),
+        )
+      }
+      if (Object.keys(map).length) console.log(`gave ${moved} close-the-loop rows to the people the screens had`)
     }
     // 29 Nov: the gift register kept as the collection store-gifts moves to /gifts, once (ids kept)
     const giftsKept = await api.get<CollectionDoc>('/collections/store-gifts').catch(() => undefined)
@@ -134,6 +151,32 @@ run('move corrective actions and investigations into the fix engine', () => {
 
     await signInWith('hr.director@psi.sample')
     await moveSettings((k) => k === 'hr_stage_map')
+    // 30 Nov: SLA rules the HR page kept as the collection store-hrslarules go to /hr/sla/rules (a default changed: edited in place;
+    // a rule added on the screen: added, the server gives it a new id). The server starts with the eleven defaults.
+    {
+      const kept = await api.get<CollectionDoc>('/collections/store-hrslarules').catch(() => undefined)
+      const screen = (Array.isArray(kept?.value) ? kept!.value : []) as { id: string; name: { en: string; ar: string } }[]
+      if (screen.length) {
+        const { slaRuleFromServer } = await import('../data/hrSla')
+        type Server = Parameters<typeof slaRuleFromServer>[0]
+        const server = new Map((await api.get<Server[]>('/hr/sla/rules')).map((r) => [r.id, r]))
+        let changed = 0
+        for (const r of screen as unknown as (ReturnType<typeof slaRuleFromServer> & { id: string })[]) {
+          const body = {
+            nameEn: r.name.en, nameAr: r.name.ar || r.name.en, area: r.area, startEvent: r.startEvent, endEvent: r.endEvent, target: r.target, unit: r.unit,
+            warnPct: r.warnPct, envs: r.envs, requestTypes: r.area === 'requests' ? r.requestTypes : [], active: r.active,
+          }
+          const now = server.get(r.id)
+          const same = (k: keyof typeof body) => JSON.stringify(body[k]) === JSON.stringify((now as unknown as Record<string, unknown>)[k])
+          if (now && (Object.keys(body) as (keyof typeof body)[]).every(same)) continue
+          await (now ? api.put(`/hr/sla/rules/${encodeURIComponent(r.id)}`, body) : api.post('/hr/sla/rules', body)).then(
+            () => changed++,
+            (e: ApiError) => console.log(`SLA rule ${r.id} not moved: ${e.message}`),
+          )
+        }
+        console.log(`moved ${changed} HR SLA rules from the screens`)
+      }
+    }
     await signOutOfApi()
 
     // 29 Nov: custom roles saved by the Users screen move to /custom-roles, keeping their ids (people given them keep pointing at them).
@@ -149,6 +192,8 @@ run('move corrective actions and investigations into the fix engine', () => {
       moved++
     }
     console.log(`moved ${moved} custom roles (${savedRoles.length - moved} were already on the server)`)
+    // 30 Nov: the integrations list is the Super admin's and the Admin's setting
+    await moveSettings((k) => k === 'integrations')
     await signOutOfApi()
   })
 })

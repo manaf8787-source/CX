@@ -10,7 +10,7 @@ const CANDIDATES = ['../Backend/PsiCx/contract/routes.txt', '../Backend/contract
 const routesFile = CANDIDATES.map((p) => path.resolve(ROOT, p)).find((p) => existsSync(p))
 
 export interface Call {
-  method: 'GET' | 'POST' | 'PUT' | 'DELETE'
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   path: string
   file: string
 }
@@ -18,12 +18,12 @@ export interface Call {
 /** Stands for one ${...} while a path is read. */
 const HOLE = '«param»'
 
-const VERB = { get: 'GET', post: 'POST', put: 'PUT', del: 'DELETE' } as const
+const VERB = { get: 'GET', post: 'POST', put: 'PUT', patch: 'PATCH', del: 'DELETE' } as const
 
 /** Every `api.<verb>(<literal path>` in one file. A path that is not a literal is reported with path '?'. */
 export function callsIn(source: string, file: string): Call[] {
   const out: Call[] = []
-  const re = /\bapi\s*\.\s*(get|post|put|del)\b/g
+  const re = /\bapi\s*\.\s*(get|post|put|patch|del)\b/g
   for (let m = re.exec(source); m; m = re.exec(source)) {
     let i = m.index + m[0].length
     const skipSpace = () => {

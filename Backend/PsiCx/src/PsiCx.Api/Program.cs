@@ -4,6 +4,9 @@ using PsiCx.Domain;
 using PsiCx.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
+// 30 Nov: outside Development the API does not start until every required secret and address is set (StartupChecks lists them all)
+var startup = PsiCx.Api.StartupChecks.Check(builder.Configuration, builder.Environment.IsDevelopment());
+if (startup.Errors.Count > 0) throw new InvalidOperationException("The API is not set up for this environment:\n- " + string.Join("\n- ", startup.Errors));
 
 builder.Services.AddControllers().AddJsonOptions(o => PsiJson.Configure(o.JsonSerializerOptions));
 builder.Services.AddEndpointsApiExplorer();
@@ -28,6 +31,7 @@ else builder.Services.AddPsiInMemoryStores();
 var corsOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [];
 builder.Services.AddCors(o => o.AddPolicy("web", p => p.WithOrigins(corsOrigins).AllowAnyHeader().AllowAnyMethod()));
 builder.Services.AddSingleton<AuditService>();
+builder.Services.AddSingleton<ExportGate>();
 builder.Services.AddSingleton<UserService>();
 builder.Services.AddSingleton<SettingsService>();
 builder.Services.AddSingleton<CollectionService>();
@@ -55,7 +59,10 @@ builder.Services.AddHostedService<PsiCx.Api.Controllers.NotificationWorker>();
 builder.Services.AddSingleton<WeeklySampleService>();
 // 29 Nov: the close-the-loop call list (interview, no answer, re-survey) and its rows in My inbox
 builder.Services.AddSingleton<ICloseLoopDncr, NoCloseLoopDncr>();
+builder.Services.AddSingleton<ICloseLoopTimeline, CollectionCloseLoopTimeline>();
 builder.Services.AddSingleton<CloseLoopService>();
+builder.Services.AddSingleton<ISettingValidator, CxAwayValidator>();
+builder.Services.AddSingleton<ISettingValidator, ScreenSettingsValidator>();
 builder.Services.AddSingleton<IInboxSource, CloseLoopInboxSource>();
 builder.Services.AddHostedService<PsiCx.Api.Controllers.PropxDispatchWorker>();
 builder.Services.AddSingleton<IVipPatterns, NoVipPatterns>();
@@ -122,6 +129,7 @@ else builder.Services.AddSingleton<IIdentityVerifier, NoIdentityVerifier>();
 builder.Services.AddScoped<ICurrentUser, SessionCurrentUser>();
 
 var app = builder.Build();
+foreach (var w in startup.Warnings) app.Logger.LogWarning("Start-up check: {Warning}", w);
 
 // Tables are created on first start (CREATE TABLE IF NOT EXISTS, safe to repeat). Turn off with Storage:CreateTables=false.
 if (app.Services.GetService<System.Data.Common.DbDataSource>() is { } dataSource && app.Configuration.GetValue("Storage:CreateTables", true))

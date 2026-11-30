@@ -12,4 +12,15 @@ public sealed record CloseLoopItem(
     int Attempts, CallStatus Status,
     string? Outcome = null, string? ReasonCode = null, string? Notes = null, string? ResurveyOn = null, int? SecondScore = null,
     DateTimeOffset? ResurveyedAt = null, DateTimeOffset? RecoveredAt = null, string? Instrument = null, DateTimeOffset? IncidentAt = null,
-    IReadOnlyList<RecoveryEvent>? FollowUps = null, string? NextAttemptOn = null, string? DueOn = null, int Rev = 0);
+    IReadOnlyList<RecoveryEvent>? FollowUps = null, string? NextAttemptOn = null, string? DueOn = null, int Rev = 0,
+    CallAssignment? Assignment = null);
+
+/// <summary>
+/// 30 Nov: who calls whom (owner, 22 Nov): the CX manager gives a row to a CX team member, or a team member takes an unassigned one; only
+/// that person records the call. Same JSON as CallAssignment in React-Frontend/src/data/callAssignments.ts. MovedReason: leave, left, manual.
+/// </summary>
+public sealed record CallAssignment(
+    string UserId, DateTimeOffset At, string ByUserId, bool AskedAgain = false, string? Note = null, string? MovedFrom = null, string? MovedReason = null);
+
+/// <summary>30 Nov: one CX team member's leave, kept in the setting cx_away by user id (from the Team availability page). Days are YYYY-MM-DD.</summary>
+public sealed record AwayPeriod(string From, string? To = null, string? ByUserId = null);

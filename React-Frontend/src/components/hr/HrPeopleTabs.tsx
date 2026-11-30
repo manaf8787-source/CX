@@ -1,3 +1,4 @@
+import { toast } from 'sonner'
 import { useMemo, useState } from 'react'
 import { Pencil, Plus, Search } from 'lucide-react'
 import { useI18n } from '@/i18n'
@@ -30,7 +31,8 @@ import {
   SLA_NOW,
   SLA_RECORDS,
   eventLabel,
-  saveSlaRules,
+  saveSlaRule,
+  switchSlaRule,
   useSlaRules,
   type SlaArea,
   type SlaRule,
@@ -502,19 +504,31 @@ export function SlaSettingsTab({ env, since }: { env: Env; since: number }) {
   })
   const unit = (r: SlaRule, n: number) => (r.unit === 'hours' ? t(`${n} h`, `${n} ساعة`) : t(`${n} working days`, `${n} أيام عمل`))
 
-  const save = (r: SlaRule) => {
+  // 30 Nov: with the backend on the server checks and keeps the rule, gives a new rule its id and re-measures the records; its refusal is shown
+  const save = async (r: SlaRule) => {
     const exists = rules.some((x) => x.id === r.id)
-    saveSlaRules(exists ? rules.map((x) => (x.id === r.id ? r : x)) : [...rules, r])
+    let saved: SlaRule
+    try {
+      saved = await saveSlaRule(r)
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t('Could not save the rule.', 'تعذّر حفظ القاعدة.'))
+      return
+    }
     log(
       exists ? 'hr_sla_rule_edited' : 'hr_sla_rule_added',
       exists
-        ? { en: `Changed the HR SLA "${r.name.en}"`, ar: `عدّل اتفاقية الخدمة "${r.name.ar || r.name.en}"` }
-        : { en: `Added the HR SLA "${r.name.en}"`, ar: `أضاف اتفاقية الخدمة "${r.name.ar || r.name.en}"` },
+        ? { en: `Changed the HR SLA "${saved.name.en}"`, ar: `عدّل اتفاقية الخدمة "${saved.name.ar || saved.name.en}"` }
+        : { en: `Added the HR SLA "${saved.name.en}"`, ar: `أضاف اتفاقية الخدمة "${saved.name.ar || saved.name.en}"` },
     )
     setEditing(null)
   }
-  const toggle = (r: SlaRule, active: boolean) => {
-    saveSlaRules(rules.map((x) => (x.id === r.id ? { ...x, active } : x)))
+  const toggle = async (r: SlaRule, active: boolean) => {
+    try {
+      await switchSlaRule(r, active)
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t('Could not switch the rule.', 'تعذّر تغيير حالة القاعدة.'))
+      return
+    }
     log('hr_sla_rule_switched', {
       en: `${active ? 'Switched on' : 'Switched off'} the HR SLA "${r.name.en}"`,
       ar: `${active ? 'فعّل' : 'أوقف'} اتفاقية الخدمة "${r.name.ar || r.name.en}"`,
