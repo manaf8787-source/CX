@@ -711,6 +711,9 @@ async function sendMsAssignments(input: {
   shopperIds: string[]
   via: MsAssignment['via']
   delivery?: MsAssignment['delivery']
+  envId?: MsAssignment['envId']
+  branchId?: string
+  product?: MsAssignment['product']
 }) {
   await latency(LATENCY_MS)
   const now = new Date().toISOString()
@@ -722,6 +725,9 @@ async function sendMsAssignments(input: {
     shopperId,
     via: input.via,
     delivery: input.delivery,
+    envId: input.envId,
+    branchId: input.branchId,
+    product: input.product,
     sentAt: now,
     dueAt: due,
     status: 'sent' as const,

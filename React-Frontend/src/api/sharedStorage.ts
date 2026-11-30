@@ -28,6 +28,7 @@ export const SHARED_KEYS = new Set([
   'psicx.brightcallMapping',
   'psicx.callSurveyRule',
   'psicx.campaignLinks',
+  'psicx.msBranches', // 30 Nov: the setting ms_branches (where a mystery shopper visit happens)
   // 'psicx.msBuilder': 29 Nov, on the server's /ms/checklists and /ms/scenarios (data/msBuilder.ts)
 ])
 

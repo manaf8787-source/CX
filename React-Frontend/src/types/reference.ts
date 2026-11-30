@@ -85,6 +85,12 @@ export interface MsAssignment {
   via: 'email' | 'wa' | 'sms'
   /** 29 Nov (owner): how the task reaches the shopper (WhatsApp flow or link, SMS link, email link, portal access). */
   delivery?: 'wa_flow' | 'wa_link' | 'sms_link' | 'email_link' | 'portal'
+  /** 30 Nov (owner): where the visit happens, so a critical fail opens a case for the right owner. Required on new visits. */
+  envId?: EnvId
+  /** The branch or gallery (data/msBranches.ts); required for an in-person channel (branch, viewing), optional otherwise. */
+  branchId?: string
+  /** The product being tested; defaults to the checklist's product. */
+  product?: ProductId
   sentAt: string
   dueAt: string
   status: MsAssignmentStatus

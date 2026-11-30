@@ -1975,6 +1975,9 @@ function buildMsAssignments(): MsAssignment[] {
   return [
     {
       id: 'asg1',
+      envId: 'auh',
+      branchId: 'br-auh-reem',
+      product: 're',
       checklistId: 'cl_re_digital',
       scenarioId: 'sc_digital_buy',
       shopperId: 'sh1',
@@ -1987,6 +1990,8 @@ function buildMsAssignments(): MsAssignment[] {
     },
     {
       id: 'asg2',
+      envId: 'dub',
+      product: 're',
       checklistId: 'cl_re_call',
       scenarioId: 'sc_call_general',
       shopperId: 'sh2',
@@ -1999,6 +2004,9 @@ function buildMsAssignments(): MsAssignment[] {
     },
     {
       id: 'asg3',
+      envId: 'auh',
+      branchId: 'br-auh-yas',
+      product: 're',
       checklistId: 'cl_re_branch',
       scenarioId: 'sc_branch_walkin',
       shopperId: 'sh3',
@@ -2011,6 +2019,8 @@ function buildMsAssignments(): MsAssignment[] {
     },
     {
       id: 'asg4',
+      envId: 'auh',
+      product: 'af',
       checklistId: 'cl_af_call',
       scenarioId: 'sc_call_general',
       shopperId: 'sh4',
@@ -2021,6 +2031,8 @@ function buildMsAssignments(): MsAssignment[] {
     },
     {
       id: 'asg5',
+      envId: 'dub',
+      product: 're',
       checklistId: 'cl_re_digital',
       scenarioId: 'sc_digital_buy',
       shopperId: 'sh2',
@@ -2031,6 +2043,9 @@ function buildMsAssignments(): MsAssignment[] {
     },
     {
       id: 'asg6',
+      envId: 'dub',
+      branchId: 'br-dub-marina',
+      product: 're',
       checklistId: 'cl_re_branch',
       scenarioId: 'sc_branch_walkin',
       shopperId: 'sh1',

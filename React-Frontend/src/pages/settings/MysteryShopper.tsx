@@ -17,10 +17,14 @@ import {
 } from '@/services/queries'
 import { DELIVERY_LABEL, useMsBuilder, type DeliveryMode } from '@/data/msBuilder'
 import { BuiltChecklists } from '@/components/mysteryShopper/BuiltChecklists'
+import { BranchesCard } from '@/components/mysteryShopper/BranchesCard'
+import { ENVIRONMENTS, environmentById } from '@/data/environments'
+import { PRODUCTS } from '@/data/products'
+import { branchById, needsBranch, useMsBranches, validateVisitPlace } from '@/data/msBranches'
 import { DynamicForm } from '@/components/mysteryShopper/DynamicForm'
 import { scoreDynamic, type Answers } from '@/utils/msDynamic'
 import { msSeverityFor } from '@/utils/mysteryShopper'
-import type { Bi, MsAssignment } from '@/types'
+import type { Bi, EnvId, MsAssignment, ProductId } from '@/types'
 import { CHECKLIST_STATUS_LABEL, MS_ASSIGNMENT_STATUS_LABEL, MS_ASSIGNMENT_STATUS_TONE } from '@/lib/status'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -92,7 +96,17 @@ function MysteryShopperConsole() {
   const send = useSendMsAssignments()
   const decide = useDecideMsAssignment()
 
-  const [dist, setDist] = useState({ checklistId: '', scenarioId: '', delivery: 'wa_link' as DeliveryMode, shopperIds: [] as string[] })
+  const [dist, setDist] = useState({
+    checklistId: '',
+    scenarioId: '',
+    delivery: 'wa_link' as DeliveryMode,
+    shopperIds: [] as string[],
+    // 30 Nov (owner): where the visit happens
+    envId: '' as EnvId | '',
+    branchId: '',
+    product: '' as ProductId | '',
+  })
+  const branches = useMsBranches()
 
   const list = assignments ?? []
   const scored = list.filter((a) => a.score != null)
@@ -100,8 +114,19 @@ function MysteryShopperConsole() {
   const toReview = list.filter((a) => a.status === 'submitted' || a.status === 'review')
   const criticalFails = list.reduce((s, a) => s + (a.criticalFails ?? 0), 0)
 
-  function checklistOf(id: string): { name: Bi } | undefined {
+  function checklistOf(id: string): { name: Bi; product?: ProductId; channel?: string } | undefined {
     return checklists?.find((c) => c.id === id) ?? built.checklists.find((c) => c.id === id)
+  }
+  const distChecklist = dist.checklistId ? checklistOf(dist.checklistId) : undefined
+  const placeErrs = validateVisitPlace(
+    { envId: dist.envId || undefined, product: dist.product || undefined, branchId: dist.branchId || undefined, channel: distChecklist?.channel },
+    branches,
+  )
+  const branchRequired = needsBranch(distChecklist?.channel)
+  function whereOf(a: MsAssignment) {
+    const env = a.envId ? L(environmentById(a.envId).name) : null
+    const br = branchById(a.branchId)
+    return [br ? L(br.name) : null, env].filter(Boolean).join(' · ') || '–'
   }
   function shopperOf(id: string) {
     return shoppers?.find((s) => s.id === id)
@@ -161,6 +186,7 @@ function MysteryShopperConsole() {
                   <TableRow>
                     <TableHead>{t('Shopper', 'المتسوق')}</TableHead>
                     <TableHead>{t('Checklist', 'القائمة')}</TableHead>
+                    <TableHead>{t('Where', 'المكان')}</TableHead>
                     <TableHead>{t('Status', 'الحالة')}</TableHead>
                     <TableHead className="text-end">{t('Score', 'النتيجة')}</TableHead>
                   </TableRow>
@@ -173,6 +199,7 @@ function MysteryShopperConsole() {
                       <TableRow key={a.id}>
                         <TableCell className="font-medium text-foreground">{shopperOf(a.shopperId)?.name}</TableCell>
                         <TableCell>{cl ? L(cl.name) : a.checklistId}</TableCell>
+                        <TableCell>{whereOf(a)}</TableCell>
                         <TableCell>
                           <StatusBadge tone={MS_ASSIGNMENT_STATUS_TONE[a.status]}>{L(MS_ASSIGNMENT_STATUS_LABEL[a.status])}</StatusBadge>
                         </TableCell>
@@ -281,13 +308,17 @@ function MysteryShopperConsole() {
             <SectionCard
               density="comfortable"
               title={t('Send new tasks', 'إرسال مهام جديدة')}
-              description={t('Pick a checklist, a scenario, a channel and the shoppers.', 'اختر القائمة والسيناريو والقناة والمتسوقين.')}
+              description={t('Pick a checklist, a scenario, where the visit happens, a channel and the shoppers.', 'اختر القائمة والسيناريو ومكان الزيارة والقناة والمتسوقين.')}
             >
               <form
                 className="flex flex-col gap-6"
                 onSubmit={(e) => {
                   e.preventDefault()
+                  if (placeErrs.length) return
                   send.mutate({
+                    envId: dist.envId || undefined,
+                    branchId: dist.branchId || undefined,
+                    product: dist.product || undefined,
                     checklistId: dist.checklistId,
                     scenarioId: dist.scenarioId,
                     shopperIds: dist.shopperIds,
@@ -299,7 +330,10 @@ function MysteryShopperConsole() {
               >
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                   <FieldBlock id="ms-checklist" label={t('Checklist', 'القائمة')}>
-                    <Select value={dist.checklistId} onValueChange={(v) => setDist((d) => ({ ...d, checklistId: v }))}>
+                    <Select
+                      value={dist.checklistId}
+                      onValueChange={(v) => setDist((d) => ({ ...d, checklistId: v, product: checklistOf(v)?.product ?? d.product }))}
+                    >
                       <SelectTrigger id="ms-checklist" className="w-full">
                         <SelectValue placeholder={t('Select…', 'اختر…')} />
                       </SelectTrigger>
@@ -358,6 +392,64 @@ function MysteryShopperConsole() {
                   </FieldBlock>
                 </div>
 
+
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                  <FieldBlock id="ms-env" label={t('Environment', 'البيئة')}>
+                    <Select value={dist.envId} onValueChange={(v) => setDist((d) => ({ ...d, envId: v as EnvId, branchId: '' }))}>
+                      <SelectTrigger id="ms-env" className="w-full">
+                        <SelectValue placeholder={t('Select…', 'اختر…')} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {ENVIRONMENTS.map((e) => (
+                          <SelectItem key={e.id} value={e.id}>
+                            {L(e.name)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </FieldBlock>
+                  <FieldBlock id="ms-branch" label={branchRequired ? t('Branch or gallery', 'الفرع أو المعرض') : t('Branch or gallery (optional)', 'الفرع أو المعرض (اختياري)')}>
+                    <Select
+                      value={dist.branchId || 'none'}
+                      disabled={!dist.envId}
+                      onValueChange={(v) => setDist((d) => ({ ...d, branchId: v === 'none' ? '' : v }))}
+                    >
+                      <SelectTrigger id="ms-branch" className="w-full">
+                        <SelectValue placeholder={t('Select…', 'اختر…')} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {!branchRequired && <SelectItem value="none">{t('Not a branch visit', 'ليست زيارة فرع')}</SelectItem>}
+                        {branchRequired && !dist.branchId && (
+                          <SelectItem value="none" disabled>
+                            {t('Select…', 'اختر…')}
+                          </SelectItem>
+                        )}
+                        {branches
+                          .filter((br) => br.active && br.envId === dist.envId)
+                          .map((br) => (
+                            <SelectItem key={br.id} value={br.id}>
+                              {L(br.name)}
+                            </SelectItem>
+                          ))}
+                      </SelectContent>
+                    </Select>
+                  </FieldBlock>
+                  <FieldBlock id="ms-product" label={t('Product', 'المنتج')}>
+                    <Select value={dist.product} onValueChange={(v) => setDist((d) => ({ ...d, product: v as ProductId }))}>
+                      <SelectTrigger id="ms-product" className="w-full">
+                        <SelectValue placeholder={t('Select…', 'اختر…')} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {PRODUCTS.filter((p) => p.live).map((p) => (
+                          <SelectItem key={p.id} value={p.id}>
+                            {L(p.name)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </FieldBlock>
+                </div>
+
                 <div className="row-divider pb-6">
                   <fieldset className="flex flex-col gap-2">
                     <legend className="mb-2 text-sm font-medium text-foreground">{t('Shoppers', 'المتسوقون')}</legend>
@@ -387,7 +479,7 @@ function MysteryShopperConsole() {
 
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <span className="text-sm text-muted-foreground">{t('Simulated — nothing is really sent.', 'محاكاة — لا يُرسل شيء فعلياً.')}</span>
-                  <Button type="submit" disabled={!dist.checklistId || !dist.scenarioId || !dist.shopperIds.length}>
+                  <Button type="submit" disabled={!dist.checklistId || !dist.scenarioId || !dist.shopperIds.length || placeErrs.length > 0}>
                     <Send aria-hidden className="rtl:-scale-x-100" />
                     {t('Send (simulated — nothing is really sent)', 'إرسال (محاكاة — لا يُرسل شيء فعلياً)')}
                   </Button>
@@ -396,6 +488,11 @@ function MysteryShopperConsole() {
             </SectionCard>
           ) : (
             <EmptyState title={t('CX only.', 'فريق تجربة العملاء فقط.')} />
+          )}
+          {canManage && (
+            <div className="mt-4">
+              <BranchesCard canEdit={isManager} />
+            </div>
           )}
         </TabsContent>
 

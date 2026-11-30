@@ -285,6 +285,11 @@ export default function ShopperCases({ only }: { only?: string } = {}) {
                     {/* proposed actions */}
                     <section className="flex flex-col gap-2" aria-label={t('Proposed actions', 'الإجراءات المقترحة')}>
                       <h3 className="t-ui-strong">{t('Proposed actions', 'الإجراءات المقترحة')}</h3>
+                      <p className="text-xs text-muted-foreground">
+                        {cfg.actionsProposedBy === 'agent'
+                          ? t('Drafted by the AI agent, checked by the CX team.', 'اقترحها وكيل الذكاء الاصطناعي وراجعها فريق CX.')
+                          : t('Written by the CX team.', 'كتبها فريق CX.')}
+                      </p>
                       <ol className="flex flex-col">
                         {c.proposedActions.map((p) => {
                           const k = kindConfig(cfg, p.kind)

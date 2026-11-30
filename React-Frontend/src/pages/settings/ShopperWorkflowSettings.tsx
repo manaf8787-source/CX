@@ -69,6 +69,26 @@ export function ShopperWorkflowSettings() {
             }
           />
           <Toggle
+            label={t(
+              'The AI agent drafts the actions; the CX team checks and edits them',
+              'وكيل الذكاء الاصطناعي يقترح الإجراءات، وفريق CX يراجعها ويعدلها',
+            )}
+            hint={t(
+              'Off: the CX team writes the actions. Either way the owner decides each one.',
+              'عند الإيقاف: فريق CX يكتب الإجراءات. وفي الحالتين المالك يقرر كل إجراء.',
+            )}
+            checked={cfg.actionsProposedBy === 'agent'}
+            disabled={!canEdit}
+            onChange={(v) =>
+              save(
+                { actionsProposedBy: v ? 'agent' : 'cx_team' },
+                v
+                  ? { en: 'Actions proposed by: AI agent, checked by the CX team', ar: 'الإجراءات يقترحها: وكيل الذكاء الاصطناعي ويراجعها فريق CX' }
+                  : { en: 'Actions proposed by: CX team', ar: 'الإجراءات يقترحها: فريق CX' },
+              )
+            }
+          />
+          <Toggle
             label={t('A comment is required when approving', 'التعليق مطلوب عند الاعتماد')}
             hint={t('Approving with changes and rejecting always need one.', 'الاعتماد بتعديل والرفض يحتاجان تعليقاً دائماً.')}
             checked={cfg.commentOnApprove}

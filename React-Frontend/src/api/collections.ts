@@ -81,6 +81,8 @@ export const SETTING_OF: Record<string, string> = {
   'store-noticerecipients': 'notice_recipients',
   'store-productrouting': 'product_routing',
   'store-integrations': 'integrations',
+  // 30 Nov: the branches and galleries a mystery shopper visit targets (CX manager)
+  'store-msbranches': 'ms_branches',
 }
 
 /**

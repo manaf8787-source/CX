@@ -37,6 +37,11 @@ export interface ShopperWorkflowConfig {
   ownerByEnv: Record<EnvId, ShopperOwnerRole>
   /** A comment is required on every decision, approvals included (decided 24 Nov). */
   commentOnApprove: boolean
+  /**
+   * 30 Nov (owner): who proposes a case's actions. `agent`: the AI agent drafts them from the failed items and the CX team checks and
+   * edits them before the case reaches its owner. `cx_team`: the CX team writes them. A person always approves (the owner decides).
+   */
+  actionsProposedBy: 'agent' | 'cx_team'
   clocks: Record<Severity, SeverityClock>
   /** Reminder in the owner's inbox this many days before a planned date. */
   /** 24 Nov (owner): who delivers an approved training: the owner chooses (an internal 1-to-1 or L&D), or always L&D. */
@@ -66,6 +71,7 @@ export const DEFAULT_WORKFLOW: ShopperWorkflowConfig = {
   cxReviewRequired: true,
   ownerByEnv: { dub: 'envmgmt', auh: 'envmgmt', ast: 'envmgmt', ai: 'envmgmt' },
   commentOnApprove: true,
+  actionsProposedBy: 'agent',
   clocks: {
     critical: { respondDays: 1, resolveDays: 5 },
     medium: { respondDays: 3, resolveDays: 10 },
