@@ -260,4 +260,60 @@ public class MsVisitPlaceTests
         Assert.True((await r.Settings.PutAsync(Mgr, SettingKeys.ShopperWorkflow, J("""{"config":{"cxReviewRequired":true},"log":[]}"""), 0, null)).IsOk);
         Assert.Equal("agent", (await r.Cases.WorkflowAsync()).ActionsProposedBy);
     }
+
+    [Fact]
+    public async Task The_CX_side_approves_or_returns_a_submitted_visit_and_a_returned_link_gets_a_new_code()
+    {
+        var r = await Make();
+        var c = await Published(r, MsChannel.Phone);
+        var portal = (await r.Tasks.DistributeAsync(Team, Send(r, c, "auh", null))).Value!.Assignment;
+        var link = (await r.Tasks.DistributeAsync(Team, Send(r, c, "auh", null) with { Delivery = MsDelivery.WaLink })).Value!;
+        // only a submitted visit is reviewed; returning needs a note
+        Assert.Equal(Failure.Conflict, (await r.Tasks.ReviewAsync(Team, portal.Id, true, null)).Error);
+        var answers = new Dictionary<string, JsonElement> { ["greet"] = J("\"yes\""), ["tone"] = J("4") };
+        await r.Tasks.SaveMineAsync(Shop, portal.Id, answers);
+        await r.Tasks.SubmitMineAsync(Shop, portal.Id);
+        Assert.Equal(Failure.Invalid, (await r.Tasks.ReviewAsync(Team, portal.Id, false, " ")).Error);
+        var back = (await r.Tasks.ReviewAsync(Team, portal.Id, false, "Add the branch you visited")).Value!;
+        Assert.Equal((MsAssignmentStatus.Returned, (string?)null), (back.Assignment.Status, back.Token));
+        // the shopper sees the note, completes it again and submits; then it is approved and closed for the shopper
+        Assert.Equal("Add the branch you visited", (await r.Tasks.OpenMineAsync(Shop, portal.Id)).Value!.ReturnNote);
+        Assert.True((await r.Tasks.SubmitMineAsync(Shop, portal.Id)).IsOk);
+        Assert.Equal(MsAssignmentStatus.Approved, (await r.Tasks.ReviewAsync(Mgr, portal.Id, true, null)).Value!.Assignment.Status);
+        Assert.Equal(Failure.Conflict, (await r.Tasks.SaveMineAsync(Shop, portal.Id, answers)).Error);
+        // a link visit returned gets a new link; the old one stops working
+        await r.Tasks.SaveByTokenAsync(link.Token!, answers);
+        await r.Tasks.SubmitByTokenAsync(link.Token!);
+        var relink = (await r.Tasks.ReviewAsync(Team, link.Assignment.Id, false, "Answer the tone again")).Value!;
+        Assert.NotNull(relink.Token);
+        Assert.Equal(Failure.NotFound, (await r.Tasks.OpenByTokenAsync(link.Token!)).Error);
+        Assert.Equal("Answer the tone again", (await r.Tasks.OpenByTokenAsync(relink.Token!)).Value!.ReturnNote);
+    }
+
+    [Fact]
+    public async Task The_shopper_list_is_the_active_portal_shoppers_with_their_record()
+    {
+        var r = await Make();
+        var c = await Published(r, MsChannel.Phone);
+        var a = (await r.Tasks.DistributeAsync(Team, Send(r, c, "auh", null))).Value!.Assignment;
+        await r.Tasks.SaveMineAsync(Shop, a.Id, new Dictionary<string, JsonElement> { ["greet"] = J("\"yes\""), ["tone"] = J("4") });
+        await r.Tasks.SubmitMineAsync(Shop, a.Id);
+        var row = Assert.Single((await r.Tasks.ShoppersAsync(Team)).Value!);
+        Assert.Equal(("u-shop", 1, 1, 1), (row.Id, row.Sent, row.Completed, row.OnTime));
+        Assert.Equal(Failure.Forbidden, (await r.Tasks.ShoppersAsync(Shop)).Error);
+    }
+
+    [Fact]
+    public async Task Without_the_review_the_CX_team_inbox_asks_to_check_the_drafted_actions()
+    {
+        var r = await Make();
+        await Workflow(r, "agent", review: false);
+        var c = await Published(r, MsChannel.Phone);
+        var a = (await r.Tasks.DistributeAsync(Team, Send(r, c, "auh", null))).Value!.Assignment;
+        await FailCritically(r, a.Id);
+        // the inbox reads the cases through the case service (the store argument is not what it lists)
+        var inbox = new ShopperCaseInboxSource(new PgShopperCaseStore(new InMemoryDocs()), r.Cases);
+        Assert.Contains(await inbox.ItemsAsync(Team, r.Clock.Now), i => i.Id.StartsWith("shopper:actions:"));
+        Assert.Empty(await inbox.ItemsAsync(LeadAuh, r.Clock.Now));
+    }
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { CheckCircle2, ClipboardCheck, FileText, Gavel, Image, Mic, MessageSquare, ShieldCheck, Undo2, UserRound, XCircle } from 'lucide-react'
+import { CheckCircle2, ClipboardCheck, FileText, Gavel, Image, Mic, MessageSquare, Pencil, Plus, ShieldCheck, Trash2, Undo2, UserRound, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { useI18n } from '@/i18n'
 import { useRole } from '@/auth/RoleContext'
@@ -10,13 +10,14 @@ import { isInformedOnly } from '@/auth/permissions'
 import { auditStep } from '@/data/auditLog'
 import {
   useAdvanceShopperCase,
+  useChangeShopperActions,
   useDecideShopperCaseAction,
   useMarkShopperActionDone,
   useReviewShopperCase,
   useScheduleLdTraining,
   useShopperCases,
 } from '@/services/queries'
-import { awaitingCxReview, isCxSide, isShopperOwner, ownerLabel, readyToClose, shopperCategory, withOwner } from '@/data/shopperInbox'
+import { awaitingCxReview, isCxSide, isShopperOwner, ownerLabel, readyToClose, shopperCategory, withCx, withOwner } from '@/data/shopperInbox'
 import { caseDue, kindConfig, useShopperWorkflow, type ShopperWorkflowConfig } from '@/data/shopperWorkflow'
 import { SEVERITY_TONE } from '@/lib/status'
 import { cn } from '@/lib/utils'
@@ -26,6 +27,8 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import type { ActionInput } from '@/api/shopperCases'
 import { StatusBadge } from '@/components/common/StatusBadge'
 import { ProductTag } from '@/components/common/Chip'
 import { EmptyState } from '@/components/common/EmptyState'
@@ -94,6 +97,11 @@ export default function ShopperCases({ only }: { only?: string } = {}) {
   const [planning, setPlanning] = useState<{ c: ShopperCase; p: ShopperProposedAction } | null>(null)
   const scheduleLd = useScheduleLdTraining()
   const [viewing, setViewing] = useState<{ c: ShopperCase; e: Evidence } | null>(null)
+  // 30 Nov (owner): the CX side changes the proposed actions while the case is still with it
+  const changeActions = useChangeShopperActions()
+  const [editing, setEditing] = useState<{ c: ShopperCase; p?: ShopperProposedAction } | null>(null)
+  const myTitle = role.id === 'cxmgr' ? 'CX manager' : 'CX team'
+  const onChangeError = (e: unknown) => toast.error((e as Error).message)
   const isLd = role.id === 'ld'
   const isHrOfficer = role.id === 'hrofficer'
   const { config: cfg } = useShopperWorkflow()
@@ -112,7 +120,7 @@ export default function ShopperCases({ only }: { only?: string } = {}) {
         ? c.proposedActions.some((p) => p.deliveredBy === 'ld')
         : isHrOfficer
           ? c.proposedActions.some((p) => !!p.hr)
-          : cx || !awaitingCxReview(c, cfg),
+          : cx || (!awaitingCxReview(c, cfg) && c.actionsReady !== false),
     )
 
   useEffect(() => {
@@ -261,7 +269,7 @@ export default function ShopperCases({ only }: { only?: string } = {}) {
                             <Undo2 aria-hidden />
                             {t('Ask for more evidence', 'اطلب أدلة إضافية')}
                           </Button>
-                          <Button size="sm" onClick={() => setReviewing({ c, approve: true })}>
+                          <Button size="sm" disabled={!c.proposedActions.length} onClick={() => setReviewing({ c, approve: true })}>
                             <ShieldCheck aria-hidden />
                             {t('Evidence is good, send to the owner', 'الأدلة سليمة، أرسلها للمالك')}
                           </Button>
@@ -286,10 +294,38 @@ export default function ShopperCases({ only }: { only?: string } = {}) {
                     <section className="flex flex-col gap-2" aria-label={t('Proposed actions', 'الإجراءات المقترحة')}>
                       <h3 className="t-ui-strong">{t('Proposed actions', 'الإجراءات المقترحة')}</h3>
                       <p className="text-xs text-muted-foreground">
-                        {cfg.actionsProposedBy === 'agent'
+                        {(c.actionsProposedBy ?? cfg.actionsProposedBy) === 'agent'
                           ? t('Drafted by the AI agent, checked by the CX team.', 'اقترحها وكيل الذكاء الاصطناعي وراجعها فريق CX.')
                           : t('Written by the CX team.', 'كتبها فريق CX.')}
                       </p>
+                      {cx && withCx(c, cfg) && (
+                        <div className="flex flex-wrap items-center gap-2">
+                          {!c.proposedActions.length && (
+                            <span className="text-sm text-foreground">
+                              {t('Add at least one action before the case goes to its owner.', 'أضف إجراءً واحداً على الأقل قبل أن تذهب الحالة إلى مالكها.')}
+                            </span>
+                          )}
+                          <Button size="sm" variant="outline" onClick={() => setEditing({ c })}>
+                            <Plus aria-hidden />
+                            {t('Add an action', 'أضف إجراءً')}
+                          </Button>
+                          {!cfg.cxReviewRequired && c.actionsReady === false && (
+                            <Button
+                              size="sm"
+                              disabled={!c.proposedActions.length || changeActions.isPending}
+                              onClick={() =>
+                                changeActions.mutate(
+                                  { op: 'confirm', caseId: c.id, by: myTitle },
+                                  { onSuccess: () => toast.success(t('Sent to the owner; it is in their inbox.', 'أُرسلت للمالك؛ وهي في صندوقه.')), onError: onChangeError },
+                                )
+                              }
+                            >
+                              <ShieldCheck aria-hidden />
+                              {t('Actions checked, send to the owner', 'تمت مراجعة الإجراءات، أرسلها للمالك')}
+                            </Button>
+                          )}
+                        </div>
+                      )}
                       <ol className="flex flex-col">
                         {c.proposedActions.map((p) => {
                           const k = kindConfig(cfg, p.kind)
@@ -317,8 +353,32 @@ export default function ShopperCases({ only }: { only?: string } = {}) {
                                       {t('Why', 'لماذا')}: {L(p.why)}
                                     </span>
                                   )}
+                                  {(p.proposedBy || p.editedBy) && (
+                                    <span className="text-xs text-muted-foreground">
+                                      {p.proposedBy === 'agent' ? t('Drafted by the AI agent', 'صاغها وكيل الذكاء الاصطناعي') : p.proposedBy === 'cx_team' ? t('Written by the CX team', 'كتبها فريق CX') : null}
+                                      {p.editedBy && <> · {t('edited by the', 'عدّلها')} {p.editedBy}</>}
+                                    </span>
+                                  )}
                                 </div>
                                 <span className="flex flex-wrap items-center gap-2">
+                                  {cx && withCx(c, cfg) && p.decision === 'pending' && (
+                                    <>
+                                      <Button size="sm" variant="ghost" onClick={() => setEditing({ c, p })} aria-label={t(`Edit action ${p.n}`, `عدّل الإجراء ${p.n}`)}>
+                                        <Pencil aria-hidden />
+                                        {t('Edit', 'تعديل')}
+                                      </Button>
+                                      <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        aria-label={t(`Remove action ${p.n}`, `احذف الإجراء ${p.n}`)}
+                                        disabled={changeActions.isPending}
+                                        onClick={() => changeActions.mutate({ op: 'remove', caseId: c.id, n: p.n, by: myTitle }, { onError: onChangeError })}
+                                      >
+                                        <Trash2 aria-hidden />
+                                        {t('Remove', 'حذف')}
+                                      </Button>
+                                    </>
+                                  )}
                                   <StatusBadge tone={p.doneAt ? 'success' : DECISION[p.decision].tone} dot>
                                     {p.doneAt ? t('Done', 'منجز') : L(DECISION[p.decision].label)}
                                   </StatusBadge>
@@ -454,6 +514,28 @@ export default function ShopperCases({ only }: { only?: string } = {}) {
         />
       )}
       {viewing && <EvidenceDialog c={viewing.c} e={viewing.e} onClose={() => setViewing(null)} />}
+      {editing && (
+        <ActionDialog
+          p={editing.p}
+          cfg={cfg}
+          onCancel={() => setEditing(null)}
+          onSave={(action) => {
+            const target = editing
+            changeActions.mutate(
+              target.p
+                ? { op: 'edit', caseId: target.c.id, n: target.p.n, action, by: myTitle }
+                : { op: 'add', caseId: target.c.id, action, by: myTitle },
+              {
+                onSuccess: () => {
+                  setEditing(null)
+                  toast.success(target.p ? t('Action changed', 'عُدّل الإجراء') : t('Action added', 'أُضيف الإجراء'))
+                },
+                onError: onChangeError,
+              },
+            )
+          }}
+        />
+      )}
       {reviewing && (
         <NoteDialog
           title={reviewing.approve ? t('Send to the owner', 'أرسل للمالك') : t('Ask for more evidence', 'اطلب أدلة إضافية')}
@@ -740,6 +822,96 @@ function NoteDialog({
 }
 
 /** L&D plans a training sent to it: the date and how (who attends, who gives it, where). */
+/** 30 Nov (owner): add or edit a proposed action while the case is with the CX side: the kind, the action, and why (optional). */
+function ActionDialog({
+  p,
+  cfg,
+  onCancel,
+  onSave,
+}: {
+  p?: ShopperProposedAction
+  cfg: ShopperWorkflowConfig
+  onCancel: () => void
+  onSave: (a: ActionInput) => void
+}) {
+  const { t, L } = useI18n()
+  const kinds = cfg.actionKinds.filter((k) => k.active || k.key === p?.kind)
+  const [kind, setKind] = useState<ActionInput['kind'] | ''>(p?.kind ?? '')
+  const [en, setEn] = useState(p?.text.en ?? '')
+  const [ar, setAr] = useState(p?.text.ar ?? '')
+  const [whyEn, setWhyEn] = useState(p?.why?.en ?? '')
+  const [whyAr, setWhyAr] = useState(p?.why?.ar ?? '')
+  const [tried, setTried] = useState(false)
+  const ok = !!kind && !!(en.trim() || ar.trim())
+  return (
+    <Dialog open onOpenChange={(o) => !o && onCancel()}>
+      <DialogContent className="sm:max-w-lg">
+        <form
+          className="flex flex-col gap-5"
+          onSubmit={(e) => {
+            e.preventDefault()
+            setTried(true)
+            if (!ok || !kind) return
+            const why = whyEn.trim() || whyAr.trim() ? { en: whyEn.trim(), ar: whyAr.trim() } : undefined
+            onSave({ kind, text: { en: en.trim(), ar: ar.trim() }, ...(why ? { why } : {}) })
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{p ? t(`Edit action ${p.n}`, `عدّل الإجراء ${p.n}`) : t('Add an action', 'أضف إجراءً')}</DialogTitle>
+            <DialogDescription>
+              {t('The owner decides each action after the CX side has checked them.', 'يقرر المالك كل إجراء بعد أن يراجعها فريق CX.')}
+            </DialogDescription>
+          </DialogHeader>
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="font-medium text-foreground">
+              {t('Kind of action', 'نوع الإجراء')} {t('(required)', '(مطلوب)')}
+            </span>
+            <Select value={kind} onValueChange={(v) => setKind(v as ActionInput['kind'])}>
+              <SelectTrigger className="w-full" aria-invalid={tried && !kind}>
+                <SelectValue placeholder={t('Select…', 'اختر…')} />
+              </SelectTrigger>
+              <SelectContent>
+                {kinds.map((k) => (
+                  <SelectItem key={k.key} value={k.key}>
+                    {L(k.label)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="font-medium text-foreground">{t('The action (English)', 'الإجراء (بالإنجليزية)')}</span>
+            <Textarea rows={2} value={en} onChange={(e) => setEn(e.target.value)} aria-invalid={tried && !en.trim() && !ar.trim()} />
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="font-medium text-foreground">{t('The action (Arabic)', 'الإجراء (بالعربية)')}</span>
+            <Textarea rows={2} dir="rtl" value={ar} onChange={(e) => setAr(e.target.value)} aria-invalid={tried && !en.trim() && !ar.trim()} />
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="font-medium text-foreground">{t('Why (optional, English)', 'لماذا (اختياري، بالإنجليزية)')}</span>
+            <Input value={whyEn} onChange={(e) => setWhyEn(e.target.value)} />
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="font-medium text-foreground">{t('Why (optional, Arabic)', 'لماذا (اختياري، بالعربية)')}</span>
+            <Input dir="rtl" value={whyAr} onChange={(e) => setWhyAr(e.target.value)} />
+          </label>
+          {tried && !ok && (
+            <span className="text-xs text-(--status-error-text)">
+              {t('Choose the kind and write the action in at least one language.', 'اختر النوع واكتب الإجراء بلغة واحدة على الأقل.')}
+            </span>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onCancel}>
+              {t('Cancel', 'إلغاء')}
+            </Button>
+            <Button type="submit">{p ? t('Save the change', 'احفظ التعديل') : t('Add', 'أضف')}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 function PlanDialog({ p, onCancel, onSave }: { p: ShopperProposedAction; onCancel: () => void; onSave: (v: { date: string; note: string }) => void }) {
   const { t, L } = useI18n()
   const [date, setDate] = useState(p.plannedFor ?? '')

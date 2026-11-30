@@ -264,6 +264,10 @@ export interface ShopperCase {
   visit?: ShopperVisit
   /** 24 Nov (owner): the CX manager checks the evidence before the case reaches its owner. */
   cxReview?: { by: string; at: string; note?: string; returned?: boolean }
+  /** 30 Nov (owner): who proposed the actions of a case a visit opened (server). */
+  actionsProposedBy?: 'agent' | 'cx_team'
+  /** 30 Nov: false while the CX side has not checked the actions yet; the owner sees the case only after. Absent on older cases. */
+  actionsReady?: boolean
 }
 
 /** The kind of a proposed action decides what the owner must give when approving: a training date, a session date, a deadline. */
@@ -292,6 +296,9 @@ export interface ShopperProposedAction {
   /** 29 Nov (owner): an approved "HR referral" goes to the HR officer, who records what HR did and marks it done. */
   /** `escalated`: the owner sent an action of another kind to HR (attitude or conduct), 29 Nov. */
   hr?: { status: 'referred' | 'done'; at: string; by?: string; doneAt?: string; escalated?: boolean }
+  /** 30 Nov: drafted by the AI agent or written by the CX team; `editedBy` is the CX title that changed a drafted action. */
+  proposedBy?: 'agent' | 'cx_team'
+  editedBy?: string
 }
 
 export interface ShopperVisit {

@@ -50,6 +50,8 @@ builder.Services.AddSingleton<SurveyAppService>();
 builder.Services.AddSingleton<InteractionsTimeline>();
 builder.Services.AddSingleton<IProductSurveySender, NoProductSurveySender>();
 builder.Services.AddSingleton<ProductEventService>();
+builder.Services.AddSingleton<WalletWatchService>();
+builder.Services.AddHostedService<PsiCx.Api.Controllers.WalletWatchWorker>();
 builder.Services.AddSingleton<IHrSurveySender, NoHrSurveySender>();
 builder.Services.AddSingleton(new HrSurveyOptions(builder.Configuration["Integrations:HrSurveys:Secret"] ?? "dev-only-hr-survey-secret", builder.Configuration["Integrations:HrSurveys:LinkBase"] ?? "https://cx.psi.example/s/"));
 builder.Services.AddSingleton<HrSurveyService>();

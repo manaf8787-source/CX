@@ -96,6 +96,8 @@ export interface MsAssignment {
   status: MsAssignmentStatus
   score?: number
   criticalFails?: number
+  /** 30 Nov: the CX side's note when it approved or returned the visit (server). */
+  reviewNote?: string
 }
 
 // --- Voice of Customer (Settings and reference §C) -------------------------

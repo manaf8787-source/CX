@@ -67,6 +67,7 @@ GET /api/v1/ms/my-tasks
 GET /api/v1/ms/my-tasks/{}
 GET /api/v1/ms/scenarios
 GET /api/v1/ms/scenarios/{}
+GET /api/v1/ms/shoppers
 GET /api/v1/ms/t/{}
 GET /api/v1/notifications
 GET /api/v1/patterns
@@ -140,6 +141,7 @@ POST /api/v1/investigations/{}/return
 POST /api/v1/invitations/accept
 POST /api/v1/ms/assignments
 POST /api/v1/ms/assignments/import
+POST /api/v1/ms/assignments/{}/review
 POST /api/v1/ms/cases/import
 POST /api/v1/ms/cases/{}/actions
 POST /api/v1/ms/cases/{}/actions/confirm

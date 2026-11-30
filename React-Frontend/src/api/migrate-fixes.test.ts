@@ -124,6 +124,19 @@ run('move corrective actions and investigations into the fix engine', () => {
     const onServerCases = (await api.get<unknown[]>('/ms/cases')).length
     if (onServerCases === 0 && cases.length) await api.post('/ms/cases/import', { cases })
     console.log(onServerCases === 0 ? `moved ${cases.length} mystery shopper cases` : `the server already held mystery shopper cases: nothing moved`)
+    // 30 Nov: the visits the screens kept (ms-assignments) move to /ms/assignments, ids kept. The server skips a row whose checklist is
+    // not on the server or whose id it already holds, and lists the rows with no environment for the CX manager to fix.
+    const visits = (await read('ms-assignments')) as { id: string; checklistId: string; scenarioId?: string; shopperId: string; dueAt: string; delivery?: string; sentAt?: string; status?: string; score?: number; envId?: string; product?: string; branchId?: string }[]
+    if (visits.length) {
+      const rep = await api.post<{ imported: number; skipped: number; missingEnvironment: string[] }>(
+        '/ms/assignments/import',
+        visits.map((v) => ({
+          id: v.id, checklistId: v.checklistId, scenarioId: v.scenarioId || null, shopperId: v.shopperId, dueAt: v.dueAt, delivery: v.delivery ?? null,
+          sentAt: v.sentAt ?? null, status: v.status ?? null, score: v.score ?? null, envId: v.envId ?? null, product: v.product ?? null, branchId: v.branchId ?? null,
+        })),
+      )
+      console.log(`mystery shopper visits: moved ${rep.imported}, skipped ${rep.skipped}` + (rep.missingEnvironment.length ? `; without an environment (fix the place): ${rep.missingEnvironment.join(', ')}` : ''))
+    } else console.log('no mystery shopper visits kept on the screens: nothing moved')
     // 29 Nov: checklists and scenarios built in the portal move to /ms, keeping their ids. Published ones are published again (the
     // server checks them); drafts, sent back and waiting ones arrive as drafts; replaced (retired) versions are not moved.
     const { checklistInput } = await import('../data/msBuilder')

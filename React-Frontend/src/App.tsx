@@ -53,6 +53,7 @@ const Voc = lazy(pageLoaders.voc)
 const Ld = lazy(pageLoaders.ld)
 const Performance = lazy(() => import('./pages/Performance'))
 const Gifts = lazy(() => import('./pages/Gifts'))
+const ShopperTaskLink = lazy(() => import('./pages/ShopperTaskLink'))
 const CxReports = lazy(() => import('./pages/CxReports'))
 const SalesAgents = lazy(() => import('./pages/agents/SalesAgents'))
 const SupportAgents = lazy(() => import('./pages/agents/SupportAgents'))
@@ -96,6 +97,15 @@ export default function App() {
                       element={
                         <Suspense fallback={<FullPageLoading />}>
                           <Login />
+                        </Suspense>
+                      }
+                    />
+                    {/* 30 Nov: the page a mystery shopper link opens, with no sign-in */}
+                    <Route
+                      path="/task/:token"
+                      element={
+                        <Suspense fallback={<FullPageLoading />}>
+                          <ShopperTaskLink />
                         </Suspense>
                       }
                     />

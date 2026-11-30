@@ -38,7 +38,11 @@ export const isCxSide = (role: RoleId) => role === 'cxmgr' || role === 'cxteam'
 export const awaitingCxReview = (c: ShopperCase, cfg: ShopperWorkflowConfig) => cfg.cxReviewRequired && c.status === 'open'
 
 /** The owner can work on it: checked by the CX manager, or the check is switched off. */
-export const withOwner = (c: ShopperCase, cfg: ShopperWorkflowConfig) => c.status === 'owner_decision' || (!cfg.cxReviewRequired && c.status === 'open')
+export const withOwner = (c: ShopperCase, cfg: ShopperWorkflowConfig) =>
+  (c.status === 'owner_decision' || (!cfg.cxReviewRequired && c.status === 'open')) && c.actionsReady !== false
+
+/** 30 Nov: still with the CX side (waiting for the review, or for its actions to be checked): the proposed actions can change. */
+export const withCx = (c: ShopperCase, cfg: ShopperWorkflowConfig) => c.status === 'open' && !withOwner(c, cfg)
 
 /** Every approved or modified action is done: the CX manager can close the case. */
 export const readyToClose = (c: ShopperCase, cfg: ShopperWorkflowConfig) =>
@@ -69,6 +73,24 @@ export function shopperInboxItems(
     // the owner marks done what the owner delivers; a training sent to L&D is L&D's to mark
     // an HR referral is the HR officer's to mark (29 Nov)
     const toDo = approved.filter((p) => p.deliveredBy !== 'ld' && !p.hr)
+    // 30 Nov: with the CX manager's review switched off, the CX side still checks the actions of a case a visit opened
+    if ((role === 'cxmgr' || role === 'cxteam') && !cfg.cxReviewRequired && c.status === 'open' && c.actionsReady === false) {
+      out.push({
+        id: `shopper:actions:${c.id}`,
+        kind: 'approve',
+        text: b(
+          `Mystery shopper: check the proposed actions, then send to the owner · ${cat.en} · ${where} (${c.visitScorePct}%)`,
+          `التسوق السري: راجع الإجراءات المقترحة ثم أرسلها للمالك · ${cat.ar} · ${where} (${c.visitScorePct}%)`,
+        ),
+        daysLeft: daysTo(due.respondDueAt, now),
+        unit: 'd',
+        who: b('CX team, then the owner', 'فريق CX ثم المالك'),
+        priority: prio,
+        target: `/settings/mystery-shopper?tab=cases&case=${c.id}`,
+        critical: c.severity === 'critical',
+      })
+      continue
+    }
     if (role === 'cxmgr') {
       if (awaitingCxReview(c, cfg) && !c.cxReview?.returned) {
         out.push({

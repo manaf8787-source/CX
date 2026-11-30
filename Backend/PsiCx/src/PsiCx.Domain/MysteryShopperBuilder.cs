@@ -13,7 +13,8 @@ public enum MsAccept { Photo, Document, Audio }
 
 public enum MsDelivery { WaFlow, WaLink, SmsLink, EmailLink, Portal }
 
-public enum MsAssignmentStatus { Sent, InProgress, Submitted }
+/// <summary>30 Nov: the CX side reviews a submitted visit: approved (final) or returned to the shopper to complete again.</summary>
+public enum MsAssignmentStatus { Sent, InProgress, Submitted, Approved, Returned }
 
 /// <summary>Either language may be left out (at least one is needed); the service stores a missing one as empty text.</summary>
 public sealed record MsOption(string Id, string? LabelEn, string? LabelAr, int Score, bool Fails);
@@ -51,6 +52,7 @@ public sealed record MsScenarioInput(string? TitleEn, string? TitleAr, string? T
 public sealed record MsAssignment(
     string Id, string ChecklistId, string? ScenarioId, string ShopperId, DateTimeOffset DueAt, MsDelivery Delivery, string? TokenHash, DateTimeOffset? TokenExpiresAt,
     MsAssignmentStatus Status, DateTimeOffset CreatedAt, string CreatedBy, DateTimeOffset? SubmittedAt, int? Score, bool CriticalFailure, IReadOnlyList<string>? CriticalQuestionIds, string? Severity,
-    string EnvId = "", string Product = "", string? BranchId = null, Bi? BranchName = null);
+    string EnvId = "", string Product = "", string? BranchId = null, Bi? BranchName = null,
+    string? ReviewNote = null, string? ReviewedBy = null, DateTimeOffset? ReviewedAt = null);
 
 public sealed record MsAnswer(string AssignmentId, string QuestionId, JsonElement Value, DateTimeOffset AnsweredAt);

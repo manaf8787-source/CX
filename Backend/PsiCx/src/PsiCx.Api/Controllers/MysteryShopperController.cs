@@ -92,6 +92,16 @@ public sealed class MysteryShopperController(MsChecklistService checklists, MsSc
     [HttpGet("assignments")]
     public async Task<IActionResult> Assignments([FromQuery] MsAssignmentStatus? status, [FromQuery] string? envId, CancellationToken ct) => this.ToActionResult(await tasks.ListAsync(me.Actor, status, ct, envId));
 
+    public sealed record ReviewRequest(bool Approve, string? Note);
+
+    /// <summary>30 Nov: the CX side approves a submitted visit, or returns it to the shopper with a note (a link delivery gets a new link).</summary>
+    [HttpPost("assignments/{id}/review")]
+    public async Task<IActionResult> ReviewAssignment(string id, [FromBody] ReviewRequest b, CancellationToken ct) => this.ToActionResult(await tasks.ReviewAsync(me.Actor, id, b.Approve, b.Note, ct));
+
+    /// <summary>30 Nov: the shoppers a visit can go to (active portal users with the Shopper role) and their record.</summary>
+    [HttpGet("shoppers")]
+    public async Task<IActionResult> Shoppers(CancellationToken ct) => this.ToActionResult(await tasks.ShoppersAsync(me.Actor, ct));
+
     /// <summary>One time: the rows the screens kept as the collection ms-assignments, ids kept; the report lists the rows without an environment.</summary>
     [HttpPost("assignments/import")]
     public async Task<IActionResult> ImportAssignments([FromBody] List<MsAssignmentImportRow> rows, CancellationToken ct) => this.ToActionResult(await tasks.ImportAsync(me.Actor, rows ?? [], ct));

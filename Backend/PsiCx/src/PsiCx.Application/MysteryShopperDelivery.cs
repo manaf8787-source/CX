@@ -15,6 +15,9 @@ public sealed record MsAssignmentImportRow(string Id, string ChecklistId, string
 
 public sealed record MsAssignmentImportReport(int Imported, int Skipped, IReadOnlyList<string> MissingEnvironment);
 
+/// <summary>30 Nov: a shopper as the distribution form lists them: an active portal user with the Shopper role, and their record so far.</summary>
+public sealed record MsShopperRow(string Id, string Name, string Email, bool Active, int Sent, int Completed, int OnTime);
+
 /// <summary>The task and, for the link modes only, the token: shown once to whoever sends the message, stored as a hash.</summary>
 public sealed record MsDistributed(MsAssignment Assignment, string? Token);
 
@@ -25,7 +28,7 @@ public sealed record MsTaskScenario(string TitleEn, string TitleAr);
 /// <summary>30 Nov: the target area (environment and branch names) is shown so the shopper knows where to go; never the score or the critical flag.</summary>
 public sealed record MsTaskView(
     string AssignmentId, string NameEn, string NameAr, MsChannel Channel, MsTaskScenario? Scenario, DateTimeOffset DueAt, MsAssignmentStatus Status,
-    IReadOnlyList<MsTaskQuestion> Questions, IReadOnlyDictionary<string, JsonElement> Answers, Bi? EnvName = null, Bi? BranchName = null);
+    IReadOnlyList<MsTaskQuestion> Questions, IReadOnlyDictionary<string, JsonElement> Answers, Bi? EnvName = null, Bi? BranchName = null, string? ReturnNote = null);
 
 public sealed record MsSubmitResult(int? Score, bool CriticalFailure, string Severity);
 
@@ -135,6 +138,53 @@ public sealed class MsAssignmentService(IMsAssignmentStore store, IMsChecklistSt
     private async Task<Dictionary<string, JsonElement>> AnswerMapAsync(string assignmentId, CancellationToken ct) =>
         (await store.AnswersAsync(assignmentId, ct)).ToDictionary(x => x.QuestionId, x => x.Value);
 
+    /// <summary>The shoppers the CX side sends visits to: active portal users with the Shopper role (invited by the Super admin), with their record.</summary>
+    public async Task<ServiceResult<IReadOnlyList<MsShopperRow>>> ShoppersAsync(Actor? actor, CancellationToken ct = default)
+    {
+        var g = await gate.CxSideAsync(actor, ct);
+        if (!g.IsOk) return Fail<IReadOnlyList<MsShopperRow>>(g.Error!.Value, g.Message!);
+        var all = await store.ListAsync(ct);
+        var rows = (await users.ListAsync(ct)).Where(u => u.RoleId == RoleId.Shopper && u.Status != UserStatus.Invited).Select(u =>
+        {
+            var mine = all.Where(a => a.ShopperId == u.Id).ToList();
+            var done = mine.Where(a => a.SubmittedAt is not null).ToList();
+            return new MsShopperRow(u.Id, u.Name, u.Email, u.Status == UserStatus.Active, mine.Count, done.Count, done.Count(a => a.SubmittedAt <= a.DueAt));
+        }).OrderBy(r => r.Name).ToList();
+        return ServiceResult<IReadOnlyList<MsShopperRow>>.Ok(rows);
+    }
+
+    /// <summary>
+    /// 30 Nov: the CX side reviews a submitted visit. Approved is final. Returned goes back to the shopper with the note, to complete again;
+    /// a link delivery gets a new link (shown once, like the first). The case a critical visit opened is not touched (one case per visit).
+    /// </summary>
+    public async Task<ServiceResult<MsDistributed>> ReviewAsync(Actor? actor, string id, bool approve, string? note, CancellationToken ct = default)
+    {
+        var g = await gate.CxSideAsync(actor, ct);
+        if (!g.IsOk) return Fail<MsDistributed>(g.Error!.Value, g.Message!);
+        var a = await store.GetAsync(id, ct);
+        if (a is null || !Sees(actor!, a)) return Fail<MsDistributed>(Failure.NotFound, "No such task.");
+        if (a.Status != MsAssignmentStatus.Submitted) return Fail<MsDistributed>(Failure.Conflict, "Only a submitted visit is reviewed.");
+        var text = note?.Trim();
+        if (!approve && string.IsNullOrEmpty(text)) return Fail<MsDistributed>(Failure.Invalid, "Say what the shopper should complete.");
+        if (text is { Length: > 2000 }) return Fail<MsDistributed>(Failure.Invalid, "Keep the note under 2,000 characters.");
+        var now = clock.UtcNow;
+        string? token = !approve && IsLink(a.Delivery) ? NewToken() : null;
+        var next = a with
+        {
+            Status = approve ? MsAssignmentStatus.Approved : MsAssignmentStatus.Returned,
+            ReviewNote = string.IsNullOrEmpty(text) ? null : text, ReviewedBy = actor!.UserId, ReviewedAt = now, BranchName = null,
+            TokenHash = token is null ? a.TokenHash : InviteToken.Hash(token),
+            TokenExpiresAt = token is null ? a.TokenExpiresAt : (a.DueAt > now ? a.DueAt : now.AddDays(1)) + TokenGrace,
+        };
+        await store.UpdateAsync(next, ct);
+        var c = await checklists.GetAsync(a.ChecklistId, ct);
+        var name = c is null ? a.ChecklistId : c.NameEn.Length > 0 ? c.NameEn : c.NameAr;
+        await audit.RecordAsync(actor, AuditKind.Action, approve
+            ? new Bi($"Mystery shopper visit '{name}' ({a.Id}) approved", $"اعتُمدت زيارة التسوق السري '{name}' ({a.Id})")
+            : new Bi($"Mystery shopper visit '{name}' ({a.Id}) returned to the shopper · \"{text}\"", $"أُعيدت زيارة التسوق السري '{name}' ({a.Id}) للمتسوق · \"{text}\""), MsChecklistService.Path, ct);
+        return ServiceResult<MsDistributed>.Ok(new MsDistributed(Named(next, await BranchesAsync(ct)), token));
+    }
+
     private static string MsWire(MsDelivery d) => d switch
     {
         MsDelivery.WaFlow => "wa_flow", MsDelivery.WaLink => "wa_link", MsDelivery.SmsLink => "sms_link", MsDelivery.EmailLink => "email_link", _ => "portal",
@@ -188,7 +238,7 @@ public sealed class MsAssignmentService(IMsAssignmentStore store, IMsChecklistSt
     {
         if (string.IsNullOrWhiteSpace(token)) return Fail<MsAssignment>(Failure.NotFound, "This link is not valid.");
         var a = await store.GetByTokenHashAsync(InviteToken.Hash(token.Trim()), ct);
-        if (a is null || a.Status == MsAssignmentStatus.Submitted) return Fail<MsAssignment>(Failure.NotFound, "This link is not valid.");
+        if (a is null || a.Status is MsAssignmentStatus.Submitted or MsAssignmentStatus.Approved) return Fail<MsAssignment>(Failure.NotFound, "This link is not valid.");
         if (a.TokenExpiresAt is { } exp && clock.UtcNow > exp) return Fail<MsAssignment>(Failure.NotFound, "This link has expired.");
         return ServiceResult<MsAssignment>.Ok(a);
     }
@@ -211,7 +261,7 @@ public sealed class MsAssignmentService(IMsAssignmentStore store, IMsChecklistSt
         var answers = MsDynamic.Effective(c.Questions, await AnswerMapAsync(a.Id, ct));
         var envName = string.IsNullOrEmpty(a.EnvId) ? null : MsBranches.EnvNameBi(a.EnvId);
         var branch = MsBranches.Find(await BranchesAsync(ct), a.BranchId)?.Name;
-        return new MsTaskView(a.Id, c.NameEn, c.NameAr, c.Channel, sc is null ? null : new MsTaskScenario(sc.TitleEn, sc.TitleAr), a.DueAt, a.Status, qs, answers, envName, branch);
+        return new MsTaskView(a.Id, c.NameEn, c.NameAr, c.Channel, sc is null ? null : new MsTaskScenario(sc.TitleEn, sc.TitleAr), a.DueAt, a.Status, qs, answers, envName, branch, a.Status == MsAssignmentStatus.Returned ? a.ReviewNote : null);
     }
 
     public async Task<ServiceResult<MsTaskView>> OpenByTokenAsync(string token, CancellationToken ct = default)
@@ -256,7 +306,7 @@ public sealed class MsAssignmentService(IMsAssignmentStore store, IMsChecklistSt
     /// </summary>
     private async Task<ServiceResult<MsTaskView>> SaveCoreAsync(MsAssignment a, IReadOnlyDictionary<string, JsonElement> posted, CancellationToken ct)
     {
-        if (a.Status == MsAssignmentStatus.Submitted) return Fail<MsTaskView>(Failure.Conflict, "This task is already submitted.");
+        if (a.Status is MsAssignmentStatus.Submitted or MsAssignmentStatus.Approved) return Fail<MsTaskView>(Failure.Conflict, "This task is already submitted.");
         var c = (await checklists.GetAsync(a.ChecklistId, ct))!;
         var problems = new List<string>();
         var map = await AnswerMapAsync(a.Id, ct);
@@ -280,7 +330,7 @@ public sealed class MsAssignmentService(IMsAssignmentStore store, IMsChecklistSt
     /// <summary>Required visible questions must be answered. Score and critical failures are recomputed here from the stored answers; a score sent by the page is never read.</summary>
     private async Task<ServiceResult<MsSubmitResult>> SubmitCoreAsync(MsAssignment a, CancellationToken ct)
     {
-        if (a.Status == MsAssignmentStatus.Submitted) return Fail<MsSubmitResult>(Failure.Conflict, "This task is already submitted.");
+        if (a.Status is MsAssignmentStatus.Submitted or MsAssignmentStatus.Approved) return Fail<MsSubmitResult>(Failure.Conflict, "This task is already submitted.");
         var c = (await checklists.GetAsync(a.ChecklistId, ct))!;
         var answers = MsDynamic.Effective(c.Questions, await AnswerMapAsync(a.Id, ct));
         var missing = MsDynamic.Missing(c.Questions, answers);

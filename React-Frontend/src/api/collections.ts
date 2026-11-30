@@ -1,4 +1,4 @@
-import type { CorrectiveAction, DetractorCallItem, Investigation, ShopperCase, Signal } from '../types'
+import type { CorrectiveAction, DetractorCallItem, Investigation, MsAssignment, MsShopper, ShopperCase, Signal } from '../types'
 import type { AuditEntry } from '../data/auditLog'
 import { api, ApiError } from './client'
 import { getToken } from './token'
@@ -36,6 +36,9 @@ export const boot = {
   investigations: [] as Investigation[],
   /** 29 Nov: the mystery shopper cases (GET /ms/cases), see api/shopperCases.ts. */
   shopperCases: [] as ShopperCase[],
+  /** 30 Nov: mystery shopper visits and shoppers on the server (GET /ms/assignments or /ms/my-tasks, /ms/shoppers), see api/msAssignments.ts. */
+  msAssignments: [] as MsAssignment[],
+  msShoppers: [] as MsShopper[],
   /** 29 Nov: checklists and scenarios built in the portal, as the server keeps them (data/msBuilder.ts converts them). */
   msChecklists: [] as unknown[],
   msScenarios: [] as unknown[],
@@ -164,6 +167,8 @@ export async function hydrateFromApi(): Promise<void> {
   await loadEngine()
   const { loadShopperCases } = await import('./shopperCases')
   await loadShopperCases()
+  const { loadMsAssignments } = await import('./msAssignments')
+  await loadMsAssignments()
   // the builder is open to the CX side and to people given access; anyone else gets 403 and an empty list
   const [msChecklists, msScenarios] = await Promise.all([
     api.get<unknown[]>('/ms/checklists').catch(() => [] as unknown[]),

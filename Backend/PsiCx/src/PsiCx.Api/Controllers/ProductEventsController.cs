@@ -31,3 +31,17 @@ public static class ProductKeys
                System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(System.Text.Encoding.UTF8.GetBytes(given), System.Text.Encoding.UTF8.GetBytes(key));
     }
 }
+
+/// <summary>30 Nov: every hour, the waits worked out from the Wallet's events (signals) and the relationship NPS that has come due.</summary>
+public sealed class WalletWatchWorker(WalletWatchService watch, ILogger<WalletWatchWorker> log) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromHours(1));
+        while (await timer.WaitForNextTickAsync(stoppingToken))
+        {
+            try { await watch.RunAsync(stoppingToken); }
+            catch (Exception x) when (x is not OperationCanceledException) { log.LogError(x, "Wallet watch failed"); }
+        }
+    }
+}

@@ -13,12 +13,13 @@ import { decisionAudit, proposedStamp, productOfPattern } from '../utils/audit'
 import { auditStep } from '../data/auditLog'
 import { apiEnabled } from '../api/config'
 import { applyRecord, fixApi, reloadFixes } from '../api/fixes'
+import { assignmentFromServer, cleanAnswers, msApi, taskLink } from '../api/msAssignments'
 import { detectPatternsCached } from '../utils/patterns'
 import { rulesFromConfig } from '../utils/ruleValues'
 import { invId } from '../utils/trace'
 import { useEnvScope } from './envScope'
 import { saveShopperCases } from '../data/shopperSample'
-import { caseApi } from '../api/shopperCases'
+import { caseApi, type ActionInput } from '../api/shopperCases'
 import type {
   Access,
   AiInterviewCampaign,
@@ -493,6 +494,58 @@ async function advanceShopperCase(input: { caseId: string; status: ShopperCase['
   return c
 }
 
+/**
+ * 30 Nov (owner): while the case is with the CX side, the CX team adds, edits and removes its proposed actions (the agent's drafts or
+ * their own). With the backend the server checks the case is still with CX and logs each step; in the sample the page does the same.
+ */
+type ActionChange =
+  | { op: 'add'; caseId: string; action: ActionInput; by: string }
+  | { op: 'edit'; caseId: string; n: number; action: Partial<ActionInput>; by: string }
+  | { op: 'remove'; caseId: string; n: number; by: string }
+  | { op: 'confirm'; caseId: string; by: string }
+
+async function changeShopperActions(input: ActionChange) {
+  await latency(LATENCY_MS)
+  if (apiEnabled) {
+    const r =
+      input.op === 'add'
+        ? await caseApi.addAction(input.caseId, input.action)
+        : input.op === 'edit'
+          ? await caseApi.editAction(input.caseId, input.n, input.action)
+          : input.op === 'remove'
+            ? await caseApi.removeAction(input.caseId, input.n)
+            : await caseApi.confirmActions(input.caseId)
+    return applyRecord(mock.MOCK_SHOPPER_CASES, r)
+  }
+  const c = mock.MOCK_SHOPPER_CASES.find((x) => x.id === input.caseId)
+  if (!c) throw new Error('Shopper case not found')
+  const both = (b: { en: string; ar: string }) => ({ en: b.en.trim() || b.ar.trim(), ar: b.ar.trim() || b.en.trim() })
+  let line: { en: string; ar: string }
+  if (input.op === 'add') {
+    const n = c.proposedActions.reduce((m, p) => Math.max(m, p.n), 0) + 1
+    c.proposedActions.push({ n, text: both(input.action.text), decision: 'pending', kind: input.action.kind, ...(input.action.why ? { why: both(input.action.why) } : {}), proposedBy: 'cx_team' })
+    line = { en: `added action ${n}`, ar: `أضاف الإجراء ${n}` }
+  } else if (input.op === 'edit') {
+    const p = c.proposedActions.find((x) => x.n === input.n)
+    if (!p || p.decision !== 'pending') throw new Error('This action was already decided.')
+    if (input.action.text) p.text = both(input.action.text)
+    if (input.action.kind) p.kind = input.action.kind
+    if (input.action.why) p.why = both(input.action.why)
+    p.editedBy = input.by
+    line = { en: `edited action ${input.n}`, ar: `عدّل الإجراء ${input.n}` }
+  } else if (input.op === 'remove') {
+    c.proposedActions = c.proposedActions.filter((x) => x.n !== input.n)
+    line = { en: `removed action ${input.n}`, ar: `حذف الإجراء ${input.n}` }
+  } else {
+    if (!c.proposedActions.length) throw new Error('Add at least one action first.')
+    c.actionsReady = true
+    line = { en: 'checked the actions, sent to the owner', ar: 'راجع الإجراءات وأُرسلت للمالك' }
+  }
+  saveShopperCases(mock.MOCK_SHOPPER_CASES)
+  auditStep({ en: `Mystery shopper ${caseRef(c.id)}: ${input.by} ${line.en}`, ar: `التسوق السري ${caseRef(c.id)}: ${input.by} ${line.ar}` }, CASE_PATH)
+  return c
+}
+
 async function requestInvestigation(input: {
   patternId: string
   kind: Investigation['kind']
@@ -718,6 +771,25 @@ async function sendMsAssignments(input: {
   await latency(LATENCY_MS)
   const now = new Date().toISOString()
   const due = new Date(Date.now() + 3 * 86_400_000).toISOString()
+  if (apiEnabled) {
+    // 30 Nov: one task per shopper on the server; a link delivery answers with the link once (copy it to the shopper)
+    const out: (MsAssignment & { link?: string })[] = []
+    for (const shopperId of input.shopperIds) {
+      const r = await msApi.send({
+        checklistId: input.checklistId,
+        scenarioId: input.scenarioId || null,
+        shopperId,
+        dueAt: due,
+        delivery: input.delivery ?? 'portal',
+        envId: input.envId,
+        product: input.product,
+        branchId: input.branchId,
+      })
+      const row = applyRecord(mock.MOCK_MS_ASSIGNMENTS, assignmentFromServer(r.assignment))
+      out.push(r.token ? { ...row, link: taskLink(r.token) } : row)
+    }
+    return out
+  }
   const created = input.shopperIds.map((shopperId, i) => ({
     id: `asg-new-${Date.now()}-${i}`,
     checklistId: input.checklistId,
@@ -752,8 +824,16 @@ async function submitMsAssignment(input: { id: string; checklistId: string; answ
 }
 
 /** 29 Nov (owner): a visit on a checklist built in the portal, scored by the page with the same rules as the backend (utils/msDynamic). */
-async function submitDynamicMsAssignment(input: { id: string; score: number | null; criticalFails: number }) {
+async function submitDynamicMsAssignment(input: { id: string; score: number | null; criticalFails: number; answers?: Record<string, unknown> }) {
   await latency(LATENCY_MS)
+  if (apiEnabled) {
+    // 30 Nov: the server keeps the answers, scores the visit itself (the page's score is never read) and opens the case of a critical one
+    await msApi.saveMine(input.id, cleanAnswers(input.answers ?? {}))
+    await msApi.submitMine(input.id)
+    const fresh = (await msApi.mine()).find((x) => x.id === input.id)
+    if (!fresh) throw new Error('Assignment not found')
+    return applyRecord(mock.MOCK_MS_ASSIGNMENTS, assignmentFromServer(fresh))
+  }
   const assignment = mock.MOCK_MS_ASSIGNMENTS.find((a) => a.id === input.id)
   if (!assignment) throw new Error('Assignment not found')
   assignment.status = 'submitted'
@@ -762,11 +842,17 @@ async function submitDynamicMsAssignment(input: { id: string; score: number | nu
   return assignment
 }
 
-async function decideMsAssignment(input: { id: string; approve: boolean }) {
+async function decideMsAssignment(input: { id: string; approve: boolean; note?: string }) {
   await latency(LATENCY_MS)
+  if (apiEnabled) {
+    const r = await msApi.review(input.id, { approve: input.approve, note: input.note })
+    const row = applyRecord(mock.MOCK_MS_ASSIGNMENTS, assignmentFromServer(r.assignment))
+    return r.token ? { ...row, link: taskLink(r.token) } : row
+  }
   const assignment = mock.MOCK_MS_ASSIGNMENTS.find((a) => a.id === input.id)
   if (!assignment) throw new Error('Assignment not found')
   assignment.status = input.approve ? 'approved' : 'returned'
+  if (input.note?.trim()) assignment.reviewNote = input.note.trim()
   return assignment
 }
 
@@ -973,6 +1059,14 @@ export function useAdvanceShopperCase() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: advanceShopperCase,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['shopper-cases'] }),
+  })
+}
+
+export function useChangeShopperActions() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: changeShopperActions,
     onSuccess: () => qc.invalidateQueries({ queryKey: ['shopper-cases'] }),
   })
 }

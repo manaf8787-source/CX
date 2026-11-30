@@ -499,6 +499,15 @@ public sealed class ShopperCaseInboxSource(IShopperCaseStore store, ShopperCaseS
             var approved = c.ProposedActions.Where(p => p.Decision is ShopperDecision.Confirmed or ShopperDecision.Modified && p.DoneAt is null).ToList();
             var toDo = approved.Where(p => p.DeliveredBy != ShopperDelivery.Ld && p.Hr is null).ToList();
             var ownerName = Owner(wf.OwnerOf(c));
+            // 30 Nov: with the CX manager's review switched off, the CX side still checks the actions of a case a visit opened
+            if (actor.Role is RoleId.Cxmgr or RoleId.Cxteam && !wf.CxReviewRequired && c.Status == ShopperCaseStatus.Open && c.ActionsReady == false)
+            {
+                o.Add(new InboxItem($"shopper:actions:{c.Id}", InboxKind.Approve,
+                    new Bi($"Mystery shopper: check the proposed actions, then send to the owner · {cat.En} · {where} ({c.VisitScorePct}%)",
+                           $"التسوق السري: راجع الإجراءات المقترحة ثم أرسلها للمالك · {cat.Ar} · {where} ({c.VisitScorePct}%)"),
+                    DaysTo(c.RespondDueAt, now), DayUnit.D, new Bi("CX team, then the owner", "فريق CX ثم المالك"), prio, $"/settings/mystery-shopper?tab=cases&case={c.Id}", crit));
+                continue;
+            }
             switch (actor.Role)
             {
                 case RoleId.Cxmgr:

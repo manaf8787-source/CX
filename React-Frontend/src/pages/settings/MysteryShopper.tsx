@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import ShopperCases from '@/pages/actions/ShopperCases'
 import { AlertTriangle, ArrowLeft, Check, CheckCircle2, ClipboardCheck, Gauge, RotateCcw, Send, ShieldAlert } from 'lucide-react'
@@ -39,6 +39,9 @@ import { StatusBadge } from '@/components/common/StatusBadge'
 import { EmptyState } from '@/components/common/EmptyState'
 import { LoadingState } from '@/components/common/LoadingState'
 import { InlineNote } from '@/components/common/InlineNote'
+import { Input } from '@/components/ui/input'
+import { apiEnabled } from '@/api/config'
+import { checklistFromTask, msApi, type ServerTaskView } from '@/api/msAssignments'
 import { IN_CARD, SubPageHeader } from './SubPageHeader'
 
 const TABS = ['results', 'checklists', 'scenarios', 'shoppers', 'distribution', 'review', 'cases'] as const
@@ -107,6 +110,7 @@ function MysteryShopperConsole() {
     product: '' as ProductId | '',
   })
   const branches = useMsBranches()
+  const [notes, setNotes] = useState<Record<string, string>>({})
 
   const list = assignments ?? []
   const scored = list.filter((a) => a.score != null)
@@ -338,7 +342,7 @@ function MysteryShopperConsole() {
                         <SelectValue placeholder={t('Select…', 'اختر…')} />
                       </SelectTrigger>
                       <SelectContent>
-                        {(checklists ?? [])
+                        {(apiEnabled ? [] : (checklists ?? []))
                           .filter((c) => c.status === 'published')
                           .map((c) => (
                             <SelectItem key={c.id} value={c.id}>
@@ -361,7 +365,7 @@ function MysteryShopperConsole() {
                         <SelectValue placeholder={t('Select…', 'اختر…')} />
                       </SelectTrigger>
                       <SelectContent>
-                        {(scenarios ?? []).map((s) => (
+                        {(apiEnabled ? [] : (scenarios ?? [])).map((s) => (
                           <SelectItem key={s.id} value={s.id}>
                             {L(s.title)}
                           </SelectItem>
@@ -478,12 +482,34 @@ function MysteryShopperConsole() {
                 </div>
 
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <span className="text-sm text-muted-foreground">{t('Simulated — nothing is really sent.', 'محاكاة — لا يُرسل شيء فعلياً.')}</span>
-                  <Button type="submit" disabled={!dist.checklistId || !dist.scenarioId || !dist.shopperIds.length || placeErrs.length > 0}>
+                  <span className="text-sm text-muted-foreground">
+                    {apiEnabled
+                      ? t(
+                          'A portal task appears in the shopper’s My tasks. For a link, copy it to the shopper: no message is sent yet.',
+                          'مهمة البوابة تظهر في "مهامي" لدى المتسوق. للرابط، انسخه وأرسله للمتسوق: لا تُرسل أي رسالة بعد.',
+                        )
+                      : t('Simulated — nothing is really sent.', 'محاكاة — لا يُرسل شيء فعلياً.')}
+                  </span>
+                  <Button type="submit" disabled={!dist.checklistId || !dist.scenarioId || !dist.shopperIds.length || placeErrs.length > 0 || send.isPending}>
                     <Send aria-hidden className="rtl:-scale-x-100" />
-                    {t('Send (simulated — nothing is really sent)', 'إرسال (محاكاة — لا يُرسل شيء فعلياً)')}
+                    {apiEnabled ? t('Send', 'إرسال') : t('Send (simulated — nothing is really sent)', 'إرسال (محاكاة — لا يُرسل شيء فعلياً)')}
                   </Button>
                 </div>
+                {send.isError && <InlineNote tone="error">{(send.error as Error).message}</InlineNote>}
+                {(send.data ?? []).some((r) => 'link' in r && r.link) && (
+                  <InlineNote tone="info">
+                    <span className="flex flex-col gap-1">
+                      <span className="t-small-strong">{t('Links to send (shown once):', 'الروابط للإرسال (تظهر مرة واحدة):')}</span>
+                      {(send.data ?? []).map((r) =>
+                        'link' in r && r.link ? (
+                          <span key={r.id} className="break-all">
+                            {shopperOf(r.shopperId)?.name}: <code>{r.link}</code>
+                          </span>
+                        ) : null,
+                      )}
+                    </span>
+                  </InlineNote>
+                )}
               </form>
             </SectionCard>
           ) : (
@@ -496,7 +522,13 @@ function MysteryShopperConsole() {
           )}
         </TabsContent>
 
-        <TabsContent value="review">
+        <TabsContent value="review" className="flex flex-col gap-3">
+          {decide.isError && <InlineNote tone="error">{(decide.error as Error).message}</InlineNote>}
+          {decide.data && 'link' in decide.data && decide.data.link && (
+            <InlineNote tone="info">
+              {t('New link for the shopper (shown once):', 'رابط جديد للمتسوق (يظهر مرة واحدة):')} <code className="break-all">{decide.data.link}</code>
+            </InlineNote>
+          )}
           {toReview.length ? (
             <SectionCard>
               <ul className="flex flex-col">
@@ -514,12 +546,24 @@ function MysteryShopperConsole() {
                         </div>
                       </div>
                       {canManage && (
-                        <div className="flex flex-wrap gap-2">
-                          <Button size="sm" variant="outline" onClick={() => decide.mutate({ id: a.id, approve: false })}>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Input
+                            aria-label={t('Note to the shopper', 'ملاحظة للمتسوق')}
+                            placeholder={t('What should the shopper complete?', 'ما الذي يجب أن يكمله المتسوق؟')}
+                            className="h-8 w-64"
+                            value={notes[a.id] ?? ''}
+                            onChange={(e) => setNotes((n) => ({ ...n, [a.id]: e.target.value }))}
+                          />
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={!(notes[a.id] ?? '').trim()}
+                            onClick={() => decide.mutate({ id: a.id, approve: false, note: notes[a.id] })}
+                          >
                             <RotateCcw aria-hidden />
                             {t('Return to shopper', 'إعادة للمتسوق')}
                           </Button>
-                          <Button size="sm" onClick={() => decide.mutate({ id: a.id, approve: true })}>
+                          <Button size="sm" onClick={() => decide.mutate({ id: a.id, approve: true, note: notes[a.id] })}>
                             <CheckCircle2 aria-hidden />
                             {t('Approve', 'اعتماد')}
                           </Button>
@@ -581,13 +625,36 @@ function ShopperMyTasks() {
   const [openId, setOpenId] = useState<string | null>(null)
   const [answers, setAnswers] = useState<Record<string, number | 'na' | null>>({})
 
-  const mine = (assignments ?? []).filter((a) => a.shopperId === SIGNED_IN_SHOPPER_ID)
+  // with the backend the server sends only the signed-in shopper's own tasks; the sample keeps one demo shopper
+  const mine = apiEnabled ? (assignments ?? []) : (assignments ?? []).filter((a) => a.shopperId === SIGNED_IN_SHOPPER_ID)
   const open = mine.find((a: MsAssignment) => a.id === openId)
   const built = useMsBuilder()
   const submitDynamic = useSubmitDynamicMsAssignment()
   const [dyn, setDyn] = useState<Answers>({})
-  const cl = open ? checklists?.find((c) => c.id === open.checklistId) : undefined
-  const bc = open ? built.checklists.find((c) => c.id === open.checklistId) : undefined
+  // 30 Nov: with the backend the task (questions, saved answers, where to go) comes from /ms/my-tasks/{id}
+  const [task, setTask] = useState<ServerTaskView | null>(null)
+  const [taskError, setTaskError] = useState<string | null>(null)
+  useEffect(() => {
+    if (!apiEnabled || !openId) {
+      setTask(null)
+      return
+    }
+    let live = true
+    setTaskError(null)
+    msApi
+      .openMine(openId)
+      .then((v) => {
+        if (!live) return
+        setTask(v)
+        setDyn(v.answers as Answers)
+      })
+      .catch((e: unknown) => live && setTaskError((e as Error).message))
+    return () => {
+      live = false
+    }
+  }, [openId])
+  const cl = open && !apiEnabled ? checklists?.find((c) => c.id === open.checklistId) : undefined
+  const bc = open ? (apiEnabled ? (task ? checklistFromTask(task) : undefined) : built.checklists.find((c) => c.id === open.checklistId)) : undefined
   const sc = open ? (scenarios?.find((s) => s.id === open.scenarioId) ?? built.scenarios.find((s) => s.id === open.scenarioId)) : undefined
   const nameOf = (id: string) => checklists?.find((x) => x.id === id)?.name ?? built.checklists.find((x) => x.id === id)?.name
   const scenarioOf = (id: string) => scenarios?.find((x) => x.id === id) ?? built.scenarios.find((x) => x.id === id)
@@ -616,12 +683,15 @@ function ShopperMyTasks() {
                 const cName = nameOf(a.checklistId)
                 const s = scenarioOf(a.scenarioId)
                 const daysLeft = Math.ceil((new Date(a.dueAt).getTime() - now) / 86_400_000)
-                const canOpen = a.status === 'sent' || a.status === 'opened' || a.status === 'progress'
+                const canOpen = a.status === 'sent' || a.status === 'opened' || a.status === 'progress' || (apiEnabled && a.status === 'returned')
                 return (
                   <li key={a.id} className="row-divider flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex min-w-0 flex-col gap-0.5">
-                      <span className="t-ui-strong">{cName && L(cName)}</span>
+                      <span className="t-ui-strong">{cName ? L(cName) : apiEnabled ? t('Mystery shopper task', 'مهمة تسوق سري') : null}</span>
                       <span className="text-sm text-muted-foreground">{s && L(s.title)}</span>
+                      {a.status === 'returned' && a.reviewNote && (
+                        <span className="text-sm text-foreground">{t('Returned:', 'أُعيدت:')} {a.reviewNote}</span>
+                      )}
                     </div>
                     <div className="flex flex-wrap items-center gap-3">
                       <StatusBadge tone={MS_ASSIGNMENT_STATUS_TONE[a.status]}>{L(MS_ASSIGNMENT_STATUS_LABEL[a.status])}</StatusBadge>
@@ -645,10 +715,19 @@ function ShopperMyTasks() {
           <EmptyState title={t('No tasks right now.', 'لا توجد مهام حالياً.')} />
         ))}
 
+      {open && taskError && <InlineNote tone="error">{taskError}</InlineNote>}
       {open && bc && (
         <SectionCard
           title={L(bc.name)}
-          description={sc ? `${L(sc.title)} · ${L(sc.tests)}` : undefined}
+          description={
+            task
+              ? [task.scenario ? (L({ en: task.scenario.titleEn, ar: task.scenario.titleAr }) as string) : null, task.branchName ? L(task.branchName) : null, task.envName ? L(task.envName) : null]
+                  .filter(Boolean)
+                  .join(' · ') || undefined
+              : sc
+                ? `${L(sc.title)} · ${L(sc.tests)}`
+                : undefined
+          }
           actions={
             <Button variant="ghost" size="sm" onClick={() => setOpenId(null)}>
               {t('Back', 'رجوع')}
@@ -656,15 +735,23 @@ function ShopperMyTasks() {
           }
         >
           <div className="flex flex-col gap-4">
+            {task?.returnNote && <InlineNote tone="info">{t('The CX team returned this visit:', 'أعاد فريق CX هذه الزيارة:')} {task.returnNote}</InlineNote>}
             <DynamicForm checklist={bc} answers={dyn} onChange={setDyn} showScore={false} />
+            {submitDynamic.isError && <InlineNote tone="error">{(submitDynamic.error as Error).message}</InlineNote>}
             <Button
               className="self-end"
               disabled={scoreDynamic(bc, dyn).missing.length > 0}
               onClick={() => {
                 const r = scoreDynamic(bc, dyn)
-                submitDynamic.mutate({ id: open.id, score: r.score, criticalFails: r.criticalFails })
-                setOpenId(null)
-                setDyn({})
+                submitDynamic.mutate(
+                  { id: open.id, score: r.score, criticalFails: r.criticalFails, answers: dyn },
+                  {
+                    onSuccess: () => {
+                      setOpenId(null)
+                      setDyn({})
+                    },
+                  },
+                )
               }}
             >
               {t('Submit', 'إرسال')}

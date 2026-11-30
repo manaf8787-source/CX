@@ -39,6 +39,9 @@ const FROM_ENGINE: Record<string, () => unknown> = {
   MOCK_INVESTIGATIONS: () => boot.investigations,
   // 29 Nov: the mystery shopper cases, on /ms/cases (api/shopperCases.ts)
   MOCK_SHOPPER_CASES: () => boot.shopperCases,
+  // 30 Nov: mystery shopper visits and shoppers, on /ms/assignments and /ms/shoppers (api/msAssignments.ts)
+  MOCK_MS_ASSIGNMENTS: () => boot.msAssignments,
+  MOCK_MS_SHOPPERS: () => boot.msShoppers,
   // 29 Nov: the weekly sample and its supervisor tests, on /weekly-sample
   MOCK_WEEKLY_SAMPLE: () => boot.weeklySample,
   MOCK_SUPERVISOR_TESTS: () => boot.supervisorTests,
