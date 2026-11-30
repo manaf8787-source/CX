@@ -1,5 +1,5 @@
 import { environmentById } from '../data/environments'
-import type { AiInterviewCampaign, Bi, CorrectiveAction, DayChipState, DetractorCallItem, InboxItem, Investigation, Pattern, Person, RoleId } from '../types'
+import type { AiInterviewCampaign, Bi, CallAssignment, CorrectiveAction, DayChipState, DetractorCallItem, InboxItem, Investigation, Pattern, Person, RoleId } from '../types'
 import { canAccessPath, canOpenPage } from '../auth/access'
 import { DEFAULT_RULES_BAG, calendarFromRules, type RulesBag } from './ruleValues'
 import { ownerTitle } from '../data/ownerTitles'
@@ -104,6 +104,10 @@ export interface InboxInput {
   fixes: readonly CorrectiveAction[]
   patterns: readonly Pattern[]
   loopItems: readonly DetractorCallItem[]
+  /** 30 Nov: who calls whom (data/callAssignments.ts), by close-the-loop row id. */
+  callAssignments?: Readonly<Record<string, CallAssignment>>
+  /** The signed-in person: a CX team member sees only the close-the-loop rows given to them. */
+  userId?: string
   investigations: readonly Investigation[]
   campaigns: readonly AiInterviewCampaign[]
   persons: readonly Person[]
@@ -188,33 +192,69 @@ export function buildInbox(input: InboxInput): InboxItem[] {
   }
 
   // Close the loop and investigations: CX only. A DNCR person is never callable, so never listed.
-  if (canAccessPath(role, '/close-the-loop')) {
+  // 30 Nov (owner): a CX team member sees only the calls given to them; a call given to nobody waits with the CX manager, who also gets
+  // one alert row for them. A row an AI campaign is still calling is the manager's to follow, as before.
+  if (canAccessPath(role, '/close-the-loop') && (role === 'cxmgr' || role === 'cxteam')) {
     const person = (id: string) => input.persons.find((p) => p.id === id)
+    const given = input.callAssignments ?? {}
+    let unassigned = 0
+    let unassignedCritical = false
     for (const l of input.loopItems) {
-      if (l.status === 'done') continue
+      if (l.status === 'done' || l.outcome) continue
       const p = person(l.personId)
       if (p?.consent.dncr) continue
+      const withAi = l.channel === 'ai_campaign' && l.status !== 'needs_human'
+      const a = given[l.id]
+      if (role === 'cxteam' && (withAi || !a || a.userId !== input.userId)) continue
+      if (role === 'cxmgr' && !withAi && a) continue
+      if (role === 'cxmgr' && !withAi) {
+        unassigned++
+        unassignedCritical ||= l.severity === 'critical'
+      }
       const critical = l.severity === 'critical'
       const due = l.nextAttemptOn ?? l.dueOn
       const left = due ? workingDaysBetween(today, due, cal) : null
       const campaign = input.campaigns.find((c) => c.memberIds.includes(l.id))
       const name = p?.name ?? l.personId
       const reason = `${(l.instrument ?? 'nps').toUpperCase()} ${l.firstScore}`
+      const again = role === 'cxteam' && a?.askedAgain
       items.push({
         id: `call:${l.id}`,
         kind: 'call',
-        text: { en: `${critical ? 'Critical · ' : ''}Call ${name} · ${reason}`, ar: `${critical ? 'حرج · ' : ''}اتصل بـ ${name} · ${reason}` },
+        text:
+          role === 'cxmgr' && !withAi
+            ? { en: `${critical ? 'Critical · ' : ''}Give to a CX team member: ${name} · ${reason}`, ar: `${critical ? 'حرج · ' : ''}أسندها لموظف في الفريق: ${name} · ${reason}` }
+            : again
+              ? { en: `${critical ? 'Critical · ' : ''}Call ${name} again (asked by the CX manager) · ${reason}`, ar: `${critical ? 'حرج · ' : ''}اتصل بـ ${name} مرة أخرى (بطلب من المدير) · ${reason}` }
+              : { en: `${critical ? 'Critical · ' : ''}Call ${name} · ${reason}`, ar: `${critical ? 'حرج · ' : ''}اتصل بـ ${name} · ${reason}` },
         daysLeft: left,
         unit: 'wd',
         who:
-          l.channel === 'ai_campaign' && l.status !== 'needs_human' && campaign
+          withAi && campaign
             ? { en: `AI campaign ${campaign.id}`, ar: `حملة AI ${campaign.id}` }
-            : { en: 'CX team', ar: 'فريق CX' },
-        priority: critical ? 2 : left !== null && left < 0 ? 1 : 0,
+            : role === 'cxmgr'
+              ? { en: 'Not assigned', ar: 'غير مُسندة' }
+              : { en: 'You', ar: 'أنت' },
+        priority: critical || again ? 2 : left !== null && left < 0 ? 1 : 0,
         target: `/close-the-loop?item=${l.id}`,
         critical,
       })
     }
+    if (role === 'cxmgr' && unassigned > 0)
+      items.push({
+        id: 'calls-unassigned',
+        kind: 'call',
+        text: {
+          en: `You have ${unassigned} close-the-loop call${unassigned === 1 ? '' : 's'} not given to anyone`,
+          ar: `لديك ${unassigned} من مكالمات إغلاق الحلقة غير مُسندة لأحد`,
+        },
+        daysLeft: null,
+        unit: 'wd',
+        who: { en: 'Not assigned', ar: 'غير مُسندة' },
+        priority: 2,
+        target: '/close-the-loop',
+        critical: unassignedCritical,
+      })
   }
   if (canAccessPath(role, '/actions/investigations') && (role === 'cxmgr' || role === 'cxteam')) {
     for (const inv of input.investigations) {

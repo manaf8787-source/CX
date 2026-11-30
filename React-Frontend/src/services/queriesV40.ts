@@ -31,6 +31,7 @@ import { useNow } from '../hooks/useNow'
 import { AGENT_JDS, CES_SAMPLE } from '../data/v38Reference'
 import { mentionInboxItems, publicReplyBreaches } from '../data/publicMentions'
 import { giftInboxItems, useGifts } from '../data/gifts'
+import { useCallAssignments } from '../data/callAssignments'
 import { shopperInboxItems } from '../data/shopperInbox'
 import { useShopperWorkflow } from '../data/shopperWorkflow'
 import { useAuth } from '../auth/session'
@@ -424,6 +425,8 @@ export function useInbox(): {
   const { session } = useAuth()
   const { data: mentions, dataUpdatedAt: t9 } = usePublicMentions()
   const gifts = useGifts()
+  // 30 Nov (owner): a CX team member sees only the calls given to them; the unassigned ones wait with the CX manager
+  const callAssignments = useCallAssignments()
   // 24 Nov (owner): mystery shopper cases that wait for this person (CX manager: evidence, close; owner: decide, mark done)
   const { data: shopperCases, dataUpdatedAt: t10 } = useShopperCases()
   const { config: shopperCfg } = useShopperWorkflow()
@@ -445,6 +448,8 @@ export function useInbox(): {
       fixes,
       patterns,
       loopItems: loop,
+      callAssignments,
+      userId: session?.userId,
       investigations,
       campaigns,
       persons,
@@ -478,6 +483,7 @@ export function useInbox(): {
     mentions,
     t9,
     session?.userId,
+    callAssignments,
     gifts,
     shopperCases,
     t10,

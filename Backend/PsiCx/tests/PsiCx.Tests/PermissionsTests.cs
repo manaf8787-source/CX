@@ -223,6 +223,7 @@ public class PermissionsTests
     {
         Assert.True(PageAccess.CanOpenPage(Admin, "/admin/users"));
         Assert.True(PageAccess.CanOpenPage(Admin, "/admin/audit"));
+        Assert.True(PageAccess.CanOpenPage(Admin, "/gifts"));                // 30 Nov: the two admins set up the gift inventory
         Assert.True(PageAccess.CanOpenPage(Useradmin, "/admin/users"));
         Assert.False(PageAccess.CanOpenPage(Useradmin, "/admin/audit"));
         Assert.False(PageAccess.CanOpenPage(Admin, "/home"));

@@ -106,9 +106,10 @@ export const ROLE_PATHS: Record<RoleId, string[] | null> = {
   shopper: ['/settings/mystery-shopper'],
   // v43: the super admin runs the user directory and nothing else.
   // 22 Nov (Chairman): the HR performance page is the HR roles', the Super admin's and the Admin's, not the CX side's.
-  admin: [USERS_PAGE, AUDIT_PAGE, USER_PERFORMANCE_PAGE, '/settings/hr-team', '/admin/integrations', '/admin/products', '/admin/contact-rules'],
+  // 30 Nov (owner): the two admins also set up the gift inventory (items, what each is, the stock)
+  admin: [USERS_PAGE, AUDIT_PAGE, USER_PERFORMANCE_PAGE, '/settings/hr-team', '/admin/integrations', '/admin/products', '/admin/contact-rules', '/gifts'],
   // v43.2: the Admin runs the user list; the audit log stays with the super admin.
-  useradmin: [USERS_PAGE, USER_PERFORMANCE_PAGE, '/settings/hr-team', '/admin/integrations', '/admin/products', '/admin/contact-rules'],
+  useradmin: [USERS_PAGE, USER_PERFORMANCE_PAGE, '/settings/hr-team', '/admin/integrations', '/admin/products', '/admin/contact-rules', '/gifts'],
   // v43.1: a custom role's pages come from the role the super admin built (data/customRoles.ts), read live.
   custom: [],
 }

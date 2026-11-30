@@ -71,15 +71,16 @@ public sealed class GiftService(IGiftStore store, IGiftMailer mailer, IClock clo
 
     public async Task<ServiceResult<GiftState>> StateAsync(Actor? actor, CancellationToken ct = default)
     {
-        if (actor is null || !IsCx(actor)) return Deny<GiftState>(actor, CxOnly);
-        var gifts = (await store.GiftsAsync(ct)).Where(g => actor.Role == RoleId.Cxmgr || g.RequestedById == actor.UserId || g.Status is GiftStatus.Sent or GiftStatus.Delivered)
+        if (actor is null || !ReadsInventory(actor)) return Deny<GiftState>(actor, CxOnly);
+        // the two admins see the inventory: the sent and delivered gifts are there only because they take stock out
+        var gifts = (await store.GiftsAsync(ct)).Where(g => actor.Role == RoleId.Cxmgr || (IsCx(actor) && g.RequestedById == actor.UserId) || g.Status is GiftStatus.Sent or GiftStatus.Delivered)
             .OrderByDescending(g => g.RequestedAt).ToList();
         return ServiceResult<GiftState>.Ok(new GiftState(await store.ItemsAsync(ct), await store.MovesAsync(ct), gifts, await AdminEmailAsync(ct)));
     }
 
     public async Task<ServiceResult<GiftItem>> UpdateItemAsync(Actor? actor, string id, Bi name, GiftKind kind, Bi nature, decimal? unitValue, int lowAt, bool archived, CancellationToken ct = default)
     {
-        if (actor is null || actor.Role != RoleId.Cxmgr) return Deny<GiftItem>(actor, "The CX manager changes gift items.");
+        if (actor is null || !ManagesInventory(actor.Role)) return Deny<GiftItem>(actor, InventoryOnly);
         var item = (await store.ItemsAsync(ct)).FirstOrDefault(i => i.Id == id);
         if (item is null) return ServiceResult<GiftItem>.Fail(Failure.NotFound, "Gift item not found.");
         if (string.IsNullOrWhiteSpace(name.En) || string.IsNullOrWhiteSpace(name.Ar)) return ServiceResult<GiftItem>.Fail(Failure.Invalid, "A gift item has a name in English and Arabic.");
@@ -92,7 +93,7 @@ public sealed class GiftService(IGiftStore store, IGiftMailer mailer, IClock clo
     /// <summary>One time: the items, stock moves and gifts the Gifts page kept as a collection. CX manager, empty register only [Proposed].</summary>
     public async Task<ServiceResult<int>> ImportAsync(Actor? actor, IReadOnlyList<GiftItem> items, IReadOnlyList<StockMove> moves, IReadOnlyList<Gift> gifts, CancellationToken ct = default)
     {
-        if (actor is null || actor.Role != RoleId.Cxmgr) return Deny<int>(actor, "The CX manager moves the gift register.");
+        if (actor is null || !ManagesInventory(actor.Role)) return Deny<int>(actor, InventoryOnly);
         if ((await store.ItemsAsync(ct)).Count > 0 || (await store.GiftsAsync(ct)).Count > 0) return ServiceResult<int>.Fail(Failure.Conflict, "The gift register is already on the server.");
         await store.ImportAsync(items, moves, gifts, ct);
         return ServiceResult<int>.Ok(items.Count + moves.Count + gifts.Count);
@@ -102,11 +103,15 @@ public sealed class GiftService(IGiftStore store, IGiftMailer mailer, IClock clo
         => a is null ? ServiceResult<T>.Fail(Failure.Unauthenticated, "Sign in first.") : ServiceResult<T>.Fail(Failure.Forbidden, msg);
 
     private static bool IsCx(Actor a) => a.Role is RoleId.Cxmgr or RoleId.Cxteam;
+    /// <summary>30 Nov (owner): the Super admin, the Admin and the CX manager set up the inventory: the items, what each is, and the stock.</summary>
+    public static bool ManagesInventory(RoleId r) => r is RoleId.Cxmgr or RoleId.Admin or RoleId.Useradmin;
+    private static bool ReadsInventory(Actor a) => IsCx(a) || ManagesInventory(a.Role);
+    private const string InventoryOnly = "The Super admin, the Admin and the CX manager set up the gift inventory.";
     private const string CxOnly = "Gifts are for the CX manager and the CX team.";
 
     public async Task<ServiceResult<IReadOnlyList<GiftStock>>> StockAsync(Actor? actor, CancellationToken ct = default)
     {
-        if (actor is null || !IsCx(actor)) return Deny<IReadOnlyList<GiftStock>>(actor, CxOnly);
+        if (actor is null || !ReadsInventory(actor)) return Deny<IReadOnlyList<GiftStock>>(actor, CxOnly);
         var gifts = await store.GiftsAsync(ct);
         var moves = await store.MovesAsync(ct);
         var rows = (await store.ItemsAsync(ct)).Where(i => !i.Archived).Select(i =>
@@ -133,7 +138,7 @@ public sealed class GiftService(IGiftStore store, IGiftMailer mailer, IClock clo
 
     public async Task<ServiceResult<GiftItem>> AddItemAsync(Actor? actor, Bi name, GiftKind kind, Bi nature, decimal? unitValue, int lowAt, int openingStock, CancellationToken ct = default)
     {
-        if (actor is null || actor.Role != RoleId.Cxmgr) return Deny<GiftItem>(actor, "The CX manager adds gift items and stock.");
+        if (actor is null || !ManagesInventory(actor.Role)) return Deny<GiftItem>(actor, InventoryOnly);
         if (string.IsNullOrWhiteSpace(name.En) || string.IsNullOrWhiteSpace(name.Ar)) return ServiceResult<GiftItem>.Fail(Failure.Invalid, "A gift item has a name in English and Arabic.");
         if (lowAt < 0 || openingStock < 0 || unitValue < 0) return ServiceResult<GiftItem>.Fail(Failure.Invalid, "Numbers cannot be negative.");
         var item = await store.AddItemAsync(id => new GiftItem(id, name, kind, nature, unitValue, lowAt), ct);
@@ -143,7 +148,7 @@ public sealed class GiftService(IGiftStore store, IGiftMailer mailer, IClock clo
 
     public async Task<ServiceResult<StockMove>> MoveStockAsync(Actor? actor, string itemId, int qty, string? note, CancellationToken ct = default)
     {
-        if (actor is null || actor.Role != RoleId.Cxmgr) return Deny<StockMove>(actor, "The CX manager changes the stock.");
+        if (actor is null || !ManagesInventory(actor.Role)) return Deny<StockMove>(actor, InventoryOnly);
         if (qty == 0) return ServiceResult<StockMove>.Fail(Failure.Invalid, "A stock movement is not zero.");
         var item = (await store.ItemsAsync(ct)).FirstOrDefault(i => i.Id == itemId);
         if (item is null) return ServiceResult<StockMove>.Fail(Failure.NotFound, "Gift item not found.");

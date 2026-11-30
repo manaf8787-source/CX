@@ -219,4 +219,24 @@ public class GiftServiceTests
         Assert.Single(short2.All);
         Assert.Equal(2, short2.WindowMonths);
     }
+
+    [Fact]
+    public async Task The_super_admin_and_the_admin_set_up_the_inventory_and_do_not_see_pending_requests()
+    {
+        var (s, _, _, item) = await Make();
+        var superAdmin = new Actor("u-admin", "admin@psi.sample", RoleId.Admin);
+        var admin = new Actor("u-ua", "useradmin@psi.sample", Useradmin);
+        var added = (await s.AddItemAsync(superAdmin, new Bi("Dinner voucher", "قسيمة عشاء"), GiftKind.Voucher, new Bi("For two", "لشخصين"), 400, 1, 10)).Value!;
+        Assert.True((await s.MoveStockAsync(admin, added.Id, 5, "Delivery from the supplier")).IsOk);
+        Assert.True((await s.UpdateItemAsync(admin, item, Flowers, GiftKind.Physical, Flowers, 260, 2, false)).IsOk);
+        Assert.Equal(Failure.Forbidden, (await s.AddItemAsync(Team, Flowers, GiftKind.Physical, Flowers, null, 1, 1)).Error);
+        Assert.Equal(Failure.Forbidden, (await s.AddItemAsync(Boss, Flowers, GiftKind.Physical, Flowers, null, 1, 1)).Error);
+        Assert.Equal(15, (await s.StockAsync(superAdmin)).Value!.Single(r => r.Item.Id == added.Id).Available);
+
+        await s.RequestAsync(Team, Ask(item));                                                  // pending: the CX side's, not the admins'
+        Assert.Empty((await s.StateAsync(admin)).Value!.Gifts);
+        Assert.Equal(Failure.Forbidden, (await s.DecideAsync(superAdmin, (await s.StateAsync(Mgr)).Value!.Gifts[0].Id, true, "ok", default, item)).Error);
+        Assert.True(SettingKeys.CanEdit(SettingKeys.GiftSettings, RoleId.Admin));
+        Assert.False(SettingKeys.CanEdit(SettingKeys.GiftSettings, Cxteam));
+    }
 }

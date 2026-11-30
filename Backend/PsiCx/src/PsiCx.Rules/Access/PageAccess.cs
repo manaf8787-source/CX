@@ -34,8 +34,9 @@ public static class PageAccess
         [RoleId.Auditmkt] = new[] { "/overview", "/customers", "/personas", "/runaway", "/inbox", "/settings/standards", "/settings/monthly-pack", "/settings/rules", "/settings/surveys", WatchPage, CampaignAuditPage }.Concat(RegisterPages).ToArray(),
         [RoleId.Exec] = new[] { "/home", "/customers", "/runaway", "/actions", "/personas", "/overview", "/settings/monthly-pack", "/inbox", "/settings/surveys", WatchPage, CampaignAuditPage }.Concat(RegisterPages).ToArray(),
         [RoleId.Shopper] = ["/settings/mystery-shopper"],
-        [RoleId.Admin] = [UsersPage, AuditPage, UserPerformancePage, "/settings/hr-team", "/admin/integrations", "/admin/products"],
-        [RoleId.Useradmin] = [UsersPage, UserPerformancePage, "/settings/hr-team", "/admin/integrations", "/admin/products"],
+        // 30 Nov (owner): the two admins also set up the gift inventory
+        [RoleId.Admin] = [UsersPage, AuditPage, UserPerformancePage, "/settings/hr-team", "/admin/integrations", "/admin/products", "/gifts"],
+        [RoleId.Useradmin] = [UsersPage, UserPerformancePage, "/settings/hr-team", "/admin/integrations", "/admin/products", "/gifts"],
     };
 
     /// <summary>The page list of a role; null = every page. A custom role's list comes from the role the super admin built.</summary>

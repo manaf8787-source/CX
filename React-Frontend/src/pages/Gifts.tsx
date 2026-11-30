@@ -71,7 +71,9 @@ export default function Gifts() {
       : gs.gifts.filter((x) => x.status === 'approved' && x.requestedById === session?.userId).length
   const [params, setParams] = useSearchParams()
   const raw = params.get('tab')
-  const tab: Tab = raw === 'history' || raw === 'inventory' || raw === 'approvals' ? raw : 'send'
+  // 30 Nov (owner): the Super admin and the Admin set up the inventory only; sending and approving gifts stays with the CX side
+  const inventoryOnly = role.id === 'admin' || role.id === 'useradmin'
+  const tab: Tab = inventoryOnly ? 'inventory' : raw === 'history' || raw === 'inventory' || raw === 'approvals' ? raw : 'send'
   const go = (v: string) => {
     const next = new URLSearchParams(params)
     next.set('tab', v)
@@ -87,7 +89,7 @@ export default function Gifts() {
         )}
       />
       <Tabs value={tab} onValueChange={go} className="gap-4">
-        <TabsList aria-label={t('Gifts', 'الهدايا')}>
+        <TabsList aria-label={t('Gifts', 'الهدايا')} hidden={inventoryOnly}>
           <TabsTrigger value="send">{t('Send a gift', 'أرسل هدية')}</TabsTrigger>
           <TabsTrigger value="approvals">
             {/* 24 Nov (owner): the CX team sends requests to the CX manager, so for them the tab is "My requests"; the CX manager approves */}
@@ -753,7 +755,8 @@ function InventoryTab() {
   const users = useUsers()
   const { log } = useAuditActor()
   const s = useGifts()
-  const canEdit = role.id === 'cxmgr'
+  // 30 Nov (owner): the CX manager, the Super admin and the Admin define the items and keep the stock
+  const canEdit = role.id === 'cxmgr' || role.id === 'admin' || role.id === 'useradmin'
   const me = users.find((u) => u.id === session?.userId)?.name ?? 'CX manager'
   const [adding, setAdding] = useState(false)
   const [restock, setRestock] = useState<string | null>(null)

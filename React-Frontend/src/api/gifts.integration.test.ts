@@ -43,4 +43,28 @@ run('gifts on the server', () => {
     expect(s.g.available(st, item.id)).toBe(before - 1)
     await s.auth.signOutOfApi()
   })
+
+  it('30 Nov: the Super admin sets up an item and its stock; the CX team cannot', async () => {
+    let s = await as('admin@psi.sample')
+    const name = { en: `Dinner voucher ${Date.now()}`, ar: 'قسيمة عشاء' }
+    s.g.saveItem({ name, kind: 'voucher', nature: { en: 'For two', ar: 'لشخصين' }, unitValue: 400, lowAt: 1 }, 10, 'Super admin')
+    await s.g.giftsSettled()
+    await s.auth.signOutOfApi()
+
+    s = await as('admin@psi.sample')
+    const item = s.g.getGiftState().items.find((i) => i.name.en === name.en)!
+    expect(s.g.available(s.g.getGiftState(), item.id)).toBe(10)
+    s.g.addStock(item.id, 5, 'Super admin', 'Delivery from the supplier')
+    await s.g.giftsSettled()
+    await s.auth.signOutOfApi()
+
+    s = await as('cx.manager@psi.sample')
+    expect(s.g.available(s.g.getGiftState(), item.id)).toBe(15)
+    await s.auth.signOutOfApi()
+
+    s = await as('cx.team@psi.sample')
+    const { api } = await import('./client')
+    await expect(api.post(`/gifts/items/${encodeURIComponent(item.id)}/stock`, { qty: 1, note: null })).rejects.toMatchObject({ status: 403 })
+    await s.auth.signOutOfApi()
+  })
 })

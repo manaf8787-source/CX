@@ -299,7 +299,11 @@ public sealed class CloseLoopService(ICloseLoopStore store, IRulesSource rules, 
     }
 }
 
-/// <summary>29 Nov: the calls to make, in My inbox (the CX team and the CX manager): due or next attempt; "needs a human" first.</summary>
+/// <summary>
+/// The calls to make, in My inbox. 30 Nov (owner): a CX team member sees only the rows given to them; a row given to nobody is the CX
+/// manager's, who also gets one alert row "N calls are not given to anyone" (a new one each day while any is left, so the notification
+/// comes back). Due or next attempt; "needs a human" and "asked you to call again" first.
+/// </summary>
 public sealed class CloseLoopInboxSource(ICloseLoopStore store) : IInboxSource
 {
     public async Task<IReadOnlyList<InboxItem>> ItemsAsync(Actor actor, DateTimeOffset now, CancellationToken ct = default)
@@ -307,43 +311,28 @@ public sealed class CloseLoopInboxSource(ICloseLoopStore store) : IInboxSource
         if (actor.Role is not (RoleId.Cxmgr or RoleId.Cxteam)) return [];
         var today = DateOnly.FromDateTime(UaeTime.ToWall(now));
         static int? Days(string? d, DateOnly today) => DateOnly.TryParse(d, out var x) ? x.DayNumber - today.DayNumber : null;
-        // 30 Nov [Proposed]: a CX team member sees the rows given to them and the unassigned ones (to take); the CX manager sees them all
-        return (await store.ListAsync(ct)).Where(i => i.Status != CallStatus.Done && i.Channel == CallChannel.Human)
-            .Where(i => actor.Role == RoleId.Cxmgr || i.Assignment is null || i.Assignment.UserId == actor.UserId).Select(i =>
+        var open = (await store.ListAsync(ct)).Where(i => i.Status != CallStatus.Done && i.Outcome is null && i.Channel == CallChannel.Human).ToList();
+        var mine = actor.Role == RoleId.Cxteam
+            ? open.Where(i => i.Assignment?.UserId == actor.UserId).ToList()
+            : open.Where(i => i.Assignment is null).ToList();
+        var rows = mine.Select(i =>
         {
             var human = i.Status == CallStatus.NeedsHuman;
             var left = Days(i.NextAttemptOn ?? i.DueOn, today);
-            var again = i.Assignment is { AskedAgain: true } && i.Assignment.UserId == actor.UserId;
-            return new InboxItem($"call:{i.Id}", InboxKind.Call,
-                again ? new Bi($"Close the loop: the CX manager asked you to call again (score {i.FirstScore}) · {i.Environment}", $"إغلاق الحلقة: طلب مدير تجربة العملاء أن تتصل مرة أخرى (التقييم {i.FirstScore}) · {i.Environment}")
+            var again = i.Assignment is { AskedAgain: true };
+            var text = actor.Role == RoleId.Cxmgr
+                ? new Bi($"Close the loop: not given to anyone yet, give it to a CX team member (score {i.FirstScore}) · {i.Environment}", $"إغلاق الحلقة: غير مُسندة لأحد بعد، أسندها لموظف في فريق تجربة العملاء (التقييم {i.FirstScore}) · {i.Environment}")
+                : again ? new Bi($"Close the loop: the CX manager asked you to call again (score {i.FirstScore}) · {i.Environment}", $"إغلاق الحلقة: طلب مدير تجربة العملاء أن تتصل مرة أخرى (التقييم {i.FirstScore}) · {i.Environment}")
                 : human ? new Bi($"Close the loop: no answer after {i.Attempts} tries, reach them another way · {i.Environment}", $"إغلاق الحلقة: لا رد بعد {i.Attempts} محاولات، تواصل بطريقة أخرى · {i.Environment}")
-                      : new Bi($"Close the loop: call a detractor (score {i.FirstScore}) · {i.Environment}", $"إغلاق الحلقة: اتصل بعميل غير راضٍ (التقييم {i.FirstScore}) · {i.Environment}"),
-                left, DayUnit.D, null, again || human || i.Severity == Severity.Critical ? 2 : 1, $"/close-the-loop?item={i.Id}", i.Severity == Severity.Critical);
+                : new Bi($"Close the loop: call a detractor (score {i.FirstScore}) · {i.Environment}", $"إغلاق الحلقة: اتصل بعميل غير راضٍ (التقييم {i.FirstScore}) · {i.Environment}");
+            return new InboxItem($"call:{i.Id}", InboxKind.Call, text, left, DayUnit.D, null, again || human || i.Severity == Severity.Critical ? 2 : 1,
+                $"/close-the-loop?item={i.Id}", i.Severity == Severity.Critical);
         }).ToList();
-    }
-}
-
-/// <summary>30 Nov: the setting cx_away is an object of user id to { from, to?, byUserId? }; days are YYYY-MM-DD and the last day is not before the first.</summary>
-public sealed class CxAwayValidator : ISettingValidator
-{
-    public bool Handles(string key) => key == SettingKeys.CxAway;
-
-    public string? Validate(JsonElement value, JsonElement? previous)
-    {
-        if (value.ValueKind != JsonValueKind.Object) return "Leave is kept per person: an object of user id to a period.";
-        foreach (var p in value.EnumerateObject())
-        {
-            if (string.IsNullOrWhiteSpace(p.Name)) return "Every period belongs to a person.";
-            if (p.Value.ValueKind != JsonValueKind.Object) return $"The leave of {p.Name} is a period.";
-            if (!p.Value.TryGetProperty("from", out var f) || f.ValueKind != JsonValueKind.String || !DateOnly.TryParse(f.GetString(), out var from))
-                return $"The leave of {p.Name} needs a first day.";
-            if (p.Value.TryGetProperty("to", out var t) && t.ValueKind != JsonValueKind.Null)
-            {
-                if (t.ValueKind != JsonValueKind.String || !DateOnly.TryParse(t.GetString(), out var to)) return $"The last day of {p.Name}'s leave is a day.";
-                if (to < from) return $"The leave of {p.Name} ends before it starts.";
-            }
-        }
-        return null;
+        if (actor.Role == RoleId.Cxmgr && mine.Count > 0)
+            rows.Insert(0, new InboxItem($"calls-unassigned:{today:yyyy-MM-dd}", InboxKind.Call,
+                new Bi($"You have {mine.Count} close-the-loop call{(mine.Count == 1 ? "" : "s")} not given to anyone", $"لديك {mine.Count} من مكالمات إغلاق الحلقة غير مُسندة لأحد"),
+                null, DayUnit.D, null, 2, "/close-the-loop", mine.Any(i => i.Severity == Severity.Critical)));
+        return rows;
     }
 }
 
@@ -405,5 +394,29 @@ public sealed class CollectionCloseLoopTimeline(ICollectionStore collections, IC
             var next = new CollectionDoc(Interactions, JsonSerializer.SerializeToElement(rows), version + 1, clock.UtcNow, actor.UserId);
             if (await collections.TrySaveAsync(next, version, ct)) return;
         }
+    }
+}
+
+/// <summary>30 Nov: the setting cx_away is an object of user id to { from, to?, byUserId? }; days are YYYY-MM-DD and the last day is not before the first.</summary>
+public sealed class CxAwayValidator : ISettingValidator
+{
+    public bool Handles(string key) => key == SettingKeys.CxAway;
+
+    public string? Validate(JsonElement value, JsonElement? previous)
+    {
+        if (value.ValueKind != JsonValueKind.Object) return "Leave is kept per person: an object of user id to a period.";
+        foreach (var p in value.EnumerateObject())
+        {
+            if (string.IsNullOrWhiteSpace(p.Name)) return "Every period belongs to a person.";
+            if (p.Value.ValueKind != JsonValueKind.Object) return $"The leave of {p.Name} is a period.";
+            if (!p.Value.TryGetProperty("from", out var f) || f.ValueKind != JsonValueKind.String || !DateOnly.TryParse(f.GetString(), out var from))
+                return $"The leave of {p.Name} needs a first day.";
+            if (p.Value.TryGetProperty("to", out var t) && t.ValueKind != JsonValueKind.Null)
+            {
+                if (t.ValueKind != JsonValueKind.String || !DateOnly.TryParse(t.GetString(), out var to)) return $"The last day of {p.Name}'s leave is a day.";
+                if (to < from) return $"The leave of {p.Name} ends before it starts.";
+            }
+        }
+        return null;
     }
 }

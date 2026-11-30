@@ -166,4 +166,26 @@ public class CloseLoopTests
         Assert.Equal("Promise not kept · Reached", call.GetProperty("outcome").GetString());
         Assert.Equal(("survey", 9, "3 → 9"), (rows[2].GetProperty("channel").GetString(), rows[2].GetProperty("score").GetInt32(), rows[2].GetProperty("outcome").GetString()));
     }
+
+    [Fact]
+    public async Task My_inbox_a_team_member_sees_their_rows_and_the_manager_the_unassigned_ones_with_an_alert()
+    {
+        var clock = new FakeClock(Thu);
+        var (svc, _, store, _) = await Setup(clock);
+        var source = new CloseLoopInboxSource(store);
+        Assert.Empty(await source.ItemsAsync(Team, clock.UtcNow));                              // nothing is given to Abeer yet
+        var mgr = await source.ItemsAsync(Cx, clock.UtcNow);
+        Assert.Equal(["call:dc-1", "call:dc-2", "calls-unassigned:2026-11-26"], mgr.Select(i => i.Id).OrderBy(x => x, StringComparer.Ordinal).ToArray());
+        Assert.Equal("You have 2 close-the-loop calls not given to anyone", mgr[0].Text.En);
+        Assert.True(mgr[0].Critical);                                                           // one of them is critical
+
+        await svc.AssignAsync(Cx, "dc-2", "u-cxteam", null);
+        Assert.Equal("call:dc-2", (await source.ItemsAsync(Team, clock.UtcNow)).Single().Id);
+        mgr = await source.ItemsAsync(Cx, clock.UtcNow);
+        Assert.Equal(["calls-unassigned:2026-11-26", "call:dc-1"], mgr.Select(i => i.Id).ToArray());
+        Assert.Equal("You have 1 close-the-loop call not given to anyone", mgr[0].Text.En);
+
+        await svc.AssignAsync(Cx, "dc-1", "u-cxteam2", null);
+        Assert.Empty(await source.ItemsAsync(Cx, clock.UtcNow));                                // all given: no alert
+    }
 }

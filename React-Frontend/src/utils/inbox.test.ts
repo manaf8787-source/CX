@@ -73,23 +73,38 @@ describe('My inbox (v40 F20)', () => {
     for (const status of ['effective', 'partial', 'failed'] as const) expect(buildInbox(input({ fixes: [fix({ status })] }))).toEqual([])
   })
 
-  it('call: critical first, never a done row, never a DNCR person; names appear for CX roles', () => {
-    const items = buildInbox(
-      input({
-        persons: [person('p-001'), person('p-002'), person('p-003', true)],
-        loopItems: [
-          loop({ id: 'dcl-1', personId: 'p-001' }),
-          loop({ id: 'dcl-2', personId: 'p-002', severity: 'critical', nextAttemptOn: '2026-11-18', attempts: 1, status: 'no_answer' }),
-          loop({ id: 'dcl-3', personId: 'p-003' }),
-          loop({ id: 'dcl-4', personId: 'p-001', status: 'done' }),
-        ],
-      }),
-    )
-    expect(items.map((i) => i.id)).toEqual(['call:dcl-2', 'call:dcl-1'])
-    expect(items[0]).toMatchObject({ kind: 'call', priority: 2, critical: true, daysLeft: 1, unit: 'wd' })
-    expect(items[0].text.en).toBe('Critical · Call Sample p-002 · NPS 3')
-    expect(items[1].who?.en).toBe('CX team')
+  it('call: critical first, never a done row, never a DNCR person; the CX manager gets the unassigned ones and one alert', () => {
+    const loopItems = [
+      loop({ id: 'dcl-1', personId: 'p-001' }),
+      loop({ id: 'dcl-2', personId: 'p-002', severity: 'critical', nextAttemptOn: '2026-11-18', attempts: 1, status: 'no_answer' }),
+      loop({ id: 'dcl-3', personId: 'p-003' }),
+      loop({ id: 'dcl-4', personId: 'p-001', status: 'done' }),
+    ]
+    const persons = [person('p-001'), person('p-002'), person('p-003', true)]
+    const items = buildInbox(input({ persons, loopItems }))
+    expect(items.map((i) => i.id).sort()).toEqual(['call:dcl-1', 'call:dcl-2', 'calls-unassigned'])
+    const critical = items.find((i) => i.id === 'call:dcl-2')!
+    expect(critical).toMatchObject({ kind: 'call', priority: 2, critical: true, daysLeft: 1, unit: 'wd' })
+    expect(critical.text.en).toBe('Critical · Give to a CX team member: Sample p-002 · NPS 3')
+    expect(items.find((i) => i.id === 'call:dcl-1')!.who?.en).toBe('Not assigned')
+    expect(items.find((i) => i.id === 'calls-unassigned')).toMatchObject({ priority: 2, critical: true, text: { en: 'You have 2 close-the-loop calls not given to anyone' } })
     expect(items.some((i) => i.text.en.includes('p-003'))).toBe(false)
+  })
+
+  it('call (30 Nov): a CX team member sees only the calls given to them; once given, the manager no longer sees it', () => {
+    const loopItems = [loop({ id: 'dcl-1', personId: 'p-001' }), loop({ id: 'dcl-2', personId: 'p-001', status: 'no_answer', attempts: 1 })]
+    const callAssignments = {
+      'dcl-1': { userId: 'u-cxteam', at: '2026-11-17T08:00:00Z', byUserId: 'u-cxmgr' },
+      'dcl-2': { userId: 'u-cxteam2', at: '2026-11-17T08:00:00Z', byUserId: 'u-cxmgr', askedAgain: true },
+    }
+    const team = buildInbox(input({ role: 'cxteam', userId: 'u-cxteam', loopItems, callAssignments }))
+    expect(team.map((i) => i.id)).toEqual(['call:dcl-1'])
+    expect(team[0].who?.en).toBe('You')
+    const other = buildInbox(input({ role: 'cxteam', userId: 'u-cxteam2', loopItems, callAssignments }))
+    expect(other[0]).toMatchObject({ id: 'call:dcl-2', priority: 2 })
+    expect(other[0].text.en).toContain('again (asked by the CX manager)')
+    expect(buildInbox(input({ role: 'cxteam', loopItems }))).toEqual([]) // nothing given to them
+    expect(buildInbox(input({ role: 'cxmgr', loopItems, callAssignments })).filter((i) => i.kind === 'call')).toEqual([])
   })
 
   it('call: a row past its date is priority 1; an AI campaign member names the campaign', () => {
@@ -135,7 +150,7 @@ describe('My inbox (v40 F20)', () => {
     const fixes = [fix({ id: 'ca-1', kind: 'training_gap', patternId: 'p-dub' }), fix({ id: 'ca-2', kind: 'process', patternId: 'p-auh' })]
     const patterns = [pattern('p-dub', 'Dubai team'), pattern('p-auh', 'Abu Dhabi team')]
     const run = (role: InboxInput['role'], roleEnvironment?: string) => buildInbox(input({ role, fixes, patterns, roleEnvironment, loopItems: [loop()], investigations: [{ id: 'inv-1', kind: 'mystery_shopper_check', status: 'requested' }] })).map((i) => i.id).sort()
-    expect(run('cxmgr')).toEqual(['approve:ca-1', 'approve:ca-2', 'call:dcl-1', 'inv:inv-1'])
+    expect(run('cxmgr')).toEqual(['approve:ca-1', 'approve:ca-2', 'call:dcl-1', 'calls-unassigned', 'inv:inv-1'])
     expect(run('ld')).toEqual(['approve:ca-1']) // training gap only
     expect(run('envmgmt', 'Dubai')).toEqual(['approve:ca-1']) // its own environment, no loop, no investigations
     expect(run('teamlead')).toEqual(['approve:ca-1', 'approve:ca-2'])

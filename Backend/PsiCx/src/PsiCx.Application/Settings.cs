@@ -31,7 +31,7 @@ public static class SettingKeys
     public const string ContactPolicy = "contact_policy";
     /// <summary>29 Nov: employee survey settings ({ hrMaxPerMonth }), the HR director and the two admins.</summary>
     public const string HrSurveySettings = "hr_survey_settings";
-    /// <summary>29 Nov: gift settings ({ adminEmail }), the CX manager.</summary>
+    /// <summary>29 Nov: gift settings ({ adminEmail }); 30 Nov: the CX manager, the Super admin and the Admin.</summary>
     public const string GiftSettings = "gift_settings";
     /// <summary>30 Nov: who is on leave ({ userId: { from, to?, byUserId? } }), the CX manager; the call list gives no new rows to them.</summary>
     public const string CxAway = "cx_away";
@@ -55,7 +55,8 @@ public static class SettingKeys
         EscalationMatrix or ProductRouting => Permissions.CanEditEscalationMatrix(role),
         AgentSettings => Permissions.CanEditAgentSettings(role),
         ReplyLibrary => Permissions.CanEditReplyLibrary(role),
-        Rules or SurveySets or CallSurveyRule or BrightcallMapping or CampaignLinks or MarketingAiCampaigns or GiftSettings or CxAway or ShopperWorkflow or NoticeRecipients => role == RoleId.Cxmgr,
+        Rules or SurveySets or CallSurveyRule or BrightcallMapping or CampaignLinks or MarketingAiCampaigns or CxAway or ShopperWorkflow or NoticeRecipients => role == RoleId.Cxmgr,
+        GiftSettings => GiftService.ManagesInventory(role),
         HrPersonaThresholds or HrStageMap or HrSurveySettings => role is RoleId.Hrmgr or RoleId.Admin or RoleId.Useradmin,
         ContactPolicy or Integrations => role is RoleId.Admin or RoleId.Useradmin,
         _ => false,
