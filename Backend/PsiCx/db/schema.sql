@@ -73,6 +73,10 @@ CREATE TABLE IF NOT EXISTS psi_close_loop (id text PRIMARY KEY, grp text NOT NUL
 CREATE INDEX IF NOT EXISTS ix_psi_close_loop_grp ON psi_close_loop (grp);
 CREATE INDEX IF NOT EXISTS ix_psi_close_loop_seq ON psi_close_loop (seq);
 COMMENT ON TABLE psi_close_loop IS 'The close-the-loop call list; group = the environment';
+CREATE TABLE IF NOT EXISTS psi_product_events (id text PRIMARY KEY, grp text NOT NULL DEFAULT '', seq bigserial, data jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS ix_psi_product_events_grp ON psi_product_events (grp);
+CREATE INDEX IF NOT EXISTS ix_psi_product_events_seq ON psi_product_events (seq);
+COMMENT ON TABLE psi_product_events IS 'Events sent by product apps (PSI Wallet first); id = product|event id, group = the product';
 CREATE TABLE IF NOT EXISTS psi_survey_responses (id text PRIMARY KEY, grp text NOT NULL DEFAULT '', seq bigserial, data jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS ix_psi_survey_responses_grp ON psi_survey_responses (grp);
 CREATE INDEX IF NOT EXISTS ix_psi_survey_responses_seq ON psi_survey_responses (seq);

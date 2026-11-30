@@ -30,14 +30,7 @@ public sealed class ContactPolicyController(ContactPolicyService policy, SurveyA
     public async Task<IActionResult> SendLog([FromQuery] string? product, [FromQuery] ContactReason? reason, [FromQuery] DateTimeOffset? from, [FromQuery] DateTimeOffset? to, CancellationToken ct) =>
         this.ToActionResult(await policy.SendLogAsync(me.Actor, product, reason, from, to, ct));
 
-    /// <summary>A product app's key (header X-Product-Key) against Integrations:ProductApps:{product}:Key. [Proposed: a service account later]</summary>
-    private bool AppAllowed(string product)
-    {
-        var key = config[$"Integrations:ProductApps:{product.ToLowerInvariant()}:Key"];
-        var given = Request.Headers["X-Product-Key"].ToString();
-        return !string.IsNullOrEmpty(key) && given.Length == key.Length &&
-               System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(System.Text.Encoding.UTF8.GetBytes(given), System.Text.Encoding.UTF8.GetBytes(key));
-    }
+    private bool AppAllowed(string product) => ProductKeys.Allowed(config, Request, product);
 
     /// <summary>The questions for in-app rendering; cacheable (ETag, If-None-Match gives 304).</summary>
     [HttpGet("definitions/{product}/{moment}")]

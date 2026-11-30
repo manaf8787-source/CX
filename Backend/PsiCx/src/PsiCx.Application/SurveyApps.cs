@@ -58,7 +58,9 @@ public sealed class SurveyAppService(ISettingsStore settings, SurveyService surv
             if (r.IsOk) recorded++;
         }
         var instrument = a.Measures.Any(m => m.Measure == Measure.Nps) ? ContactPolicyRules.Nps : ContactPolicyRules.CsatCes;
-        await gate.RecordSentAsync(new SurveyCandidate(a.ContactId, a.Product.ToString().ToLowerInvariant(), instrument, a.Moment, a.EventId, a.AnsweredAt, "in_app"), "app", ct);
+        // 30 Nov: a survey the portal asked the app to show (POST products/{p}/events) was counted then; the answer does not count it twice
+        var counted = (await contacts.InvitationsAsync(a.ContactId, ct)).Any(i => i.EventId == a.EventId && i.Moment == a.Moment && i.Product == a.Product.ToString().ToLowerInvariant());
+        if (!counted) await gate.RecordSentAsync(new SurveyCandidate(a.ContactId, a.Product.ToString().ToLowerInvariant(), instrument, a.Moment, a.EventId, a.AnsweredAt, "in_app"), "app", ct);
         return ServiceResult<AppAnswerResult>.Ok(new AppAnswerResult(false, recorded));
     }
 

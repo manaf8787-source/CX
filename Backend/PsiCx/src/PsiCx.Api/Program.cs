@@ -46,6 +46,10 @@ builder.Services.AddSingleton<ISettingValidator, ContactPolicyValidator>();
 builder.Services.AddSingleton<ContactPolicyService>();
 builder.Services.AddSingleton<IContactGate>(sp => sp.GetRequiredService<ContactPolicyService>());
 builder.Services.AddSingleton<SurveyAppService>();
+// 30 Nov: product apps (PSI Wallet first) send events; the portal decides and sends the survey (the sender comes with WhatsApp, SMS, email)
+builder.Services.AddSingleton<InteractionsTimeline>();
+builder.Services.AddSingleton<IProductSurveySender, NoProductSurveySender>();
+builder.Services.AddSingleton<ProductEventService>();
 builder.Services.AddSingleton<IHrSurveySender, NoHrSurveySender>();
 builder.Services.AddSingleton(new HrSurveyOptions(builder.Configuration["Integrations:HrSurveys:Secret"] ?? "dev-only-hr-survey-secret", builder.Configuration["Integrations:HrSurveys:LinkBase"] ?? "https://cx.psi.example/s/"));
 builder.Services.AddSingleton<HrSurveyService>();

@@ -31,6 +31,7 @@ public static class PgSchema
         ("psi_weekly_sample", "The AI team's weekly sample with the verdicts; group = the ISO week"),
         ("psi_supervisor_tests", "Supervisor tests made from wrong verdicts"),
         ("psi_close_loop", "The close-the-loop call list; group = the environment"),
+        ("psi_product_events", "Events sent by product apps (PSI Wallet first); id = product|event id, group = the product"),
         ("psi_survey_responses", "Survey answers (NPS, CSAT, CES)"),
         ("psi_call_surveys", "Call survey queue; group = the call id (unique)"),
         ("psi_ai_daily_rows", "AI call centre daily rows; group = the day"),

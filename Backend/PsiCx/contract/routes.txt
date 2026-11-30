@@ -159,6 +159,7 @@ POST /api/v1/ms/scenarios/{}/submit
 POST /api/v1/ms/t/{}/submit
 POST /api/v1/notifications/read-all
 POST /api/v1/notifications/{}/read
+POST /api/v1/products/{}/events
 POST /api/v1/settings/{}/restore
 POST /api/v1/signals
 POST /api/v1/surveys/answers

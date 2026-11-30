@@ -416,3 +416,12 @@ public sealed class PgCloseLoopStore(IDocs d) : ICloseLoopStore
     public Task<int> ImportAsync(IReadOnlyList<CloseLoopItem> items, CancellationToken ct = default) =>
         items.Count == 0 ? Task.FromResult(0) : d.InsertManyIfNewAsync(T, items.Select(i => (i.Id, i.EnvId.ToString().ToLowerInvariant(), i)).ToList(), ct);
 }
+
+/// <summary>30 Nov: the events product apps send (PSI Wallet first); id = product|event id (a replay is refused), group = the product.</summary>
+public sealed class PgProductEventStore(IDocs d) : IProductEventStore
+{
+    private const string T = "psi_product_events";
+    public Task<bool> TryAddAsync(StoredProductEvent e, CancellationToken ct = default) => d.InsertAsync(T, $"{e.Product}|{e.Event.EventId}", e, e.Product, ct);
+    public Task<IReadOnlyList<StoredProductEvent>> ListAsync(string product, CancellationToken ct = default) => d.ListAsync<StoredProductEvent>(T, product, ct);
+    public Task SaveAsync(StoredProductEvent e, CancellationToken ct = default) => d.UpsertAsync(T, [($"{e.Product}|{e.Event.EventId}", e.Product, e)], ct);
+}
