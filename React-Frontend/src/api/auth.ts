@@ -22,16 +22,19 @@ export interface ApiSession {
   user: ApiUser
 }
 
-/** First sign-in with the invitation link. */
-export async function acceptInvitation(code: string, name?: string): Promise<ApiSession> {
-  const s = await api.post<ApiSession>('/auth/accept', { code, name })
+/** First sign-in with the invitation link. 1 Dec (owner): the person sets their own password here (the server stores only a hash). */
+export async function acceptInvitation(code: string, name?: string, password?: string): Promise<ApiSession> {
+  const s = await api.post<ApiSession>('/auth/accept', { code, name, password })
   setToken(s.token)
   return s
 }
 
-/** Later sign-ins: the credential is the company sign-in token (SSO) once it exists; in development it is the email. */
-export async function signInWith(credential: string): Promise<ApiSession> {
-  const s = await api.post<ApiSession>('/auth/sign-in', { credential })
+/**
+ * Later sign-ins. 1 Dec (owner): email and password (Login-New-Domain-Backend-Spec.md). `credential` is still sent as the email so a
+ * development backend that reads only `credential` keeps working; a company sign-in token (SSO) can use the same field later.
+ */
+export async function signInWith(email: string, password?: string): Promise<ApiSession> {
+  const s = await api.post<ApiSession>('/auth/sign-in', { credential: email, email, password })
   setToken(s.token)
   return s
 }

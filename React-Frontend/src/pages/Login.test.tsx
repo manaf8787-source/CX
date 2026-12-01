@@ -8,7 +8,7 @@ import { readSession } from '@/auth/session'
 import Login from './Login'
 
 // 19 Nov (owner): nobody picks a role at sign-in. A person signs in with the work email the super admin invited; the role comes from the
-// account. In the prototype the password is not stored or checked; the sample accounts fill the form for the demo.
+// account. In the prototype the password is not stored or checked. 1 Dec (owner): no sample accounts are listed on the page.
 
 beforeAll(() => preferReducedMotion())
 beforeEach(() => localStorage.clear())
@@ -61,12 +61,11 @@ describe('sign-in with the invited email', () => {
     expect(readSession()).toBeNull()
   })
 
-  it('a sample account fills the form; signing in lands on the role’s own home (the CX manager on Home)', async () => {
+  it('shows no sample accounts (1 Dec, owner); signing in lands on the role’s own home (the CX manager on Home)', async () => {
     open([{ path: '/home', element: <p>Home page</p> }])
-    await userEvent.click(screen.getByText('Sample accounts for the demo'))
-    await userEvent.click(screen.getByRole('button', { name: /cx\.manager@psi\.sample/ }))
-    expect(screen.getByLabelText('Work email')).toHaveValue('cx.manager@psi.sample')
-    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(screen.queryByText('Sample accounts for the demo')).not.toBeInTheDocument()
+    expect(screen.queryByText(/@psi\.sample/)).not.toBeInTheDocument()
+    await signInAs('cx.manager@psi.sample')
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/home'), { timeout: 4000 })
     expect(readSession()?.email).toBe('cx.manager@psi.sample')
     expect(localStorage.getItem('psicx.role')).toBe('cxmgr')
@@ -92,6 +91,6 @@ describe('sign-in with the invited email', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'تسجيل الدخول' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'تسجيل الدخول' })).toBeInTheDocument()
     expect(screen.getByLabelText('البريد الوظيفي')).toBeInTheDocument()
-    expect(screen.getByText('حسابات نموذجية للعرض')).toBeInTheDocument()
+    expect(screen.queryByText('حسابات نموذجية للعرض')).not.toBeInTheDocument()
   })
 })

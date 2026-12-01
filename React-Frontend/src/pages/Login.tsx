@@ -5,14 +5,13 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { AnimatePresence } from 'motion/react'
 import * as m from 'motion/react-m'
-import { ArrowRight, ChevronDown, Layers, Loader2, ShieldCheck, Target } from 'lucide-react'
+import { ArrowRight, Layers, Loader2, ShieldCheck, Target } from 'lucide-react'
 import { useI18n } from '@/i18n'
 import { useAuth } from '@/auth/session'
 import { canAccessPath } from '@/auth/access'
 import { roleDef } from '@/data/roles'
 import { customRoleLabel } from '@/data/customRoles'
-import { envName } from '@/data/environments'
-import { acceptInvite, findUserByEmail, findUserByToken, listUsers, SEED_USERS, type PortalUser } from '@/data/users'
+import { acceptInvite, findUserByEmail, findUserByToken, type PortalUser } from '@/data/users'
 import { apiEnabled } from '@/api/config'
 import { ApiError } from '@/api/client'
 import { acceptInvitation, signInWith } from '@/api/auth'
@@ -229,7 +228,7 @@ function SubmitButton({ phase, label }: { phase: Phase; label: string }) {
 }
 
 function SignInForm({ phase, badInvite, onDone }: { phase: Phase; badInvite: boolean; onDone: (u: PortalUser) => void }) {
-  const { t, L } = useI18n()
+  const { t } = useI18n()
   const [lookupError, setLookupError] = useState<string | null>(null)
 
   const schema = useMemo(
@@ -244,21 +243,23 @@ function SignInForm({ phase, badInvite, onDone }: { phase: Phase; badInvite: boo
   const {
     register,
     handleSubmit,
-    setValue,
     formState: { errors },
   } = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: { email: '', password: '' } })
 
-  const onValid = ({ email }: FormValues) => {
+  const onValid = ({ email, password }: FormValues) => {
     if (apiEnabled) {
       // The backend checks the person and gives the session; the page then reloads so everything is loaded for this person.
-      signInWith(email)
+      signInWith(email, password)
         .then(() => window.location.reload())
         .catch((e: unknown) => {
           const status = e instanceof ApiError ? e.status : 0
           setLookupError(
             status === 0
               ? t('The portal server is not answering. Try again in a moment.', 'خادم البوابة لا يستجيب. حاول بعد قليل.')
-              : t('No active account with this email. Ask the super admin for an invitation.', 'لا يوجد حساب فعّال بهذا البريد. اطلب دعوة من المدير العام للنظام.'),
+              : t(
+                  'No active account with this email. Ask the super admin for an invitation.',
+                  'لا يوجد حساب فعّال بهذا البريد. اطلب دعوة من المدير العام للنظام.',
+                ),
           )
         })
       return
@@ -279,10 +280,6 @@ function SignInForm({ phase, badInvite, onDone }: { phase: Phase; badInvite: boo
     setLookupError(null)
     onDone(user)
   }
-
-  // With the backend on, the directory is only loaded after sign-in, so the list would be empty here. On a development
-  // build the backend seeds the same sample directory, so the sample accounts are offered from it; never on a production build.
-  const samples = (apiEnabled ? (import.meta.env.DEV ? SEED_USERS : []) : listUsers()).filter((u) => u.status === 'active')
 
   return (
     <form
@@ -337,12 +334,15 @@ function SignInForm({ phase, badInvite, onDone }: { phase: Phase; badInvite: boo
           {...register('password')}
         />
         {errors.password && <FieldError>{errors.password.message}</FieldError>}
-        <FieldDescription>
-          {t(
-            'Prototype: the password is not stored or checked yet. The real sign-in will use the company directory.',
-            'نموذج أولي: كلمة المرور لا تُحفظ ولا تُفحص بعد. تسجيل الدخول الحقيقي سيكون عبر دليل الشركة.',
-          )}
-        </FieldDescription>
+        {/* 1 Dec (owner): the sample accounts list was removed from the sign-in page before the move to the new domain. */}
+        {!apiEnabled && (
+          <FieldDescription>
+            {t(
+              'Prototype: the password is not stored or checked yet. The real sign-in will use the company directory.',
+              'نموذج أولي: كلمة المرور لا تُحفظ ولا تُفحص بعد. تسجيل الدخول الحقيقي سيكون عبر دليل الشركة.',
+            )}
+          </FieldDescription>
+        )}
       </Field>
 
       {lookupError && (
@@ -352,44 +352,6 @@ function SignInForm({ phase, badInvite, onDone }: { phase: Phase; badInvite: boo
       )}
 
       <SubmitButton phase={phase} label={t('Sign in', 'تسجيل الدخول')} />
-
-      <details className="group/samples" hidden={samples.length === 0}>
-        <summary className="t-small-strong flex min-h-9 w-full cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-1 text-start text-muted-foreground outline-hidden [&::-webkit-details-marker]:hidden">
-          {t('Sample accounts for the demo', 'حسابات نموذجية للعرض')}
-          <span aria-hidden className="material-light inline-grid size-[26px] shrink-0 place-items-center rounded-full">
-            <ChevronDown className="size-3.5 transition-transform duration-400 ease-spring group-open/samples:rotate-180 motion-reduce:transition-none" />
-          </span>
-        </summary>
-        <ul className="mt-2 flex flex-col gap-1">
-          {samples.map((u) => (
-            <li key={u.id}>
-              <button
-                type="button"
-                disabled={phase !== 'idle'}
-                onClick={() => {
-                  setValue('email', u.email, { shouldValidate: true })
-                  setValue('password', 'sample', { shouldValidate: true })
-                  setLookupError(null)
-                }}
-                className="glass ring-within flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-start transition-[background-color] duration-200 hover:bg-well-hover"
-              >
-                <span className="t-ui-strong truncate">
-                  {u.roleId === 'custom'
-                    ? `${customRoleLabel(u.customRoleId)} · ${t('custom', 'مخصص')}`
-                    : u.roleId === 'envmgmt'
-                      ? `${L(envName(u.envId ?? 'dub'))} – CEO${u.name && !u.name.endsWith('CEO') ? ` – ${u.name}` : ''}`
-                      : u.roleId === 'cxteam' && u.name
-                        ? `${L(roleDef(u.roleId)!.name)} – ${u.name}`
-                        : L(roleDef(u.roleId)?.name ?? { en: u.roleId, ar: u.roleId })}
-                </span>
-                <span className="truncate text-xs text-muted-foreground" dir="ltr">
-                  {u.email}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </details>
     </form>
   )
 }
@@ -429,9 +391,9 @@ function AcceptInviteForm({ user, phase, onDone }: { user: PortalUser; phase: Ph
   })
 
   const [acceptError, setAcceptError] = useState<string | null>(null)
-  const onValid = ({ firstName, lastName }: FormValues) => {
+  const onValid = ({ firstName, lastName, password }: FormValues) => {
     if (apiEnabled) {
-      acceptInvitation(user.inviteToken ?? '', `${firstName} ${lastName}`)
+      acceptInvitation(user.inviteToken ?? '', `${firstName} ${lastName}`, password)
         .then(() => window.location.replace('/login'))
         .catch(() => setAcceptError(t('This invitation link is no longer valid. Ask for a new one.', 'رابط الدعوة هذا لم يعد صالحاً. اطلب رابطاً جديداً.')))
       return
